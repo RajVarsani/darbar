@@ -70,9 +70,9 @@ rows to `pending`, never duplicate).
 
 ## Test fixtures
 
-Project TST ("Gabbar Test Project"), board `/p/ExampleTestCapId00001`,
 Raj↔Gabbar DM channel `D0EXAMPLE01`. Slack app "Gabbar Singh" `A0EXAMPLEAP`,
-Socket Mode on, bot user `U0BOTUSER01`.
+Socket Mode on, bot user `U0BOTUSER01`. (Old TST/TODO test projects were wiped
+2026-08-08; the live dogfood project is DAR "Darbar Platform".)
 
 ## Conventions
 
