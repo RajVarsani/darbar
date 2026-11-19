@@ -1,14 +1,14 @@
-// DAR-419 context watcher. Per live T3 thread: show context % in the title; at the threshold put
+// DAR-419 context watcher. Per enrolled T3 thread: show context % in the title; at the threshold put
 // "run /darbar-handoff now" at the front of the queue, then a fresh-context /darbar-resume once it
 // finishes. Usage and the window come from T3's projection, writes go through T3's MCP endpoint.
 import fs from 'node:fs';
-import { config, initDb, CtxWatch, Events, Projects } from '@darbar/core';
+import { config, ctxwatchAllowsThread, initDb, CtxWatch, CtxWatchEnrollments, Events, Projects } from '@darbar/core';
 import type { ObjectId } from '@darbar/core';
 import type { CtxWatchState } from '@darbar/core';
 import { callTool } from './t3mcp';
 import { bucketOf, labelFor, titleFor } from './pure';
 import { insertAtFront, QueueViolation, requestKey } from './insert';
-import { currentTitle, latestUsage, liveThreads, runStatus, type Usage } from './usage';
+import { currentTitle, isLiveTopLevelThread, latestUsage, runStatus, type Usage } from './usage';
 
 const HEARTBEAT = new URL('../../../data/ctxwatch-heartbeat.json', import.meta.url).pathname;
 const TERMINAL_BAD = new Set(['failed', 'cancelled', 'interrupted', 'rolled_back']);
@@ -26,9 +26,12 @@ async function load(threadId: string): Promise<CtxWatchState> {
   return (await CtxWatch.findOne({ threadId })) ?? { threadId, phase: 'idle', updatedAt: new Date() };
 }
 async function save(st: CtxWatchState, set: Partial<CtxWatchState>) {
-  Object.assign(st, set, { updatedAt: new Date() });
-  const { _id, ...rest } = st;
-  await CtxWatch.updateOne({ threadId: st.threadId }, { $set: rest }, { upsert: true });
+  const patch = { ...set, updatedAt: new Date() };
+  await CtxWatch.updateOne({ threadId: st.threadId }, {
+    $set: patch,
+    ...(!('phase' in set) && { $setOnInsert: { phase: 'idle' } }),
+  }, { upsert: true });
+  Object.assign(st, patch);
 }
 // a failure is a board event, but the same failure repeating every poll is one event
 async function fail(st: CtxWatchState, what: string, e: unknown) {
@@ -119,13 +122,14 @@ async function advance(st: CtxWatchState, u: Usage) {
 let busy = Promise.resolve();
 const serial = <T>(fn: () => Promise<T>) => { const p = busy.then(fn, fn); busy = p.then(() => {}, () => {}); return p; };
 
-async function visit(threadId: string, titleToo: boolean) {
+async function visit(threadId: string, sinceIso: string | null) {
+  if (!ctxwatchAllowsThread(threadId) || !isLiveTopLevelThread(threadId, sinceIso)) return;
   const st = await load(threadId);
-  if (st.optOut || config.ctxwatchSkipThreads.includes(threadId)) return;
+  if (st.optOut) return;
   const u = latestUsage(threadId);
   if (!u) return;
   try {
-    if (titleToo) await syncTitle(st, u.pct);
+    await syncTitle(st, u.pct);
   } catch (e) { await fail(st, 'title update failed, will retry', e); }
   try {
     await advance(st, u);
@@ -139,19 +143,17 @@ async function visit(threadId: string, titleToo: boolean) {
 
 async function tick() {
   const since = new Date(Date.now() - config.ctxwatchActiveHours * 3_600_000).toISOString();
-  const only = config.ctxwatchOnlyThreads;
-  for (const t of liveThreads(since)) {
-    if (t.relationship || t.id.startsWith('thread:')) continue; // subagent / delegated children
-    if (only.length && !only.includes(t.id)) continue;
-    await visit(t.id, true);
-  }
+  for (const { _id } of await CtxWatchEnrollments.find().toArray()) await visit(_id, since);
   fs.writeFileSync(HEARTBEAT, JSON.stringify({ at: new Date().toISOString() }));
 }
 
 // while a handoff or resume run is pending the next step must land within seconds, or the user's
 // first queued message would start in the old context
 async function fastTick() {
-  for (const st of await CtxWatch.find({ phase: { $in: ['handoff_pending', 'handoff_sent', 'resume_pending', 'resume_sent'] } }).toArray()) await visit(st.threadId, true);
+  const pending = await CtxWatch.find({ phase: { $in: ['handoff_pending', 'handoff_sent', 'resume_pending', 'resume_sent'] } }).toArray();
+  for (const { threadId } of pending) {
+    if (await CtxWatchEnrollments.findOne({ _id: threadId })) await visit(threadId, null);
+  }
 }
 
 if (!config.ctxwatchEnabled) { console.log('ctxwatch off: CTXWATCH=off or DARBAR_T3=off'); process.exit(0); }

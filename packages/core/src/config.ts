@@ -70,7 +70,7 @@ export const config = {
   ctxwatchGateWaitMs: Number(env.CTXWATCH_GATE_WAIT_MS || 30_000), // how long the gate call waits for the resume to be queued
   ctxwatchHandoffMsg: env.CTXWATCH_HANDOFF_MSG || 'run /darbar-handoff now',
   ctxwatchResumeMsg: env.CTXWATCH_RESUME_MSG || '/darbar-resume',
-  ctxwatchOnlyThreads: (env.CTXWATCH_ONLY_THREADS || '').split(',').map((s) => s.trim()).filter(Boolean), // allowlist; empty = every thread
+  ctxwatchOnlyThreads: (env.CTXWATCH_ONLY_THREADS || '').split(',').map((s) => s.trim()).filter(Boolean), // optional filter on enrolled threads
   ctxwatchSkipThreads: (env.CTXWATCH_SKIP_THREADS || '').split(',').map((s) => s.trim()).filter(Boolean), // per-thread opt-out
   // only used when T3 reports no window for a turn: { "<model>": tokens }
   ctxwatchWindows: (() => { try { return JSON.parse(env.CTXWATCH_WINDOWS || '{}') as Record<string, number>; } catch { return {}; } })(),
@@ -82,3 +82,10 @@ export const config = {
   capIdLen: 21,
   serverIdleTimeout: 120,
 };
+
+export function ctxwatchAllowsThread(threadId: string): boolean {
+  return config.ctxwatchEnabled
+    && !threadId.startsWith('thread:')
+    && !config.ctxwatchSkipThreads.includes(threadId)
+    && (!config.ctxwatchOnlyThreads.length || config.ctxwatchOnlyThreads.includes(threadId));
+}
