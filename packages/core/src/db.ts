@@ -11,6 +11,7 @@ export const Tasks = db.collection<Task>('tasks');
 export const Feedback = db.collection<FeedbackDoc>('feedback');
 export const Events = db.collection<EventDoc>('events');
 export const CtxWatch = db.collection<CtxWatchState>('ctxwatch');
+export const CtxWatchEnrollments = db.collection<{ _id: string; enrolledAt: Date }>('ctxwatch_enrollments');
 export const MemoryNodes = db.collection<MemoryNode>('memory_nodes');
 export const MemoryEdges = db.collection<MemoryEdge>('memory_edges');
 export const MemoryEpisodes = db.collection<MemoryEpisode>('memory_episodes');

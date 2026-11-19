@@ -6,16 +6,15 @@ import { config } from '@darbar/core';
 let db: Database | null = null;
 const open = () => (db ??= new Database(config.t3StateDb, { readonly: true }));
 
-export type ThreadRow = { id: string; title: string; relationship: string | null };
 export type Usage = { at: string; session: string; used: number; max: number; pct: number; model: string | null };
 
-export function liveThreads(sinceIso: string): ThreadRow[] {
-  const rows = open().query(
-    `SELECT thread_id AS id, title, json_extract(payload_json,'$.lineage.relationshipToParent') AS relationship
-       FROM orchestration_v2_projection_threads
-      WHERE deleted_at IS NULL AND archived_at IS NULL AND updated_at >= ?`,
-  ).all(sinceIso) as ThreadRow[];
-  return rows;
+export function isLiveTopLevelThread(threadId: string, sinceIso: string | null): boolean {
+  return open().query(
+    `SELECT 1 FROM orchestration_v2_projection_threads
+      WHERE thread_id = ? AND deleted_at IS NULL AND archived_at IS NULL
+        AND json_extract(payload_json,'$.lineage.relationshipToParent') IS NULL
+        AND (? IS NULL OR updated_at >= ?)`,
+  ).get(threadId, sinceIso, sinceIso) !== null;
 }
 
 export function latestUsage(threadId: string): Usage | null {

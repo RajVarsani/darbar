@@ -2,6 +2,9 @@
 
 Per-thread context meter and auto handoff for T3 Code, for every agent and model.
 
+- Enrollment: `/darbar-resume` and `/darbar-project-init` register the current T3 thread via the
+  local `POST /api/ctx/enroll` route. Enrollment is stored by thread id in Mongo
+  `ctxwatch_enrollments` and survives fresh provider sessions. Older watcher state does not imply enrollment.
 - Usage and window: T3's own projection (`statev2.sqlite`, readonly), `provider_turns.payload.tokenUsage`
   `{usedTokens,maxTokens}`. Same shape for Claude and Codex, so there are no log parsers. Thread id IS the T3
   thread id; the "session" key is the latest turn's `provider_thread_id` (changes on a fresh context).
@@ -20,7 +23,7 @@ Per-thread context meter and auto handoff for T3 Code, for every agent and model
 - Title prefix states: `NN% ·` normal, `NN% handoff ·` queued/running, `NN% safe ·` gate called until the resume starts,
   `NN% no-handoff ·` failed/stopped/no gate until the next attempt.
 - Off switches: `CTXWATCH=off`, `DARBAR_T3=off`, `CTXWATCH_SKIP_THREADS`, `bun run ctxwatch:optout <thread>`.
-  `CTXWATCH_ONLY_THREADS` limits it to listed threads (use it for any low-threshold test).
+  `CTXWATCH_ONLY_THREADS` limits it to listed enrolled threads (use it for any low-threshold test).
 - Events go straight into Mongo `events` on the `CTXWATCH_EVENT_PROJECT` board (no SSE push; refresh the board).
 - Supervision: `scripts/svc.sh ctxwatch`, `deploy/launchd/darbar-ctxwatch.plist.template`, heartbeat
   `data/ctxwatch-heartbeat.json` checked by `scripts/watchdog.sh`.
