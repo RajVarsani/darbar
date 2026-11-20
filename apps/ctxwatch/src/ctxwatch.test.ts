@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { bucketOf, checkQueue, labelFor, stripPrefix, titleFor } from './pure';
+import { sweep, watchedSet } from './sweep';
 
 const q = (id: string, text = id) => ({ queuedRunId: id, text });
 const started = (...ids: string[]) => (id: string) => ids.includes(id);
@@ -38,4 +39,37 @@ test('handoff state labels live inside our own prefix only', () => {
   expect(labelFor({ phase: 'resume_sent' }, 'running')).toBe('');
   expect(labelFor({ phase: 'idle', retryAfter: 'x' }, null)).toBe('no-handoff');
   expect(labelFor({ phase: 'idle' }, null)).toBe('');
+});
+
+// in-memory stand-in for the watcher's Mongo + T3: titles by thread, state docs with a stripped flag
+function world(enrolled: string[], projects: { t3ThreadId?: string; archivedAt?: Date | null }[], titles: Record<string, string>, docs: string[]) {
+  const stripped = new Set<string>(), visits: string[] = [], renames: string[] = [];
+  const deps = {
+    watched: async () => watchedSet(enrolled, projects),
+    visit: async (id: string) => { visits.push(id); stripped.delete(id); return true; },
+    unstripped: async () => docs.filter((d) => !stripped.has(d)),
+    strip: async (id: string) => { renames.push(`${id}=${stripPrefix(titles[id]!)}`); stripped.add(id); },
+  };
+  return { deps, visits, renames };
+}
+
+test('an unwatched thread with a state doc is stripped once, not every tick', async () => {
+  const w = world([], [], { a: '19% · Cosmos' }, ['a']);
+  await sweep(w.deps);
+  await sweep(w.deps);
+  expect(w.renames).toEqual(['a=Cosmos']);
+});
+
+test('a project thread that is not enrolled is visited', async () => {
+  const w = world(['e'], [{ t3ThreadId: 'p' }, {}], { e: 'x', p: 'y' }, ['e', 'p']);
+  await sweep(w.deps);
+  expect(w.visits.sort()).toEqual(['e', 'p']);
+  expect(w.renames).toEqual([]);
+});
+
+test('an archived project thread is not visited and gets stripped', async () => {
+  const w = world([], [{ t3ThreadId: 'old', archivedAt: new Date() }], { old: '8% · Done' }, ['old']);
+  await sweep(w.deps);
+  expect(w.visits).toEqual([]);
+  expect(w.renames).toEqual(['old=Done']);
 });

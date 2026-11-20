@@ -584,6 +584,7 @@ export type CtxWatchState = {
   handoffRunId?: string | null;
   resumeRunId?: string | null;
   queueBefore?: string[]; // user's queued run ids when the current insert began
+  stripped?: boolean; // the title prefix was removed because the thread is no longer watched
   lastBucket?: number | null;
   lastPct?: number | null;
   lastError?: string | null;
