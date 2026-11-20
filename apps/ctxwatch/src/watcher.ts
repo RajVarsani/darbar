@@ -6,7 +6,8 @@ import { config, ctxwatchAllowsThread, initDb, CtxWatch, CtxWatchEnrollments, Ev
 import type { ObjectId } from '@darbar/core';
 import type { CtxWatchState } from '@darbar/core';
 import { callTool } from './t3mcp';
-import { bucketOf, labelFor, titleFor } from './pure';
+import { bucketOf, labelFor, stripPrefix, titleFor } from './pure';
+import { sweep, watchedSet } from './sweep';
 import { insertAtFront, QueueViolation, requestKey } from './insert';
 import { currentTitle, isLiveTopLevelThread, latestUsage, runStatus, type Usage } from './usage';
 
@@ -122,12 +123,28 @@ async function advance(st: CtxWatchState, u: Usage) {
 let busy = Promise.resolve();
 const serial = <T>(fn: () => Promise<T>) => { const p = busy.then(fn, fn); busy = p.then(() => {}, () => {}); return p; };
 
-async function visit(threadId: string, sinceIso: string | null) {
-  if (!ctxwatchAllowsThread(threadId) || !isLiveTopLevelThread(threadId, sinceIso)) return;
+// rename once to the bare title and mark the doc so the next tick leaves it alone
+async function strip(threadId: string) {
   const st = await load(threadId);
-  if (st.optOut) return;
+  try {
+    const title = currentTitle(threadId);
+    if (title && stripPrefix(title) !== title) await callTool('t3_thread_update', { threadId, action: 'rename', title: stripPrefix(title) });
+    await save(st, { stripped: true, lastBucket: null, lastPct: null });
+  } catch (e) { await fail(st, 'prefix strip failed, will retry', e); }
+}
+
+const watchedIds = async () => watchedSet(
+  (await CtxWatchEnrollments.find().toArray()).map((e) => e._id),
+  await Projects.find({ archivedAt: null, t3ThreadId: { $type: 'string' } }, { projection: { t3ThreadId: 1, archivedAt: 1 } }).toArray(),
+);
+
+async function visit(threadId: string, sinceIso: string | null): Promise<boolean> {
+  if (!ctxwatchAllowsThread(threadId) || !isLiveTopLevelThread(threadId, sinceIso)) return false;
+  const st = await load(threadId);
+  if (st.optOut) return false;
+  if (st.stripped) await save(st, { stripped: false });
   const u = latestUsage(threadId);
-  if (!u) return;
+  if (!u) return true;
   try {
     await syncTitle(st, u.pct);
   } catch (e) { await fail(st, 'title update failed, will retry', e); }
@@ -139,11 +156,17 @@ async function visit(threadId: string, sinceIso: string | null) {
       await board(threadId, `STOPPED, queue check failed after insert: ${e.message}`);
     } else await fail(st, `${st.phase} step failed, will retry`, e);
   }
+  return true;
 }
 
 async function tick() {
   const since = new Date(Date.now() - config.ctxwatchActiveHours * 3_600_000).toISOString();
-  for (const { _id } of await CtxWatchEnrollments.find().toArray()) await visit(_id, since);
+  await sweep({
+    watched: watchedIds,
+    visit: (id) => visit(id, since),
+    unstripped: async () => (await CtxWatch.find({ stripped: { $ne: true } }).toArray()).map((d) => d.threadId),
+    strip,
+  });
   fs.writeFileSync(HEARTBEAT, JSON.stringify({ at: new Date().toISOString() }));
 }
 
@@ -152,11 +175,18 @@ async function tick() {
 async function fastTick() {
   const pending = await CtxWatch.find({ phase: { $in: ['handoff_pending', 'handoff_sent', 'resume_pending', 'resume_sent'] } }).toArray();
   for (const { threadId } of pending) {
-    if (await CtxWatchEnrollments.findOne({ _id: threadId })) await visit(threadId, null);
+    if ((await watchedIds()).includes(threadId)) await visit(threadId, null);
   }
 }
 
-if (!config.ctxwatchEnabled) { console.log('ctxwatch off: CTXWATCH=off or DARBAR_T3=off'); process.exit(0); }
+if (!config.ctxwatchEnabled) {
+  console.log('ctxwatch off: CTXWATCH=off or DARBAR_T3=off');
+  if (process.env.DARBAR_T3?.toLowerCase() !== 'off') { // one pass on start-up: strip every prefix we set, then exit
+    await initDb();
+    for (const d of await CtxWatch.find({ stripped: { $ne: true } }).toArray()) await strip(d.threadId);
+  }
+  process.exit(0);
+}
 await initDb();
 await CtxWatch.createIndex({ threadId: 1 }, { unique: true });
 console.log(`ctxwatch on: threshold ${config.ctxwatchThreshold}%, poll ${config.ctxwatchPollMs}ms${config.ctxwatchOnlyThreads.length ? `, only ${config.ctxwatchOnlyThreads.join(',')}` : ''}`);
