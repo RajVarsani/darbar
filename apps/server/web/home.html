@@ -53,11 +53,11 @@
   .prog{display:grid;gap:3px;font-family:var(--mono);font-size:10px;color:var(--soft);text-align:right}
   .progress{height:7px;border:1.5px solid var(--ink);background:var(--beige2)}
   .progress i{display:block;height:100%;background:var(--green)}
-  .card.dragging{opacity:.4}
-  .card.drop-before::before,.card.drop-after::after{content:'';position:absolute;left:0;right:0;height:4px;
-    background:var(--ink);z-index:4;pointer-events:none}
-  .card.drop-before::before{top:-8px}
-  .card.drop-after::after{bottom:-8px}
+  .handle{cursor:grab;touch-action:none}
+  .sort-ghost{opacity:.35;border-style:dashed;box-shadow:none}
+  .sort-ghost>*{visibility:hidden}
+  .sort-drag{opacity:1!important;box-shadow:10px 10px 0 var(--ink)!important;cursor:grabbing}
+  body.sorting,body.sorting *{cursor:grabbing!important;user-select:none}
   .empty{font-family:var(--mono);color:var(--soft);padding:40px 0}
   .note{margin-top:34px;font-family:var(--mono);font-size:10.5px;color:var(--faint)}
   details.arch-wrap{margin-top:30px}
@@ -135,6 +135,7 @@
     background:var(--beige2);border:2px solid var(--ink);padding:7px 9px}
   .card.arch .card-error{border-color:var(--faint);color:var(--soft);background:transparent}
 </style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.6/Sortable.min.js"></script>
 </head>
 <body>
 <h1>DARBAR · projects</h1>
@@ -397,51 +398,14 @@ function saveOrder(prev, card) {
   });
 }
 
-let dragCard = null, dragPrev = null;
-function clearDrop() { grid.querySelectorAll('.drop-before,.drop-after').forEach(el => el.classList.remove('drop-before', 'drop-after')); }
-// the row the pointer is over and whether it is in the row's top half
-function dropTarget(y) {
-  const cards = liveCards().filter(c => c !== dragCard);
-  for (const c of cards) {
-    const r = c.getBoundingClientRect();
-    if (y < r.top + r.height / 2) return { card: c, before: true };
-  }
-  const last = cards[cards.length - 1];
-  return last ? { card: last, before: false } : null;
-}
-
-grid.addEventListener('pointerdown', (e) => {
-  const h = e.target.closest('[data-handle]');
-  if (h) h.closest('.card').draggable = true;
-});
-document.addEventListener('pointerup', () => { if (!dragCard) grid.querySelectorAll('.card[draggable=true]').forEach(c => { c.draggable = false; }); });
-grid.addEventListener('dragstart', (e) => {
-  const card = e.target.closest?.('.card');
-  if (!card || !card.draggable) return;
-  dragCard = card; dragPrev = orderNow();
-  e.dataTransfer.effectAllowed = 'move';
-  e.dataTransfer.setData('text/plain', card.dataset.prefix);
-  closeAllMenus();
-  requestAnimationFrame(() => card.classList.add('dragging'));
-});
-grid.addEventListener('dragover', (e) => {
-  if (!dragCard) return;
-  e.preventDefault();
-  e.dataTransfer.dropEffect = 'move';
-  clearDrop();
-  const t = dropTarget(e.clientY);
-  if (t) t.card.classList.add(t.before ? 'drop-before' : 'drop-after');
-});
-grid.addEventListener('drop', (e) => {
-  if (!dragCard) return;
-  e.preventDefault();
-  const t = dropTarget(e.clientY);
-  clearDrop();
-  if (t) { t.before ? grid.insertBefore(dragCard, t.card) : t.card.after(dragCard); renumber(); saveOrder(dragPrev, dragCard); }
-});
-grid.addEventListener('dragend', () => {
-  if (dragCard) { dragCard.classList.remove('dragging'); dragCard.draggable = false; }
-  clearDrop(); dragCard = null; dragPrev = null;
+// SortableJS: animated siblings, a cursor-following clone (forceFallback) instead of the browser's drag image
+let dragPrev = null;
+Sortable.create(grid, {
+  handle: '[data-handle]', draggable: '.card:not(.arch)', forceFallback: true, fallbackOnBody: true,
+  animation: 220, easing: 'cubic-bezier(.2,.8,.2,1)',
+  ghostClass: 'sort-ghost', chosenClass: 'sort-chosen', fallbackClass: 'sort-drag',
+  onStart: () => { closeAllMenus(); document.body.classList.add('sorting'); dragPrev = orderNow(); },
+  onEnd: (e) => { document.body.classList.remove('sorting'); renumber(); if (dragPrev) saveOrder(dragPrev, e.item); dragPrev = null; },
 });
 grid.addEventListener('keydown', (e) => {
   const h = e.target.closest('[data-handle]');
