@@ -32,6 +32,7 @@
   .card{position:relative;background:var(--beige);border:2px solid var(--ink);box-shadow:4px 4px 0 var(--ink);
     transition:transform .1s,box-shadow .1s,opacity .1s}
   .card:hover{transform:translate(-1px,-1px);box-shadow:5px 5px 0 var(--ink)}
+  .card:has(.card-menu:not([hidden])),.card:has(.archive-panel:not([hidden])){z-index:10}
   .line{position:relative;padding:10px 14px}
   .handle{width:22px;height:28px;padding:0;font-family:var(--mono);font-size:14px;font-weight:700;line-height:1;
     letter-spacing:-2px;color:var(--soft);background:transparent;border:0;cursor:grab;position:relative;z-index:2;touch-action:none}
@@ -79,6 +80,8 @@
     .cols{display:none}
     .line{grid-template-columns:22px 22px minmax(0,1fr) 40px 40px 28px;gap:8px;padding:10px}
     .prog,.repos{display:none}
+    .who .t{flex-wrap:wrap;row-gap:4px}
+    .name{white-space:normal;flex-basis:100%}
     .card.arch .line{grid-template-columns:minmax(0,1fr) 28px}
     .card.arch .meta,.card.arch .reason,.card.arch .openrows{grid-column:1}
     .card.arch .menu-trigger{grid-column:2;grid-row:1}
