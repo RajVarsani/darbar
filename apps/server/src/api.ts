@@ -1193,7 +1193,16 @@ api.get('/projects', async (c) => {
   // `archivedAt: null` matches an explicit null AND a missing field, which is exactly the population
   // of projects that were registered before archiving existed plus every one since put back.
   const scope = want === 'all' ? {} : want === 'true' ? { archivedAt: { $ne: null } } : { archivedAt: null };
-  const list = await Projects.find(scope, { projection: { charter: 0 } }).sort({ createdAt: -1 }).toArray();
+  const found = await Projects.find(scope, { projection: { charter: 0 } }).sort({ createdAt: -1 }).toArray();
+  // DAR-423: live projects by manual rank (unranked after, newest first); archived keep createdAt desc
+  const rankOf = (p: Project) => (p.archivedAt ? undefined : p.rank);
+  const list = found.sort((a, b) => {
+    const ra = rankOf(a), rb = rankOf(b);
+    if (ra !== undefined && rb !== undefined) return ra - rb;
+    if (ra !== undefined) return -1;
+    if (rb !== undefined) return 1;
+    return +new Date(b.createdAt) - +new Date(a.createdAt);
+  });
   const withCounts = await Promise.all(list.map(async (p) => {
     const [tasks, done, cancelled, pendingFb] = await Promise.all([
       Tasks.countDocuments({ projectId: p._id }),
@@ -1217,6 +1226,29 @@ api.get('/projects', async (c) => {
     };
   }));
   return c.json(withCounts);
+});
+
+// DAR-423: the console's manual order. Local-only twice over: the proxy exposes only /api/p/, and
+// this refuses anything carrying x-forwarded-host. Registered before any /projects/:ref route.
+api.put('/projects/order', async (c) => {
+  if (c.req.header('x-forwarded-host')) return c.json({ error: 'project order is local only' }, 403);
+  const b = await readBody(c);
+  const raw = b?.prefixes;
+  if (!Array.isArray(raw) || raw.some((x) => typeof x !== 'string')) {
+    return c.json({ error: 'body must be {"prefixes": string[]}: the live project prefixes, top first' }, 400);
+  }
+  const prefixes = raw as string[];
+  if (new Set(prefixes).size !== prefixes.length) return c.json({ error: 'prefixes must not repeat' }, 400);
+  const live = await Projects.find({ archivedAt: null }, { projection: { prefix: 1 } }).toArray();
+  const known = new Set(live.map((p) => p.prefix));
+  const unknown = prefixes.filter((x) => !known.has(x));
+  if (unknown.length) return c.json({ error: `unknown or archived project prefix: ${unknown.join(', ')}` }, 400);
+  if (prefixes.length) {
+    await Projects.bulkWrite(prefixes.map((prefix, rank) => ({ updateOne: { filter: { prefix, archivedAt: null }, update: { $set: { rank } } } })));
+  }
+  const ordered = await Projects.find({ archivedAt: null }, { projection: { prefix: 1, rank: 1, createdAt: 1 } }).toArray();
+  ordered.sort((a, b) => (a.rank ?? Infinity) - (b.rank ?? Infinity) || +new Date(b.createdAt) - +new Date(a.createdAt));
+  return c.json(ordered.map((p) => p.prefix));
 });
 
 // ---------- the config write path ----------

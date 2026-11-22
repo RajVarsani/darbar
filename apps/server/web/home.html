@@ -23,21 +23,41 @@
   h1{font-family:var(--mono);font-size:26px;font-weight:700}
   .sub{font-family:var(--mono);font-size:11.5px;color:var(--soft);margin:4px 0 28px}
   .sub b{color:var(--gdeep)}
-  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:18px}
-  .card{position:relative;display:block;background:var(--beige);
-    border:2px solid var(--ink);box-shadow:4px 4px 0 var(--ink);padding:16px 18px;transition:.1s}
-  .card:hover{transform:translate(-2px,-2px);box-shadow:6px 6px 0 var(--ink)}
-  .card-link{display:block;text-decoration:none;color:var(--ink)}
-  .card h2{font-family:var(--mono);font-size:15px;font-weight:700;margin-bottom:2px;padding-right:40px}
-  .card .prefix{font-family:var(--mono);font-size:10px;font-weight:700;border:2px solid var(--ink);
-    background:var(--beige2);padding:1px 7px;margin-left:8px;vertical-align:2px}
-  .card .repos{font-family:var(--mono);font-size:10.5px;color:var(--soft);margin-bottom:12px}
-  .nums{display:flex;gap:18px;font-family:var(--mono)}
-  .nums div{font-size:11px;color:var(--soft)}
-  .nums b{display:block;font-size:20px;font-weight:800;color:var(--ink)}
-  .nums .warn b{color:var(--gdeep)}
-  .progress{height:7px;border:1.5px solid var(--ink);background:var(--beige2);margin-top:12px}
+  .list{display:grid;gap:10px}
+  .cols,.line{display:grid;align-items:center;gap:12px;
+    grid-template-columns:22px 26px minmax(0,1fr) 74px 54px 150px 28px}
+  .cols{font-family:var(--mono);font-size:9.5px;font-weight:700;color:var(--soft);text-transform:lowercase;
+    padding:0 14px;margin-bottom:-2px}
+  .cols span:nth-child(n+4){text-align:center}
+  .card{position:relative;background:var(--beige);border:2px solid var(--ink);box-shadow:4px 4px 0 var(--ink);
+    transition:transform .1s,box-shadow .1s,opacity .1s}
+  .card:hover{transform:translate(-1px,-1px);box-shadow:5px 5px 0 var(--ink)}
+  .line{position:relative;padding:10px 14px}
+  .handle{width:22px;height:28px;padding:0;font-family:var(--mono);font-size:14px;font-weight:700;line-height:1;
+    letter-spacing:-2px;color:var(--soft);background:transparent;border:0;cursor:grab;position:relative;z-index:2;touch-action:none}
+  .handle:hover,.handle:focus-visible{color:var(--ink);background:var(--lime);outline:2px solid var(--ink)}
+  .handle:active{cursor:grabbing}
+  .rank{font-family:var(--mono);font-size:13px;font-weight:800;color:var(--soft);text-align:center}
+  .who{min-width:0}
+  .who .t{display:flex;align-items:center;gap:8px;min-width:0}
+  .name{font-family:var(--mono);font-size:14.5px;font-weight:700;color:var(--ink);text-decoration:none;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+  .name::after{content:'';position:absolute;inset:0;z-index:0}
+  .prefix{font-family:var(--mono);font-size:10px;font-weight:700;border:2px solid var(--ink);
+    background:var(--beige2);padding:0 6px;position:relative;z-index:1;flex:none}
+  .repos{font-family:var(--mono);font-size:10.5px;color:var(--soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .num{font-family:var(--mono);font-size:13px;font-weight:700;text-align:center;color:var(--faint)}
+  .num.open{color:var(--ink)}
+  .pill{display:inline-block;min-width:30px;padding:1px 8px;font-weight:800;color:var(--faint)}
+  .pill.hot{background:var(--ink);color:var(--lime);border:2px solid var(--ink)}
+  .prog{display:grid;gap:3px;font-family:var(--mono);font-size:10px;color:var(--soft);text-align:right}
+  .progress{height:7px;border:1.5px solid var(--ink);background:var(--beige2)}
   .progress i{display:block;height:100%;background:var(--green)}
+  .card.dragging{opacity:.4}
+  .card.drop-before::before,.card.drop-after::after{content:'';position:absolute;left:0;right:0;height:4px;
+    background:var(--ink);z-index:4;pointer-events:none}
+  .card.drop-before::before{top:-8px}
+  .card.drop-after::after{bottom:-8px}
   .empty{font-family:var(--mono);color:var(--soft);padding:40px 0}
   .note{margin-top:34px;font-family:var(--mono);font-size:10.5px;color:var(--faint)}
   details.arch-wrap{margin-top:30px}
@@ -46,14 +66,23 @@
   details.arch-wrap summary::-webkit-details-marker{display:none}
   details.arch-wrap summary::before{content:'▸ ';display:inline-block;width:1em}
   details.arch-wrap[open] summary::before{content:'▾ '}
-  .arch-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:8px;margin-top:12px}
-  .card.arch{padding:9px 12px;border-color:var(--faint);box-shadow:2px 2px 0 var(--faint);background:transparent}
+  .arch-list{display:grid;gap:6px;margin-top:12px}
+  .card.arch{border-color:var(--faint);box-shadow:2px 2px 0 var(--faint);background:transparent}
   .card.arch:hover{transform:translate(-1px,-1px);box-shadow:3px 3px 0 var(--faint)}
-  .card.arch h2{font-size:12.5px;color:var(--soft);margin-bottom:0}
+  .card.arch .line{grid-template-columns:minmax(0,1.2fr) 90px minmax(0,2fr) 100px 28px;padding:7px 12px}
+  .card.arch .name{font-size:12.5px;color:var(--soft)}
   .card.arch .prefix{border-color:var(--faint);color:var(--soft);background:transparent;font-size:9px}
-  .card.arch .meta{font-family:var(--mono);font-size:10px;color:var(--faint);margin-top:3px}
-  .card.arch .reason{font-family:var(--sans);font-size:10.5px;color:var(--soft);margin-top:4px}
-  .card.arch .openrows{font-family:var(--mono);font-size:10px;color:var(--soft);margin-top:4px}
+  .card.arch .meta,.card.arch .openrows{font-family:var(--mono);font-size:10px;color:var(--faint)}
+  .card.arch .reason{font-size:10.5px;color:var(--soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .card.arch .openrows{color:var(--soft);text-align:right}
+  @media (max-width:640px){
+    .cols{display:none}
+    .line{grid-template-columns:22px 22px minmax(0,1fr) 40px 40px 28px;gap:8px;padding:10px}
+    .prog,.repos{display:none}
+    .card.arch .line{grid-template-columns:minmax(0,1fr) 28px}
+    .card.arch .meta,.card.arch .reason,.card.arch .openrows{grid-column:1}
+    .card.arch .menu-trigger{grid-column:2;grid-row:1}
+  }
 
   /* archive / unarchive controls */
   .archive-panel button,.conflict-actions button{
@@ -67,8 +96,8 @@
   .archive-panel button:disabled,.conflict-actions button:disabled{
     opacity:.5;cursor:default;transform:none;box-shadow:2px 2px 0 var(--ink)}
   .btn-confirm{background:var(--ink)!important;color:var(--lime)!important}
-  /* ⋯ dot menu — sits outside .card-link, top-right, so it never adds a row */
-  .menu-trigger{position:absolute;top:14px;right:14px;z-index:2;width:24px;height:20px;
+  /* ⋯ dot menu: a grid cell in the row's last column; the menu drops under it */
+  .menu-trigger{position:relative;z-index:2;width:24px;height:20px;
     display:flex;align-items:center;justify-content:center;padding:0;
     font-family:var(--mono);font-size:15px;font-weight:700;line-height:1;letter-spacing:1px;
     color:var(--ink);background:var(--beige2);border:2px solid var(--ink);cursor:pointer;
@@ -76,7 +105,7 @@
   .menu-trigger:hover{transform:translate(-1px,-1px);box-shadow:3px 3px 0 var(--ink)}
   .menu-trigger:disabled{opacity:.5;cursor:default;transform:none;box-shadow:2px 2px 0 var(--ink)}
   .menu-trigger[aria-expanded="true"]{background:var(--ink);color:var(--lime)}
-  .card-menu{position:absolute;top:38px;right:14px;z-index:3;min-width:118px;
+  .card-menu{position:absolute;top:40px;right:14px;z-index:3;min-width:118px;
     background:var(--beige2);border:2px solid var(--ink);box-shadow:3px 3px 0 var(--ink)}
   .card-menu button{display:block;width:100%;text-align:left;font-family:var(--mono);
     font-size:10.5px;font-weight:700;color:var(--ink);text-transform:lowercase;
@@ -92,7 +121,7 @@
   .card.arch .menu-trigger:hover{box-shadow:3px 3px 0 var(--faint)}
   .card.arch .menu-trigger[aria-expanded="true"]{background:var(--faint);color:var(--beige2)}
   .card.arch .card-menu{border-color:var(--faint);box-shadow:3px 3px 0 var(--faint)}
-  .archive-panel{margin-top:12px;padding-top:12px;border-top:2px dashed var(--ink)}
+  .archive-panel{margin:0 14px 12px;padding-top:12px;border-top:2px dashed var(--ink)}
   .archive-label{display:block;font-family:var(--mono);font-size:10px;color:var(--soft);margin-bottom:5px}
   .archive-reason{display:block;width:100%;font-family:var(--sans);font-size:12px;color:var(--ink);
     background:var(--beige2);border:2px solid var(--ink);padding:7px 9px;margin-bottom:10px}
@@ -102,7 +131,7 @@
   .conflict-msg{font-family:var(--sans);font-size:12px;font-weight:600;color:var(--ink);margin-bottom:10px}
   .conflict-actions{display:flex;gap:8px;flex-wrap:wrap}
   .conflict-hint{font-family:var(--mono);font-size:10px;color:var(--soft);margin-top:8px}
-  .card-error{margin-top:12px;font-family:var(--mono);font-size:10.5px;font-weight:700;color:var(--ink);
+  .card-error{margin:0 14px 12px;font-family:var(--mono);font-size:10.5px;font-weight:700;color:var(--ink);
     background:var(--beige2);border:2px solid var(--ink);padding:7px 9px}
   .card.arch .card-error{border-color:var(--faint);color:var(--soft);background:transparent}
 </style>
@@ -110,43 +139,39 @@
 <body>
 <h1>DARBAR · projects</h1>
 <div class="sub">local-only console. this page and the full api <b>403 through the tunnel</b>; only boards are shared.</div>
-<div class="grid" id="grid"><div class="empty">loading…</div></div>
+<div class="list" id="grid"><div class="empty">loading…</div></div>
 <div id="archived"></div>
 <div class="note">boards open locally from here; use ⋯ → share link for the tunnel url. manage projects via the api or /darbar-project-init.</div>
 <script>
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
-function cardHtml(p) {
+function cardHtml(p, i) {
   const c = p.counts || {tasks:0, done:0, cancelled:0, pendingFb:0};
-  // same fraction as the board header: cancelled rows are closed by choice, not pending,
-  // so they leave the denominator instead of reading as unfinished work from the outside
+  // same fraction as the board header: cancelled rows leave the denominator
   const total = c.tasks - (c.cancelled || 0);
+  const open = Math.max(0, total - c.done);
   const pct = total ? Math.round(c.done / total * 100) : 0;
-  // the card always opens the LOCAL board, same tab — the console itself only ever runs
-  // locally, so a relative /p/<capId> on the console's own origin is always the right board
-  // (and is the one whose memory routes are not 403'd). the tunnel boardUrl survives only as
-  // the ⋯ menu's "share link" item, for handing the board to someone off this machine.
-  // the LINEAR chip is the outbound link to Linear (its own click stops propagation so the
-  // card link doesn't also fire — the chip is a span, not a nested <a>, because .card-link
-  // already wraps the card in one)
+  // the row always opens the LOCAL board; the tunnel boardUrl is only the menu's "share link"
   const href = `/p/${encodeURIComponent(p.capId)}`;
   const chip = p.linearUrl
     ? `<span class="prefix linear" role="link" tabindex="0" title="open in Linear" onclick="event.stopPropagation(); window.open('${esc(p.linearUrl)}','_blank','noopener')">LINEAR</span>`
     : '';
   const linearItem = p.linearUrl ? `<a href="${esc(p.linearUrl)}" target="_blank" rel="noopener">open in Linear</a>` : '';
   const shareItem = `<a href="${esc(p.boardUrl)}" target="_blank" rel="noopener">share link</a>`;
+  const repos = (p.repos||[]).join(' · ') || 'no repos';
   return `<div class="card" data-prefix="${esc(p.prefix)}" data-name="${esc(p.name)}">
-      <a class="card-link" href="${esc(href)}">
-        <h2>${esc(p.name)}<span class="prefix">${esc(p.prefix)}</span>${chip}</h2>
-        <div class="repos">${esc((p.repos||[]).join(' · ')) || 'no repos'}</div>
-        <div class="nums">
-          <div><b>${c.done}/${total}</b>tasks done</div>
-          <div class="${c.pendingFb?'warn':''}"><b>${c.pendingFb}</b>feedback waiting</div>
-          <div><b>${new Date(p.createdAt).toLocaleDateString('en-GB',{day:'numeric',month:'short'})}</b>started</div>
+      <div class="line">
+        <button type="button" class="handle" data-handle aria-label="reorder ${esc(p.name)} (Alt+Up / Alt+Down)" title="drag to reorder">&#8942;&#8942;</button>
+        <div class="rank">${esc(i + 1)}</div>
+        <div class="who">
+          <div class="t"><a class="name" href="${esc(href)}">${esc(p.name)}</a><span class="prefix">${esc(p.prefix)}</span>${chip}</div>
+          <div class="repos" title="${esc(repos)}">${esc(repos)}</div>
         </div>
-        <div class="progress"><i style="width:${pct}%"></i></div>
-      </a>
-      <button type="button" class="menu-trigger" data-action="toggle-menu" aria-haspopup="true" aria-expanded="false" aria-label="project actions">&#8943;</button>
+        <div class="num"><span class="pill${c.pendingFb ? ' hot' : ''}" title="feedback waiting">${esc(c.pendingFb)}</span></div>
+        <div class="num open" title="open tasks">${esc(open)}</div>
+        <div class="prog"><div class="progress"><i style="width:${pct}%"></i></div><span>${esc(c.done)}/${esc(total)}</span></div>
+        <button type="button" class="menu-trigger" data-action="toggle-menu" aria-haspopup="true" aria-expanded="false" aria-label="project actions">&#8943;</button>
+      </div>
       <div class="card-menu" hidden>${linearItem}${shareItem}<button type="button" data-action="open-archive">archive</button></div>
       <div class="archive-panel" hidden>
         <label class="archive-label" for="reason-${esc(p.prefix)}">reason (optional)</label>
@@ -163,17 +188,15 @@ function cardHtml(p) {
 
 function archCardHtml(p) {
   const dateStr = p.archivedAt ? new Date(p.archivedAt).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}) : '';
-  const reason = p.archiveReason ? `<div class="reason">${esc(p.archiveReason)}</div>` : '';
-  const openRows = (typeof p.archivedOpenRows === 'number' && p.archivedOpenRows > 0)
-    ? `<div class="openrows">${esc(p.archivedOpenRows)} rows left open</div>` : '';
+  const openRows = (typeof p.archivedOpenRows === 'number' && p.archivedOpenRows > 0) ? `${esc(p.archivedOpenRows)} rows left open` : '';
   return `<div class="card arch" data-prefix="${esc(p.prefix)}" data-name="${esc(p.name)}">
-      <a class="card-link" href="/p/${encodeURIComponent(p.capId)}">
-        <h2>${esc(p.name)}<span class="prefix">${esc(p.prefix)}</span></h2>
+      <div class="line">
+        <div class="who"><div class="t"><a class="name" href="/p/${encodeURIComponent(p.capId)}">${esc(p.name)}</a><span class="prefix">${esc(p.prefix)}</span></div></div>
         <div class="meta">${dateStr ? 'archived ' + esc(dateStr) : 'archived'}</div>
-        ${reason}
-        ${openRows}
-      </a>
-      <button type="button" class="menu-trigger" data-action="toggle-menu" aria-haspopup="true" aria-expanded="false" aria-label="project actions">&#8943;</button>
+        <div class="reason" title="${esc(p.archiveReason || '')}">${esc(p.archiveReason || '')}</div>
+        <div class="openrows">${openRows}</div>
+        <button type="button" class="menu-trigger" data-action="toggle-menu" aria-haspopup="true" aria-expanded="false" aria-label="project actions">&#8943;</button>
+      </div>
       <div class="card-menu" hidden><a href="${esc(p.boardUrl)}" target="_blank" rel="noopener">share link</a><button type="button" data-action="unarchive">unarchive</button></div>
       <div class="card-error" hidden></div>
     </div>`;
@@ -183,7 +206,7 @@ function archivedSectionHtml(archived, open) {
   if (!archived.length) return '';
   return `<details class="arch-wrap"${open ? ' open' : ''}>
       <summary>archived (${archived.length})</summary>
-      <div class="arch-grid">${archived.map(archCardHtml).join('')}</div>
+      <div class="arch-list">${archived.map(archCardHtml).join('')}</div>
     </details>`;
 }
 
@@ -194,7 +217,7 @@ function render(list, archivedOpen) {
   if (!Array.isArray(list) || !list.length) { grid.innerHTML = '<div class="empty">no projects yet. run /darbar-project-init in a claude session.</div>'; archivedEl.innerHTML = ''; return; }
   const live = list.filter(p => !p.archivedAt);
   const archived = list.filter(p => p.archivedAt);
-  grid.innerHTML = live.length ? live.map(cardHtml).join('') : '<div class="empty">no active projects.</div>';
+  grid.innerHTML = live.length ? `<div class="cols"><span></span><span>#</span><span>project</span><span>feedback</span><span>open</span><span>done</span><span></span></div>` + live.map(cardHtml).join('') : '<div class="empty">no active projects.</div>';
   archivedEl.innerHTML = archivedSectionHtml(archived, archivedOpen);
 }
 
@@ -344,6 +367,92 @@ document.addEventListener('click', (e) => {
       setBusy(card, false);
     });
   }
+});
+
+// ---- drag to reorder (live rows only): native DnD on the handle, Alt+Up/Down on the focused handle
+const liveCards = () => [...grid.querySelectorAll('.card:not(.arch)')];
+const orderNow = () => liveCards().map(c => c.dataset.prefix);
+function renumber() { liveCards().forEach((c, i) => { c.querySelector('.rank').textContent = i + 1; }); }
+function applyOrder(prefixes) {
+  const byPrefix = new Map(liveCards().map(c => [c.dataset.prefix, c]));
+  prefixes.forEach(x => grid.appendChild(byPrefix.get(x)));
+  renumber();
+}
+let saveChain = Promise.resolve();
+function saveOrder(prev, card) {
+  const next = orderNow();
+  if (next.join() === prev.join()) return;
+  saveChain = saveChain.then(async () => {
+    try {
+      const r = await fetch('/api/projects/order', {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prefixes: next }),
+      });
+      if (r.ok) { hideError(card); return; }
+      const data = await r.json().catch(() => null);
+      throw new Error((data && data.error) || `request failed (${r.status})`);
+    } catch (err) {
+      applyOrder(prev);
+      showError(card, 'order not saved: ' + String((err && err.message) || err));
+    }
+  });
+}
+
+let dragCard = null, dragPrev = null;
+function clearDrop() { grid.querySelectorAll('.drop-before,.drop-after').forEach(el => el.classList.remove('drop-before', 'drop-after')); }
+// the row the pointer is over and whether it is in the row's top half
+function dropTarget(y) {
+  const cards = liveCards().filter(c => c !== dragCard);
+  for (const c of cards) {
+    const r = c.getBoundingClientRect();
+    if (y < r.top + r.height / 2) return { card: c, before: true };
+  }
+  const last = cards[cards.length - 1];
+  return last ? { card: last, before: false } : null;
+}
+
+grid.addEventListener('pointerdown', (e) => {
+  const h = e.target.closest('[data-handle]');
+  if (h) h.closest('.card').draggable = true;
+});
+document.addEventListener('pointerup', () => { if (!dragCard) grid.querySelectorAll('.card[draggable=true]').forEach(c => { c.draggable = false; }); });
+grid.addEventListener('dragstart', (e) => {
+  const card = e.target.closest?.('.card');
+  if (!card || !card.draggable) return;
+  dragCard = card; dragPrev = orderNow();
+  e.dataTransfer.effectAllowed = 'move';
+  e.dataTransfer.setData('text/plain', card.dataset.prefix);
+  closeAllMenus();
+  requestAnimationFrame(() => card.classList.add('dragging'));
+});
+grid.addEventListener('dragover', (e) => {
+  if (!dragCard) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'move';
+  clearDrop();
+  const t = dropTarget(e.clientY);
+  if (t) t.card.classList.add(t.before ? 'drop-before' : 'drop-after');
+});
+grid.addEventListener('drop', (e) => {
+  if (!dragCard) return;
+  e.preventDefault();
+  const t = dropTarget(e.clientY);
+  clearDrop();
+  if (t) { t.before ? grid.insertBefore(dragCard, t.card) : t.card.after(dragCard); renumber(); saveOrder(dragPrev, dragCard); }
+});
+grid.addEventListener('dragend', () => {
+  if (dragCard) { dragCard.classList.remove('dragging'); dragCard.draggable = false; }
+  clearDrop(); dragCard = null; dragPrev = null;
+});
+grid.addEventListener('keydown', (e) => {
+  const h = e.target.closest('[data-handle]');
+  if (!h || !e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+  e.preventDefault();
+  const card = h.closest('.card'), cards = liveCards(), i = cards.indexOf(card);
+  const j = e.key === 'ArrowUp' ? i - 1 : i + 1;
+  if (j < 0 || j >= cards.length) return;
+  const prev = orderNow();
+  e.key === 'ArrowUp' ? grid.insertBefore(card, cards[j]) : cards[j].after(card);
+  renumber(); h.focus(); saveOrder(prev, card);
 });
 
 reload();

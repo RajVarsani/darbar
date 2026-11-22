@@ -170,6 +170,8 @@ export type Project = {
    *  the sync first runs for this project with LINEAR_API_KEY set. */
   linearSync?: LinearProjectSync;
   counters: { task: number; feedback: number };
+  /** DAR-423: manual console order of live projects (0 = top); absent = unranked, sorts after ranked */
+  rank?: number;
   createdAt: Date;
   // ---------- archiving: a finished project comes OFF the active board ----------
   // A TIMESTAMP, not a boolean, for the same reason dispatchedAt is: when it was finished is the
