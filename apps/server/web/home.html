@@ -154,7 +154,7 @@ function cardHtml(p, i) {
   // the row always opens the LOCAL board; the tunnel boardUrl is only the menu's "share link"
   const href = `/p/${encodeURIComponent(p.capId)}`;
   const chip = p.linearUrl
-    ? `<span class="prefix linear" role="link" tabindex="0" title="open in Linear" onclick="event.stopPropagation(); window.open('${esc(p.linearUrl)}','_blank','noopener')">LINEAR</span>`
+    ? `<a class="prefix linear" href="${esc(p.linearUrl)}" target="_blank" rel="noopener" title="open in Linear">LINEAR</a>`
     : '';
   const linearItem = p.linearUrl ? `<a href="${esc(p.linearUrl)}" target="_blank" rel="noopener">open in Linear</a>` : '';
   const shareItem = `<a href="${esc(p.boardUrl)}" target="_blank" rel="noopener">share link</a>`;
