@@ -23,15 +23,19 @@
   h1{font-family:var(--mono);font-size:26px;font-weight:700}
   .sub{font-family:var(--mono);font-size:11.5px;color:var(--soft);margin:4px 0 28px}
   .sub b{color:var(--gdeep)}
-  .list{display:grid;gap:10px}
+  .list .cols{margin-bottom:8px}
   .cols,.line{display:grid;align-items:center;gap:12px;
     grid-template-columns:22px 26px minmax(0,1fr) 74px 54px 150px 28px}
   .cols{font-family:var(--mono);font-size:9.5px;font-weight:700;color:var(--soft);text-transform:lowercase;
     padding:0 14px;margin-bottom:-2px}
   .cols span:nth-child(n+4){text-align:center}
   .card{position:relative;background:var(--beige);border:2px solid var(--ink);box-shadow:4px 4px 0 var(--ink);
-    transition:transform .1s,box-shadow .1s,opacity .1s}
-  .card:hover{transform:translate(-1px,-1px);box-shadow:5px 5px 0 var(--ink)}
+    transition:box-shadow .15s}
+  .card:hover{box-shadow:6px 6px 0 var(--ink)}
+  .rows .card{margin-bottom:10px}
+  .card.lifted{box-shadow:8px 8px 0 var(--ink);background:var(--beige2)}
+  .handle{display:grid;place-items:center;user-select:none}
+  .card:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
   .card:has(.card-menu:not([hidden])),.card:has(.archive-panel:not([hidden])){z-index:10}
   .line{position:relative;padding:10px 14px}
   .handle{width:22px;height:28px;padding:0;font-family:var(--mono);font-size:14px;font-weight:700;line-height:1;
@@ -54,11 +58,6 @@
   .prog{display:grid;gap:3px;font-family:var(--mono);font-size:10px;color:var(--soft);text-align:right}
   .progress{height:7px;border:1.5px solid var(--ink);background:var(--beige2)}
   .progress i{display:block;height:100%;background:var(--green)}
-  .handle{cursor:grab;touch-action:none}
-  .sort-ghost{opacity:.35;border-style:dashed;box-shadow:none}
-  .sort-ghost>*{visibility:hidden}
-  .sort-drag{opacity:1!important;box-shadow:10px 10px 0 var(--ink)!important;cursor:grabbing}
-  body.sorting,body.sorting *{cursor:grabbing!important;user-select:none}
   .empty{font-family:var(--mono);color:var(--soft);padding:40px 0}
   .note{margin-top:34px;font-family:var(--mono);font-size:10.5px;color:var(--faint)}
   details.arch-wrap{margin-top:30px}
@@ -138,18 +137,20 @@
     background:var(--beige2);border:2px solid var(--ink);padding:7px 9px}
   .card.arch .card-error{border-color:var(--faint);color:var(--soft);background:transparent}
 </style>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.6/Sortable.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@hello-pangea/dnd@18.0.1/dist/dnd.min.js"></script>
 </head>
 <body>
 <h1>DARBAR · projects</h1>
 <div class="sub">local-only console. this page and the full api <b>403 through the tunnel</b>; only boards are shared.</div>
-<div class="list" id="grid"><div class="empty">loading…</div></div>
+<div class="list" id="grid"><div class="cols" hidden><span></span><span>#</span><span>project</span><span>feedback</span><span>open</span><span>done</span><span></span></div><div id="rows"><div class="empty">loading…</div></div></div>
 <div id="archived"></div>
 <div class="note">boards open locally from here; use ⋯ → share link for the tunnel url. manage projects via the api or /darbar-project-init.</div>
 <script>
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
-function cardHtml(p, i) {
+function cardInner(p, i) {
   const c = p.counts || {tasks:0, done:0, cancelled:0, pendingFb:0};
   // same fraction as the board header: cancelled rows leave the denominator
   const total = c.tasks - (c.cancelled || 0);
@@ -163,9 +164,8 @@ function cardHtml(p, i) {
   const linearItem = p.linearUrl ? `<a href="${esc(p.linearUrl)}" target="_blank" rel="noopener">open in Linear</a>` : '';
   const shareItem = `<a href="${esc(p.boardUrl)}" target="_blank" rel="noopener">share link</a>`;
   const repos = (p.repos||[]).join(' · ') || 'no repos';
-  return `<div class="card" data-prefix="${esc(p.prefix)}" data-name="${esc(p.name)}">
-      <div class="line">
-        <button type="button" class="handle" data-handle aria-label="reorder ${esc(p.name)} (Alt+Up / Alt+Down)" title="drag to reorder">&#8942;&#8942;</button>
+  return `<div class="line">
+        <span class="handle" aria-hidden="true" title="drag to reorder">&#8942;&#8942;</span>
         <div class="rank">${esc(i + 1)}</div>
         <div class="who">
           <div class="t"><a class="name" href="${esc(href)}">${esc(p.name)}</a><span class="prefix">${esc(p.prefix)}</span>${chip}</div>
@@ -186,8 +186,7 @@ function cardHtml(p, i) {
         </div>
         <div class="conflict" hidden></div>
       </div>
-      <div class="card-error" hidden></div>
-    </div>`;
+      <div class="card-error" hidden></div>`;
 }
 
 function archCardHtml(p) {
@@ -216,12 +215,62 @@ function archivedSectionHtml(archived, open) {
 
 const grid = document.getElementById('grid');
 const archivedEl = document.getElementById('archived');
+const colsEl = grid.querySelector('.cols');
+
+// live rows are a @hello-pangea/dnd list: the row itself moves, siblings slide; nothing else here is React
+const h = React.createElement;
+const { DragDropContext, Droppable, Draggable } = window.ReactBeautifulDnd;
+const root = ReactDOM.createRoot(document.getElementById('rows'));
+let live = [];
+function LiveList({ items, empty }) {
+  if (!items.length) return h('div', { className: 'empty' }, empty || 'no active projects.');
+  return h(DragDropContext, { onDragStart: closeAllMenus, onDragEnd },
+    h(Droppable, { droppableId: 'live' }, (dp) =>
+      h('div', { ref: dp.innerRef, ...dp.droppableProps, className: 'rows' },
+        items.map((p, i) => h(Draggable, { key: p.prefix, draggableId: p.prefix, index: i }, (d, snap) =>
+          h('div', { ref: d.innerRef, ...d.draggableProps, ...d.dragHandleProps,
+            className: 'card' + (snap.isDragging ? ' lifted' : ''),
+            'data-prefix': p.prefix, 'data-name': p.name,
+            'aria-label': `${p.name}, rank ${i + 1}. space to pick up, arrows to move`,
+            dangerouslySetInnerHTML: { __html: cardInner(p, i) } }))),
+        dp.placeholder)));
+}
+function drawLive(empty) { root.render(h(LiveList, { items: live, empty })); }
+function onDragEnd(r) {
+  if (!r.destination || r.destination.index === r.source.index) return;
+  const prev = live, next = [...live];
+  const [moved] = next.splice(r.source.index, 1);
+  next.splice(r.destination.index, 0, moved);
+  live = next; drawLive();
+  saveOrder(prev, next, moved.prefix);
+}
+let saveChain = Promise.resolve();
+function saveOrder(prev, next, prefix) {
+  saveChain = saveChain.then(async () => {
+    let msg = null;
+    try {
+      const r = await fetch('/api/projects/order', {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prefixes: next.map(p => p.prefix) }),
+      });
+      if (r.ok) return;
+      const data = await r.json().catch(() => null);
+      msg = (data && data.error) || `request failed (${r.status})`;
+    } catch (err) { msg = String((err && err.message) || err); }
+    if (live !== next) return; // a later move superseded this one
+    live = prev; drawLive();
+    setTimeout(() => {
+      const card = document.querySelector(`.card[data-prefix="${CSS.escape(prefix)}"]`);
+      if (card) showError(card, 'order not saved: ' + msg);
+    }, 0);
+  });
+}
 
 function render(list, archivedOpen) {
-  if (!Array.isArray(list) || !list.length) { grid.innerHTML = '<div class="empty">no projects yet. run /darbar-project-init in a claude session.</div>'; archivedEl.innerHTML = ''; return; }
-  const live = list.filter(p => !p.archivedAt);
+  if (!Array.isArray(list) || !list.length) { live = []; colsEl.hidden = true; drawLive('no projects yet. run /darbar-project-init in a claude session.'); archivedEl.innerHTML = ''; return; }
+  live = list.filter(p => !p.archivedAt);
   const archived = list.filter(p => p.archivedAt);
-  grid.innerHTML = live.length ? `<div class="cols"><span></span><span>#</span><span>project</span><span>feedback</span><span>open</span><span>done</span><span></span></div>` + live.map(cardHtml).join('') : '<div class="empty">no active projects.</div>';
+  colsEl.hidden = !live.length;
+  drawLive();
   archivedEl.innerHTML = archivedSectionHtml(archived, archivedOpen);
 }
 
@@ -371,55 +420,6 @@ document.addEventListener('click', (e) => {
       setBusy(card, false);
     });
   }
-});
-
-// ---- drag to reorder (live rows only): native DnD on the handle, Alt+Up/Down on the focused handle
-const liveCards = () => [...grid.querySelectorAll('.card:not(.arch)')];
-const orderNow = () => liveCards().map(c => c.dataset.prefix);
-function renumber() { liveCards().forEach((c, i) => { c.querySelector('.rank').textContent = i + 1; }); }
-function applyOrder(prefixes) {
-  const byPrefix = new Map(liveCards().map(c => [c.dataset.prefix, c]));
-  prefixes.forEach(x => grid.appendChild(byPrefix.get(x)));
-  renumber();
-}
-let saveChain = Promise.resolve();
-function saveOrder(prev, card) {
-  const next = orderNow();
-  if (next.join() === prev.join()) return;
-  saveChain = saveChain.then(async () => {
-    try {
-      const r = await fetch('/api/projects/order', {
-        method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prefixes: next }),
-      });
-      if (r.ok) { hideError(card); return; }
-      const data = await r.json().catch(() => null);
-      throw new Error((data && data.error) || `request failed (${r.status})`);
-    } catch (err) {
-      applyOrder(prev);
-      showError(card, 'order not saved: ' + String((err && err.message) || err));
-    }
-  });
-}
-
-// SortableJS: animated siblings, a cursor-following clone (forceFallback) instead of the browser's drag image
-let dragPrev = null;
-Sortable.create(grid, {
-  handle: '[data-handle]', draggable: '.card:not(.arch)', forceFallback: true, fallbackOnBody: true,
-  animation: 220, easing: 'cubic-bezier(.2,.8,.2,1)',
-  ghostClass: 'sort-ghost', chosenClass: 'sort-chosen', fallbackClass: 'sort-drag',
-  onStart: () => { closeAllMenus(); document.body.classList.add('sorting'); dragPrev = orderNow(); },
-  onEnd: (e) => { document.body.classList.remove('sorting'); renumber(); if (dragPrev) saveOrder(dragPrev, e.item); dragPrev = null; },
-});
-grid.addEventListener('keydown', (e) => {
-  const h = e.target.closest('[data-handle]');
-  if (!h || !e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
-  e.preventDefault();
-  const card = h.closest('.card'), cards = liveCards(), i = cards.indexOf(card);
-  const j = e.key === 'ArrowUp' ? i - 1 : i + 1;
-  if (j < 0 || j >= cards.length) return;
-  const prev = orderNow();
-  e.key === 'ArrowUp' ? grid.insertBefore(card, cards[j]) : cards[j].after(card);
-  renumber(); h.focus(); saveOrder(prev, card);
 });
 
 reload();
