@@ -80,7 +80,7 @@
   .sys{display:grid;gap:8px;margin:0 0 26px;font-family:var(--mono);font-size:10.5px}
   .sys-row{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;align-items:start}
   .sys-label{font-weight:800;color:var(--soft);padding-top:3px}
-  .sys-items{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,max-content));gap:6px 8px;min-width:0}
+  .sys-items{display:flex;flex-wrap:wrap;gap:6px 8px;min-width:0} /* content-sized wrapping chips: grid auto-fill can't size tracks to content */
   .chip{display:inline-grid;grid-template-columns:auto auto;gap:6px;align-items:center;justify-content:start;
     background:var(--beige);border:2px solid var(--ink);box-shadow:2px 2px 0 var(--ink);padding:1px 8px 1px 5px;font-weight:700;min-width:0}
   .sq{display:grid;place-items:center;width:11px;height:11px;border:2px solid var(--ink);background:var(--green);
@@ -93,7 +93,7 @@
   .sys.stale .chip,.sys.stale .thr{opacity:.45}
   .thr{display:inline-grid;grid-template-columns:auto 54px auto auto;gap:6px;align-items:center;justify-content:start;
     background:var(--beige2);border:2px solid var(--ink);padding:1px 8px;min-width:0}
-  .thr b{max-width:14ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .thr b{flex:none;max-width:14ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .bar{height:7px;border:1.5px solid var(--ink);background:var(--beige)}
   .bar i{display:block;height:100%;background:var(--green)}
   .thr.hot .bar i{background:var(--ink)}
