@@ -78,6 +78,12 @@ export const config = {
   ctxwatchRetries: Number(env.CTXWATCH_RETRIES || 4),
   ctxwatchBackoffMs: Number(env.CTXWATCH_BACKOFF_MS || 1_000),
   t3StateDb: env.T3_STATE_DB || `${env.T3CODE_HOME || `${env.HOME || ''}/.t3`}/userdata/statev2.sqlite`,
+  // ---------- DAR-425: system status strip. Thresholds mirror scripts/watchdog.sh ----------
+  gabbarHeartbeatPath: env.GABBAR_HEARTBEAT || new URL('../../../data/gabbar-heartbeat.json', import.meta.url).pathname,
+  ctxwatchHeartbeatPath: env.CTXWATCH_HEARTBEAT || new URL('../../../data/ctxwatch-heartbeat.json', import.meta.url).pathname,
+  gabbarStaleSec: Number(env.GABBAR_STALE_SEC || 600),
+  ctxwatchStaleSec: Number(env.CTXWATCH_STALE_SEC || 300),
+  launchdLabelPrefix: env.DARBAR_LABEL_PREFIX || `com.${env.USER || 'user'}.darbar`,
   eventsBoardLimit: 50,
   capIdLen: 21,
   serverIdleTimeout: 120,
