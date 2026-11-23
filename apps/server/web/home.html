@@ -11,170 +11,190 @@
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700;800&display=swap" rel="stylesheet">
 <style>
   :root{
-    --lime:#d8ff7c;--ink:#1c1c1c;--beige:#eae5db;--beige2:#f2eee6;
-    --soft:rgba(28,28,28,.55);--faint:rgba(28,28,28,.35);
-    --green:#2d8654;--gdeep:#133f26;
+    --lime:#d8ff7c;--ink:#232820;--paper:#f7f6ef;--surface:#fffcf5;--tint:#efeee3;
+    --line:#d9dacd;--muted:#555d50;--quiet:#646b60;--green:#376448;
+    --warn:#75480c;--warn-bg:#f6e8c9;--danger:#8b3b32;--danger-bg:#faeae4;
     --mono:'JetBrains Mono',ui-monospace,'SF Mono',Menlo,monospace;
     --sans:'IBM Plex Sans',-apple-system,sans-serif;
   }
-  *{box-sizing:border-box;margin:0;padding:0}
-  body{background:var(--lime);color:var(--ink);font-family:var(--sans);font-size:14px;line-height:1.5;
-    padding:44px clamp(16px,5vw,72px) 72px;-webkit-font-smoothing:antialiased}
-  h1{font-family:var(--mono);font-size:26px;font-weight:700}
-  .sub{font-family:var(--mono);font-size:11.5px;color:var(--soft);margin:4px 0 28px}
-  .sub b{color:var(--gdeep)}
-  .list .cols{margin-bottom:8px}
-  .cols,.line{display:grid;align-items:center;gap:12px;
-    grid-template-columns:22px 26px minmax(0,1fr) 74px 54px 150px 28px}
-  .cols{font-family:var(--mono);font-size:9.5px;font-weight:700;color:var(--soft);text-transform:lowercase;
-    padding:0 14px;margin-bottom:-2px}
-  .cols span:nth-child(n+4){text-align:center}
-  .card{position:relative;background:var(--beige);border:2px solid var(--ink);box-shadow:4px 4px 0 var(--ink);
-    transition:box-shadow .15s}
-  .card:hover{box-shadow:6px 6px 0 var(--ink)}
-  .rows .card{margin-bottom:10px}
-  .card.lifted{box-shadow:8px 8px 0 var(--ink);background:var(--beige2)}
-  .handle{display:grid;place-items:center;user-select:none}
-  .card:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+  *,*::before,*::after{box-sizing:border-box}
+  *{margin:0}
+  [hidden]{display:none!important}
+  body{background:var(--paper);color:var(--ink);font:14px/1.45 var(--sans);
+    padding:0 clamp(16px,4vw,64px) 54px;-webkit-font-smoothing:antialiased}
+  a{color:inherit}
+  button,input{font:inherit;color:inherit}
+  button{cursor:pointer}
+  button:disabled{opacity:.55;cursor:default}
+  :focus-visible{outline:2px solid var(--green);outline-offset:3px}
+  .shell{max-width:1440px;margin-inline:auto}
+  .masthead{display:grid;grid-template-columns:1fr auto;align-items:center;gap:16px;min-height:70px;border-bottom:1px solid var(--ink)}
+  .brand{display:grid;grid-template-columns:30px auto;gap:10px;align-items:center;justify-content:start;
+    font:700 15px/1 var(--mono);letter-spacing:-.045em}
+  .brand-mark{display:grid;place-items:center;width:30px;height:30px;border-radius:4px;background:var(--ink);color:var(--lime);font-size:20px}
+  .local{font:600 11px/1.2 var(--mono);color:var(--muted)}
+  .intro{padding:31px 0 24px}
+  .intro h1{font-size:clamp(37px,5vw,60px);line-height:1;font-weight:600;letter-spacing:-.065em}
+  .workspace{display:grid;grid-template-columns:minmax(0,1fr) minmax(234px,265px);gap:clamp(20px,3vw,44px);align-items:start}
+  .projects{min-width:0}
+  .section-head{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;padding:11px 0;border-top:2px solid var(--ink)}
+  .section-head h2{font:700 11px/1.3 var(--mono);text-transform:uppercase;letter-spacing:.06em}
+  .section-head span{font:500 11px/1.3 var(--mono);color:var(--muted)}
+  .list{--columns:48px minmax(154px,1fr) minmax(39px,.26fr) minmax(58px,.35fr) minmax(80px,.53fr) minmax(118px,.75fr) 34px}
+  .cols,.line{display:grid;grid-template-columns:var(--columns);gap:12px;align-items:center;padding-inline:12px}
+  .cols{padding-block:9px;background:var(--tint);border:1px solid var(--line);border-radius:5px 5px 0 0;
+    font:600 10px/1.2 var(--mono);color:var(--muted)}
+  .cols span:nth-child(3),.cols span:nth-child(4){text-align:center}
+  .rows{border-inline:1px solid var(--line);border-radius:0 0 5px 5px}
+  .card{position:relative;background:var(--surface);border-bottom:1px solid var(--line);transition:background-color .15s}
+  .rows .card:last-of-type{border-radius:0 0 4px 4px}
+  .card:hover{background:#fcfaef}
+  .card.lifted{z-index:12;background:var(--surface);outline:1px solid var(--ink);box-shadow:0 8px 18px #23282021}
   .card:has(.card-menu:not([hidden])),.card:has(.archive-panel:not([hidden])){z-index:10}
-  .line{position:relative;padding:10px 14px}
-  .handle{width:22px;height:28px;padding:0;font-family:var(--mono);font-size:14px;font-weight:700;line-height:1;
-    letter-spacing:-2px;color:var(--soft);background:transparent;border:0;cursor:grab;position:relative;z-index:2;touch-action:none}
-  .handle:hover,.handle:focus-visible{color:var(--ink);background:var(--lime);outline:2px solid var(--ink)}
-  .handle:active{cursor:grabbing}
-  .rank{font-family:var(--mono);font-size:13px;font-weight:800;color:var(--soft);text-align:center}
-  .who{min-width:0}
-  .who .t{display:flex;align-items:center;gap:8px;min-width:0}
-  .name{font-family:var(--mono);font-size:14.5px;font-weight:700;color:var(--ink);text-decoration:none;
-    overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
-  .name::after{content:'';position:absolute;inset:0;z-index:0}
-  .prefix{font-family:var(--mono);font-size:10px;font-weight:700;border:2px solid var(--ink);
-    background:var(--beige2);padding:0 6px;position:relative;z-index:1;flex:none}
-  .repos{font-family:var(--mono);font-size:10.5px;color:var(--soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .num{font-family:var(--mono);font-size:13px;font-weight:700;text-align:center;color:var(--faint)}
-  .num.open{color:var(--ink)}
-  .pill{display:inline-block;min-width:30px;padding:1px 8px;font-weight:800;color:var(--faint)}
-  .pill.hot{background:var(--ink);color:var(--lime);border:2px solid var(--ink)}
-  .prog{display:grid;gap:3px;font-family:var(--mono);font-size:10px;color:var(--soft);text-align:right}
-  .progress{height:7px;border:1.5px solid var(--ink);background:var(--beige2)}
-  .progress i{display:block;height:100%;background:var(--green)}
-  .empty{font-family:var(--mono);color:var(--soft);padding:40px 0}
-  .note{margin-top:34px;font-family:var(--mono);font-size:10.5px;color:var(--faint)}
-  details.arch-wrap{margin-top:30px}
-  details.arch-wrap summary{font-family:var(--mono);font-size:11px;font-weight:700;color:var(--soft);
-    cursor:pointer;list-style:none;user-select:none}
-  details.arch-wrap summary::-webkit-details-marker{display:none}
-  details.arch-wrap summary::before{content:'▸ ';display:inline-block;width:1em}
-  details.arch-wrap[open] summary::before{content:'▾ '}
-  .arch-list{display:grid;gap:6px;margin-top:12px}
-  .card.arch{border-color:var(--faint);box-shadow:2px 2px 0 var(--faint);background:transparent}
-  .card.arch:hover{transform:translate(-1px,-1px);box-shadow:3px 3px 0 var(--faint)}
-  .card.arch .line{grid-template-columns:minmax(0,1.2fr) 90px minmax(0,2fr) 100px 28px;padding:7px 12px}
-  .card.arch .name{font-size:12.5px;color:var(--soft)}
-  .card.arch .prefix{border-color:var(--faint);color:var(--soft);background:transparent;font-size:9px}
-  .card.arch .meta,.card.arch .openrows{font-family:var(--mono);font-size:10px;color:var(--faint)}
-  .card.arch .reason{font-size:10.5px;color:var(--soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .card.arch .openrows{color:var(--soft);text-align:right}
+  .line{position:relative;min-height:71px;padding-block:10px}
+  .position{display:grid;grid-template-columns:16px minmax(0,1fr);align-items:center;gap:3px;align-self:stretch;
+    font:500 11px/1.2 var(--mono);color:var(--quiet);font-variant-numeric:tabular-nums}
+  .handle{position:relative;z-index:2;display:grid;place-items:center;height:100%;font-size:14px;line-height:1;user-select:none;cursor:grab;touch-action:none}
+  .lifted .handle{cursor:grabbing}
+  .who{min-width:0;display:grid;gap:4px}
+  .project-meta{display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px;align-items:baseline;min-width:0}
+  .prefix{font:700 10px/1.3 var(--mono);color:var(--green)}
+  .repos{font:400 10px/1.3 var(--mono);color:var(--quiet);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .project-title{display:flex;align-items:baseline;gap:8px;min-width:0;flex-wrap:wrap}
+  .name{font-size:15px;font-weight:600;line-height:1.27;text-decoration:none;min-width:0;overflow-wrap:anywhere}
+  .name:hover{text-decoration:underline;text-underline-offset:3px}
+  .name::after{position:absolute;inset:0;content:''}
+  .name:focus-visible::after{outline:2px solid var(--green);outline-offset:-2px}
+  .project-link,.context-link{font:600 10px/1.15 var(--mono);text-decoration:none;color:var(--green)}
+  .project-link{position:relative;z-index:2;display:inline-block;border:1px solid var(--line);padding:2px 4px;border-radius:3px}
+  .project-link:hover,.context-link:hover{text-decoration:underline;text-underline-offset:2px}
+  .metric{min-width:0;font:500 12px/1.25 var(--mono);font-variant-numeric:tabular-nums}
+  .metric.align-center{text-align:center}
+  .metric-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .context-cell{position:relative}
+  .context-cell .context-link{position:absolute;z-index:2;right:0;top:0;line-height:1.5}
+  .context-cell:has(.context-link) .context-line{padding-right:29px}
+  .muted{color:var(--quiet)}
+  .waiting{display:inline-block;min-width:23px;padding:3px 5px;background:var(--lime);border-radius:3px;font-weight:700}
+  .progress-stack{display:grid;gap:5px}
+  .meter{position:relative;height:4px;border-radius:1px;background:#dfdfd3;overflow:hidden}
+  .meter i{display:block;width:var(--level);height:100%;background:var(--green)}
+  .meter.complete i{background:#77836e}
+  .meter.hot i{background:var(--warn)}
+  .context-line{display:flex;gap:6px;align-items:center;min-width:0;flex-wrap:wrap}
+  .context-state{font:600 9px/1.2 var(--mono);padding:2px 4px;border-radius:3px;background:var(--warn-bg);color:var(--warn)}
+  .context-state.bad{background:var(--danger-bg);color:var(--danger)}
+  .empty{padding:24px 12px;border:1px solid var(--line);border-radius:4px;background:var(--surface);color:var(--muted)}
+  .note{padding-top:13px;margin-top:24px;border-top:1px solid var(--line);font-size:12px;color:var(--muted)}
 
-  /* DAR-425 system strip: plain DOM, polled; never part of the React list */
-  .sys{display:grid;gap:8px;margin:0 0 26px;font-family:var(--mono);font-size:10.5px}
-  .sys-row{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;align-items:start}
-  .sys-label{font-weight:800;color:var(--soft);padding-top:3px}
-  .sys-items{display:flex;flex-wrap:wrap;gap:6px 8px;min-width:0} /* content-sized wrapping chips: grid auto-fill can't size tracks to content */
-  .chip{display:inline-grid;grid-template-columns:auto auto;gap:6px;align-items:center;justify-content:start;
-    background:var(--beige);border:2px solid var(--ink);box-shadow:2px 2px 0 var(--ink);padding:1px 8px 1px 5px;font-weight:700;min-width:0}
-  .sq{display:grid;place-items:center;width:11px;height:11px;border:2px solid var(--ink);background:var(--green);
-    font-size:9px;line-height:1;font-weight:800;color:var(--lime)}
-  .chip.down{background:var(--ink);color:var(--lime)}
-  .chip.down .sq{background:repeating-linear-gradient(45deg,var(--lime) 0 2px,var(--ink) 2px 4px);border-color:var(--lime)}
-  .sys-down{display:inline-block;background:var(--ink);color:var(--lime);font-weight:800;padding:0 7px;margin-left:8px}
-  .sys.stale::after{content:'status unavailable';color:var(--soft);font-weight:700}
-  .sys-muted{color:var(--faint);font-weight:700}
-  .sys.stale .chip,.sys.stale .thr{opacity:.45}
-  .thr{display:inline-grid;grid-template-columns:auto 54px auto auto;gap:6px;align-items:center;justify-content:start;
-    background:var(--beige2);border:2px solid var(--ink);padding:1px 8px;min-width:0}
-  .thr b{flex:none;max-width:14ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .bar{height:7px;border:1.5px solid var(--ink);background:var(--beige)}
-  .bar i{display:block;height:100%;background:var(--green)}
-  .thr.hot .bar i{background:var(--ink)}
-  .thr.hot{background:var(--lime)}
-  .thr em{font-style:normal;font-weight:800;color:var(--ink);background:var(--lime);border:1.5px solid var(--ink);padding:0 4px}
-  @media (max-width:640px){.sys-row{grid-template-columns:minmax(0,1fr)}.sys-label{padding-top:0}}
-  @media (max-width:640px){
-    .cols{display:none}
-    .line{grid-template-columns:22px 22px minmax(0,1fr) 40px 40px 28px;gap:8px;padding:10px}
-    .prog,.repos{display:none}
-    .who .t{flex-wrap:wrap;row-gap:4px}
-    .name{white-space:normal;flex-basis:100%}
-    .card.arch .line{grid-template-columns:minmax(0,1fr) 28px}
-    .card.arch .meta,.card.arch .reason,.card.arch .openrows{grid-column:1}
-    .card.arch .menu-trigger{grid-column:2;grid-row:1}
+  .health{display:grid;min-width:0}
+  .health .section-head span{display:grid;grid-auto-flow:column;align-items:center;gap:6px}
+  .signal{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--green);flex:none}
+  .signal.down{background:var(--danger)}
+  .service-list{list-style:none;padding:2px 11px;background:var(--surface);border:1px solid var(--line);border-radius:5px}
+  .service{display:grid;grid-template-columns:8px 1fr auto;gap:8px;align-items:center;padding:8px 0;
+    font:500 11px/1.3 var(--mono)}
+  .service+.service{border-top:1px solid var(--line)}
+  .service-state{color:var(--muted)}
+  .service.down .service-state,.health-down{color:var(--danger);font-weight:700}
+  .watcher{display:grid;gap:6px;margin-top:12px;padding:10px 11px;background:var(--tint);border-radius:4px;
+    color:var(--muted);font:500 10px/1.4 var(--mono)}
+  .watcher p{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px}
+  .watcher strong{color:var(--ink)}
+  .other-context{margin-top:10px;color:var(--muted);font:500 10px/1.4 var(--mono)}
+  .other-context summary{cursor:pointer}
+  #unmatched-items{display:grid;gap:6px;margin-top:7px}
+  .other-thread{padding:7px 9px;border:1px solid var(--line);border-radius:4px;background:var(--surface)}
+  .other-thread b{display:block;margin-bottom:5px;color:var(--ink);overflow-wrap:anywhere}
+  .health-message{padding:10px 11px;background:var(--warn-bg);color:var(--warn);border-radius:4px;margin-bottom:8px;font-size:12px}
+  .health.stale .service-state,.health.stale .watcher,.health.stale .other-context{color:var(--quiet)}
+
+  details.arch-wrap{margin-top:20px;border-top:1px solid var(--line);color:var(--muted)}
+  details.arch-wrap summary{cursor:pointer;padding:11px 0;font:600 11px/1.3 var(--mono)}
+  .arch-list{display:grid;gap:6px}
+  .card.arch{border:1px solid var(--line);border-radius:4px}
+  .card.arch .line{grid-template-columns:minmax(0,1.25fr) 85px minmax(0,1.15fr) 105px 34px;min-height:52px}
+  .card.arch .name{font-size:13px}
+  .card.arch .meta,.card.arch .openrows{font:500 10px/1.3 var(--mono);color:var(--muted)}
+  .card.arch .reason{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
+  .card.arch .openrows{text-align:right}
+  .menu-trigger{position:relative;z-index:2;display:grid;place-items:center;width:34px;height:34px;padding:0;border:1px solid transparent;border-radius:4px;
+    background:none;font:700 18px/1 var(--mono)}
+  .menu-trigger:hover,.menu-trigger[aria-expanded="true"]{background:var(--tint);border-color:var(--line)}
+  .card-menu{position:absolute;top:52px;right:12px;z-index:3;min-width:146px;padding:4px;border:1px solid var(--ink);
+    border-radius:5px;background:var(--surface);box-shadow:0 4px 12px #2328201c}
+  .card.arch .card-menu{top:44px}
+  .card-menu a,.card-menu button{display:block;width:100%;padding:7px 8px;border:0;border-radius:3px;text-align:left;
+    background:none;font-size:13px;text-decoration:none}
+  .card-menu a:hover,.card-menu button:hover{background:var(--tint)}
+  .archive-panel,.card-error{margin:0 12px 12px;padding:11px;border:1px solid var(--line);border-radius:4px;background:var(--paper)}
+  .archive-label,.conflict-hint{display:block;margin-bottom:5px;color:var(--muted);font-size:12px}
+  .archive-reason{width:100%;margin-bottom:9px;padding:8px;border:1px solid var(--line);border-radius:3px;background:var(--surface)}
+  .archive-panel-actions,.conflict-actions{display:flex;gap:7px;flex-wrap:wrap}
+  .archive-panel button{padding:5px 9px;border:1px solid var(--line);border-radius:3px;background:var(--surface);font-weight:500}
+  .archive-panel button:hover{background:var(--tint)}
+  .archive-panel .btn-confirm{background:var(--ink);color:var(--lime);border-color:var(--ink)}
+  .archive-panel .btn-confirm:hover{background:var(--green)}
+  .conflict{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+  .conflict-msg{font-weight:600;margin-bottom:7px}
+  .conflict-hint{margin-top:7px}
+  .card-error{color:var(--danger);background:var(--danger-bg);font-size:12px}
+
+  @media(max-width:1050px){.workspace{grid-template-columns:minmax(0,1fr)}.service-list{display:grid;grid-template-columns:1fr 1fr;column-gap:18px}.service+.service{border:0}.service:nth-child(n+3){border-top:1px solid var(--line)}}
+  @media(max-width:700px){
+    .masthead{min-height:58px}.intro{padding-block:24px 18px}
+    .cols{display:none}.rows{border-top:1px solid var(--line);border-radius:5px}.rows .card:first-child{border-radius:4px 4px 0 0}
+    .line{grid-template-columns:repeat(3,minmax(0,1fr)) minmax(88px,1.5fr);gap:9px 8px;padding:10px}
+    .position{grid-row:1;grid-column:1;grid-template-columns:19px 18px;align-self:center;gap:2px;min-height:32px}
+    .who{grid-row:1;grid-column:1/-1;margin:0 37px 0 42px}
+    .menu-trigger{grid-row:1;grid-column:4;justify-self:end}
+    .metric{align-self:start;grid-row:2}
+    .metric.align-center{text-align:left}
+    .metric-label{position:static;width:auto;height:auto;overflow:visible;clip-path:none;display:block;margin-bottom:4px;color:var(--quiet);font:500 9px/1.2 var(--mono)}
+    .context-line{gap:4px}
+    .card-menu{right:10px;top:49px}
+    .card.arch .line{grid-template-columns:minmax(0,1fr) 34px;row-gap:5px}
+    .card.arch .who{grid-column:1;margin:0}
+    .card.arch .menu-trigger{grid-column:2}
+    .card.arch .meta,.card.arch .reason,.card.arch .openrows{grid-column:1;text-align:left}
   }
-
-  /* archive / unarchive controls */
-  .archive-panel button,.conflict-actions button{
-    font-family:var(--mono);font-size:10.5px;font-weight:700;color:var(--ink);text-transform:lowercase;
-    background:var(--beige2);border:2px solid var(--ink);padding:5px 10px;cursor:pointer;
-    box-shadow:2px 2px 0 var(--ink);transition:.1s}
-  .archive-panel button:hover,.conflict-actions button:hover{
-    transform:translate(-1px,-1px);box-shadow:3px 3px 0 var(--ink)}
-  .archive-panel button:active,.conflict-actions button:active{
-    transform:translate(0,0);box-shadow:0 0 0 var(--ink)}
-  .archive-panel button:disabled,.conflict-actions button:disabled{
-    opacity:.5;cursor:default;transform:none;box-shadow:2px 2px 0 var(--ink)}
-  .btn-confirm{background:var(--ink)!important;color:var(--lime)!important}
-  /* ⋯ dot menu: a grid cell in the row's last column; the menu drops under it */
-  .menu-trigger{position:relative;z-index:2;width:24px;height:20px;
-    display:flex;align-items:center;justify-content:center;padding:0;
-    font-family:var(--mono);font-size:15px;font-weight:700;line-height:1;letter-spacing:1px;
-    color:var(--ink);background:var(--beige2);border:2px solid var(--ink);cursor:pointer;
-    box-shadow:2px 2px 0 var(--ink);transition:.1s}
-  .menu-trigger:hover{transform:translate(-1px,-1px);box-shadow:3px 3px 0 var(--ink)}
-  .menu-trigger:disabled{opacity:.5;cursor:default;transform:none;box-shadow:2px 2px 0 var(--ink)}
-  .menu-trigger[aria-expanded="true"]{background:var(--ink);color:var(--lime)}
-  .card-menu{position:absolute;top:40px;right:14px;z-index:3;min-width:118px;
-    background:var(--beige2);border:2px solid var(--ink);box-shadow:3px 3px 0 var(--ink)}
-  .card-menu button{display:block;width:100%;text-align:left;font-family:var(--mono);
-    font-size:10.5px;font-weight:700;color:var(--ink);text-transform:lowercase;
-    background:transparent;border:0;padding:8px 12px;cursor:pointer}
-  .card-menu button:hover{background:var(--lime)}
-  .card-menu a{display:block;font-family:var(--mono);font-size:10.5px;font-weight:700;color:var(--ink);
-    text-transform:lowercase;text-decoration:none;padding:8px 12px}
-  .card-menu a:hover{background:var(--lime)}
-  .prefix.linear{background:var(--ink);color:var(--lime);cursor:pointer;text-decoration:none}
-  .prefix.linear:hover{background:var(--lime);color:var(--ink)}
-  .prefix.t3{background:var(--lime);color:var(--ink);text-decoration:none}
-  .prefix.t3:hover{background:var(--ink);color:var(--lime)}
-  .card.arch .menu-trigger{border-color:var(--faint);color:var(--soft);
-    box-shadow:2px 2px 0 var(--faint);background:transparent}
-  .card.arch .menu-trigger:hover{box-shadow:3px 3px 0 var(--faint)}
-  .card.arch .menu-trigger[aria-expanded="true"]{background:var(--faint);color:var(--beige2)}
-  .card.arch .card-menu{border-color:var(--faint);box-shadow:3px 3px 0 var(--faint)}
-  .archive-panel{margin:0 14px 12px;padding-top:12px;border-top:2px dashed var(--ink)}
-  .archive-label{display:block;font-family:var(--mono);font-size:10px;color:var(--soft);margin-bottom:5px}
-  .archive-reason{display:block;width:100%;font-family:var(--sans);font-size:12px;color:var(--ink);
-    background:var(--beige2);border:2px solid var(--ink);padding:7px 9px;margin-bottom:10px}
-  .archive-reason::placeholder{color:var(--faint)}
-  .archive-panel-actions{display:flex;gap:8px;flex-wrap:wrap}
-  .conflict{margin-top:12px;padding-top:12px;border-top:2px dashed var(--ink)}
-  .conflict-msg{font-family:var(--sans);font-size:12px;font-weight:600;color:var(--ink);margin-bottom:10px}
-  .conflict-actions{display:flex;gap:8px;flex-wrap:wrap}
-  .conflict-hint{font-family:var(--mono);font-size:10px;color:var(--soft);margin-top:8px}
-  .card-error{margin:0 14px 12px;font-family:var(--mono);font-size:10.5px;font-weight:700;color:var(--ink);
-    background:var(--beige2);border:2px solid var(--ink);padding:7px 9px}
-  .card.arch .card-error{border-color:var(--faint);color:var(--soft);background:transparent}
+  @media(prefers-reduced-motion:reduce){.card{transition:none}}
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@hello-pangea/dnd@18.0.1/dist/dnd.min.js"></script>
 </head>
 <body>
-<h1>DARBAR · projects</h1>
-<div class="sub">local-only console. this page and the full api <b>403 through the tunnel</b>; only boards are shared.</div>
-<div class="sys" id="sys" aria-live="off"></div>
-<div class="list" id="grid"><div class="cols" hidden><span></span><span>#</span><span>project</span><span>feedback</span><span>open</span><span>done</span><span></span></div><div id="rows"><div class="empty">loading…</div></div></div>
-<div id="archived"></div>
-<div class="note">boards open locally from here; use ⋯ → share link for the tunnel url. manage projects via the api or /darbar-project-init.</div>
+<div class="shell">
+  <header class="masthead">
+    <div class="brand"><span class="brand-mark" aria-hidden="true">D</span>Darbar</div>
+    <span class="local" title="The console and full API are accessible only on this machine.">Local console</span>
+  </header>
+  <main>
+    <div class="intro"><h1>Projects</h1></div>
+    <div class="workspace">
+      <section class="projects" aria-labelledby="active-title">
+        <div class="section-head"><h2 id="active-title">Active projects</h2><span id="active-count"></span></div>
+        <div class="list" id="grid">
+          <div class="cols" hidden aria-hidden="true"><span>Rank</span><span>Project</span><span>Open</span><span>Feedback</span><span>Done</span><span>T3 context</span><span></span></div>
+          <div id="rows"><p class="empty" role="status">Loading projects…</p></div>
+        </div>
+        <div id="archived"></div>
+        <p class="note">To share a board, use the project's actions menu.</p>
+      </section>
+      <aside class="health" id="health" aria-labelledby="health-title">
+        <div class="section-head"><h2 id="health-title">System health</h2><span id="health-summary"></span></div>
+        <p class="health-message" id="health-message" role="status" hidden></p>
+        <ul class="service-list" id="services" aria-label="Services" hidden></ul>
+        <div class="watcher"><p><strong>Context watcher</strong><span id="watcher-beat">Loading…</span></p></div>
+        <details class="other-context" id="unmatched" hidden>
+          <summary id="unmatched-summary"></summary>
+          <div id="unmatched-items"></div>
+        </details>
+      </aside>
+    </div>
+  </main>
+</div>
 <script>
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
@@ -194,34 +214,37 @@ function cardInner(p, i) {
   const pct = total ? Math.round(c.done / total * 100) : 0;
   // the row always opens the LOCAL board; the tunnel boardUrl is only the menu's "share link"
   const href = `/p/${encodeURIComponent(p.capId)}`;
-  const chip = p.linearUrl
-    ? `<a class="prefix linear" href="${esc(p.linearUrl)}" target="_blank" rel="noopener" title="open in Linear">LINEAR</a>`
+  const linear = p.linearUrl
+    ? `<a class="project-link" href="${esc(p.linearUrl)}" target="_blank" rel="noopener" title="Open in Linear">Linear</a>`
     : '';
   const t3 = t3AppLink(p.t3Link);
-  const t3Chip = t3 ? `<a class="prefix t3" href="${esc(t3)}" title="open the project's thread in T3 Code">T3</a>` : '';
-  const t3Item = t3 ? `<a href="${esc(t3)}">open in T3</a>` : '';
-  const linearItem = p.linearUrl ? `<a href="${esc(p.linearUrl)}" target="_blank" rel="noopener">open in Linear</a>` : '';
-  const shareItem = `<a href="${esc(p.boardUrl)}" target="_blank" rel="noopener">share link</a>`;
-  const repos = (p.repos||[]).join(' · ') || 'no repos';
+  const t3Link = t3 ? `<a class="context-link" href="${esc(t3)}" title="Open the project thread in T3">T3 ↗</a>` : '';
+  const t3Item = t3 ? `<a href="${esc(t3)}">Open in T3</a>` : '';
+  const linearItem = p.linearUrl ? `<a href="${esc(p.linearUrl)}" target="_blank" rel="noopener">Open in Linear</a>` : '';
+  const shareItem = `<a href="${esc(p.boardUrl)}" target="_blank" rel="noopener">Share link</a>`;
+  const repos = (p.repos || []).join(' · ');
   return `<div class="line">
-        <span class="handle" aria-hidden="true" title="drag to reorder">&#8942;&#8942;</span>
-        <div class="rank">${esc(i + 1)}</div>
+        <div class="position"><span class="handle" aria-hidden="true" title="Drag to reorder">&#8942;&#8942;</span><span>${esc(i + 1)}</span></div>
         <div class="who">
-          <div class="t"><a class="name" href="${esc(href)}">${esc(p.name)}</a><span class="prefix">${esc(p.prefix)}</span>${t3Chip}${chip}</div>
-          <div class="repos" title="${esc(repos)}">${esc(repos)}</div>
+          <div class="project-meta"><span class="prefix">${esc(p.prefix)}</span><span class="repos" title="${esc(repos)}">${esc(repos)}</span></div>
+          <div class="project-title"><a class="name" href="${esc(href)}">${esc(p.name)}</a>${linear}</div>
         </div>
-        <div class="num"><span class="pill${c.pendingFb ? ' hot' : ''}" title="feedback waiting">${esc(c.pendingFb)}</span></div>
-        <div class="num open" title="open tasks">${esc(open)}</div>
-        <div class="prog"><div class="progress"><i style="width:${pct}%"></i></div><span>${esc(c.done)}/${esc(total)}</span></div>
-        <button type="button" class="menu-trigger" data-action="toggle-menu" aria-haspopup="true" aria-expanded="false" aria-label="project actions">&#8943;</button>
+        <div class="metric align-center"><span class="metric-label">Open</span><span title="${esc(open)} open tasks">${esc(open)}</span></div>
+        <div class="metric align-center"><span class="metric-label">Feedback</span><span class="${c.pendingFb ? 'waiting' : 'muted'}" title="${esc(c.pendingFb)} feedback waiting">${esc(c.pendingFb)}</span></div>
+        <div class="metric"><span class="metric-label">Done</span><div class="progress-stack" title="${esc(c.done)} of ${esc(total)} tasks done">
+          <span>${esc(c.done)}<span class="muted">/${esc(total)}</span></span>
+          <div class="meter complete" aria-hidden="true"><i style="--level:${pct}%"></i></div>
+        </div></div>
+        <div class="metric"><span class="metric-label">T3 context</span><div class="context-cell"><div data-context-slot data-project="${esc(p.prefix)}" data-thread="${esc(p.t3ThreadId)}"></div>${t3Link}</div></div>
+        <button type="button" class="menu-trigger" data-action="toggle-menu" aria-expanded="false" aria-label="Actions for ${esc(p.name)}">&#8943;</button>
       </div>
-      <div class="card-menu" hidden>${t3Item}${linearItem}${shareItem}<button type="button" data-action="open-archive">archive</button></div>
+      <div class="card-menu" hidden>${t3Item}${linearItem}${shareItem}<button type="button" data-action="open-archive">Archive</button></div>
       <div class="archive-panel" hidden>
-        <label class="archive-label" for="reason-${esc(p.prefix)}">reason (optional)</label>
-        <input type="text" class="archive-reason" id="reason-${esc(p.prefix)}" placeholder="why is this done?">
+        <label class="archive-label" for="reason-${esc(p.prefix)}">Reason (optional)</label>
+        <input type="text" class="archive-reason" id="reason-${esc(p.prefix)}" placeholder="Why are you archiving this project?">
         <div class="archive-panel-actions">
-          <button type="button" class="btn-confirm" data-action="confirm-archive">confirm archive</button>
-          <button type="button" data-action="cancel-archive">cancel</button>
+          <button type="button" class="btn-confirm" data-action="confirm-archive">Confirm archive</button>
+          <button type="button" data-action="cancel-archive">Cancel</button>
         </div>
         <div class="conflict" hidden></div>
       </div>
@@ -233,13 +256,13 @@ function archCardHtml(p) {
   const openRows = (typeof p.archivedOpenRows === 'number' && p.archivedOpenRows > 0) ? `${esc(p.archivedOpenRows)} rows left open` : '';
   return `<div class="card arch" data-prefix="${esc(p.prefix)}" data-name="${esc(p.name)}">
       <div class="line">
-        <div class="who"><div class="t"><a class="name" href="/p/${encodeURIComponent(p.capId)}">${esc(p.name)}</a><span class="prefix">${esc(p.prefix)}</span></div></div>
-        <div class="meta">${dateStr ? 'archived ' + esc(dateStr) : 'archived'}</div>
+        <div class="who"><span class="prefix">${esc(p.prefix)}</span><a class="name" href="/p/${encodeURIComponent(p.capId)}">${esc(p.name)}</a></div>
+        <div class="meta">${dateStr ? esc(dateStr) : 'Archived'}</div>
         <div class="reason" title="${esc(p.archiveReason || '')}">${esc(p.archiveReason || '')}</div>
         <div class="openrows">${openRows}</div>
         <button type="button" class="menu-trigger" data-action="toggle-menu" aria-haspopup="true" aria-expanded="false" aria-label="project actions">&#8943;</button>
       </div>
-      <div class="card-menu" hidden><a href="${esc(p.boardUrl)}" target="_blank" rel="noopener">share link</a><button type="button" data-action="unarchive">unarchive</button></div>
+      <div class="card-menu" hidden><a href="${esc(p.boardUrl)}" target="_blank" rel="noopener">Share link</a><button type="button" data-action="unarchive">Unarchive</button></div>
       <div class="card-error" hidden></div>
     </div>`;
 }
@@ -247,7 +270,7 @@ function archCardHtml(p) {
 function archivedSectionHtml(archived, open) {
   if (!archived.length) return '';
   return `<details class="arch-wrap"${open ? ' open' : ''}>
-      <summary>archived (${archived.length})</summary>
+      <summary>Archived projects (${archived.length})</summary>
       <div class="arch-list">${archived.map(archCardHtml).join('')}</div>
     </details>`;
 }
@@ -261,9 +284,11 @@ const h = React.createElement;
 const { DragDropContext, Droppable, Draggable } = window.ReactBeautifulDnd;
 const root = ReactDOM.createRoot(document.getElementById('rows'));
 let live = [];
+let dragging = false;
 function LiveList({ items, empty }) {
-  if (!items.length) return h('div', { className: 'empty' }, empty || 'no active projects.');
-  return h(DragDropContext, { onDragStart: closeAllMenus, onDragEnd },
+  React.useLayoutEffect(updateContext, [items]);
+  if (!items.length) return h('p', { className: 'empty', role: 'status' }, empty || 'No active projects.');
+  return h(DragDropContext, { onDragStart, onDragEnd },
     h(Droppable, { droppableId: 'live' }, (dp) =>
       h('div', { ref: dp.innerRef, ...dp.droppableProps, className: 'rows' },
         items.map((p, i) => h(Draggable, { key: p.prefix, draggableId: p.prefix, index: i }, (d, snap) =>
@@ -275,8 +300,10 @@ function LiveList({ items, empty }) {
         dp.placeholder)));
 }
 function drawLive(empty) { root.render(h(LiveList, { items: live, empty })); }
+function onDragStart() { dragging = true; closeAllMenus(); }
 function onDragEnd(r) {
-  if (!r.destination || r.destination.index === r.source.index) return;
+  dragging = false;
+  if (!r.destination || r.destination.index === r.source.index) { updateContext(); return; }
   const prev = live, next = [...live];
   const [moved] = next.splice(r.source.index, 1);
   next.splice(r.destination.index, 0, moved);
@@ -305,10 +332,10 @@ function saveOrder(prev, next, prefix) {
 }
 
 function render(list, archivedOpen) {
-  if (!Array.isArray(list) || !list.length) { live = []; colsEl.hidden = true; drawLive('no projects yet. run /darbar-project-init in a claude session.'); archivedEl.innerHTML = ''; return; }
   live = list.filter(p => !p.archivedAt);
   const archived = list.filter(p => p.archivedAt);
   colsEl.hidden = !live.length;
+  document.getElementById('active-count').textContent = live.length;
   drawLive();
   archivedEl.innerHTML = archivedSectionHtml(archived, archivedOpen);
 }
@@ -319,7 +346,9 @@ async function reload(opts) {
   opts = opts || {};
   const wasOpen = document.querySelector('details.arch-wrap')?.open ?? false;
   const r = await fetch('/api/projects?archived=all');
+  if (!r.ok) throw new Error(`Could not load projects (${r.status}).`);
   const list = await r.json();
+  if (!Array.isArray(list)) throw new Error('Could not load projects.');
   render(list, wasOpen || !!opts.openArchived);
 }
 
@@ -399,7 +428,9 @@ function closeAllMenus() {
 }
 
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') closeAllMenus();
+  if (e.key !== 'Escape') return;
+  const trigger = document.querySelector('.menu-trigger[aria-expanded="true"]');
+  if (trigger) { closeAllMenus(); trigger.focus(); }
 });
 
 document.addEventListener('click', (e) => {
@@ -461,37 +492,90 @@ document.addEventListener('click', (e) => {
   }
 });
 
-// DAR-425: system strip. Plain DOM, polled every 15s; a failed poll mutes it and touches nothing else.
-const sysEl = document.getElementById('sys');
-function ageText(sec) { return sec == null ? 'no heartbeat' : sec < 90 ? `${sec}s ago` : `${Math.round(sec / 60)}m ago`; }
-function drawSys(d) {
-  const down = d.services.filter(x => !x.ok).length;
-  const chips = d.services.map(x => `<span class="chip${x.ok ? '' : ' down'}" title="${esc(x.detail)}"><span class="sq">${x.ok ? '' : '!'}</span>${esc(x.name)}</span>`).join('');
-  const cw = d.ctxwatch || { threads: [] };
-  const thr = cw.threads.map(t => {
-    const pct = t.pct == null ? 0 : Math.max(0, Math.min(100, t.pct));
-    const name = t.project || t.title || t.threadId.slice(0, 8);
-    const tip = `${t.title || t.threadId} · ${t.pct == null ? '?' : t.pct + '%'} · ${t.phase}`;
-    return `<span class="thr${pct >= 60 ? ' hot' : ''}" title="${esc(tip)}"><b>${esc(name)}</b><span class="bar"><i style="width:${pct}%"></i></span><span>${t.pct == null ? '–' : esc(t.pct) + '%'}</span>${t.label && t.label !== 'normal' ? `<em>${esc(t.label)}</em>` : ''}</span>`;
-  }).join('');
-  sysEl.classList.remove('stale');
-  sysEl.innerHTML = `<div class="sys-row"><span class="sys-label">system${down ? `<span class="sys-down">${esc(down)} down</span>` : ''}</span><div class="sys-items">${chips}</div></div>
-    <div class="sys-row"><span class="sys-label">context watcher <span class="sys-muted">tick ${esc(ageText(cw.heartbeatAgeSec))}</span></span><div class="sys-items">${thr || '<span class="sys-muted">nothing watched</span>'}</div></div>`;
+// Update only the metric slots so a health poll cannot replace a drag handle, menu, or form.
+const healthEl = document.getElementById('health');
+const servicesEl = document.getElementById('services');
+const healthSummary = document.getElementById('health-summary');
+const healthMessage = document.getElementById('health-message');
+const watcherBeat = document.getElementById('watcher-beat');
+const unmatched = document.getElementById('unmatched');
+const unmatchedSummary = document.getElementById('unmatched-summary');
+const unmatchedItems = document.getElementById('unmatched-items');
+let contextThreads = [];
+let healthFresh = false;
+let contextFresh = false;
+
+function ageText(sec) {
+  if (sec == null) return 'No heartbeat';
+  return sec < 90 ? `${sec}s ago` : `${Math.round(sec / 60)}m ago`;
 }
-async function pollSys() {
+
+function renderContext(thread) {
+  const pct = Number.isFinite(thread?.pct) ? Math.max(0, Math.min(100, thread.pct)) : null;
+  const status = {
+    handoff: ['Handoff', 'Handoff in progress'],
+    safe: ['Resuming', 'Fresh context queued'],
+    'no-handoff': ['Handoff failed', 'Handoff did not complete'],
+  }[thread?.label];
+  const value = pct == null
+    ? '<span class="muted" title="Context unavailable">–</span>'
+    : `<span title="${contextFresh ? 'T3 context used' : 'Last reported T3 context'}">${pct}%</span>`;
+  const meter = pct == null ? '' : `<div class="meter${pct >= 60 ? ' hot' : ''}" aria-hidden="true"><i style="--level:${pct}%"></i></div>`;
+  const badge = status ? `<span class="context-state${thread.label === 'no-handoff' ? ' bad' : ''}" title="${status[1]}">${status[0]}</span>` : '';
+  return `<div class="progress-stack"><div class="context-line">${value}</div>${meter}${badge}</div>`;
+}
+
+function updateContext() {
+  if (dragging) return;
+  const byId = new Map(contextThreads.map(t => [t.threadId, t]));
+  const byProject = new Map(contextThreads.filter(t => t.project).map(t => [t.project, t]));
+  const matched = new Set();
+  for (const slot of grid.querySelectorAll('[data-context-slot]')) {
+    const thread = slot.dataset.thread ? byId.get(slot.dataset.thread) : byProject.get(slot.dataset.project);
+    if (thread) matched.add(thread.threadId);
+    const markup = renderContext(thread);
+    if (slot.contextMarkup !== markup) { slot.innerHTML = markup; slot.contextMarkup = markup; }
+  }
+  const others = contextThreads.filter(t => !matched.has(t.threadId));
+  unmatched.hidden = others.length === 0;
+  unmatchedSummary.textContent = `Other watched threads (${others.length})`;
+  unmatchedItems.innerHTML = others.map(t => `<div class="other-thread"><b>${esc(t.title || t.project || t.threadId)}</b>${renderContext(t)}</div>`).join('');
+}
+
+function drawHealth(d) {
+  const down = d.services.filter(x => !x.ok).length;
+  const watcher = d.ctxwatch;
+  healthFresh = true;
+  contextFresh = Boolean(d.services.find(x => x.name === 'ctxwatch')?.ok);
+  contextThreads = Array.isArray(watcher?.threads) ? watcher.threads : [];
+  healthEl.classList.remove('stale');
+  healthMessage.hidden = true;
+  healthSummary.innerHTML = `<i class="signal${down ? ' down' : ''}" aria-hidden="true"></i><span class="${down ? 'health-down' : ''}">${down ? `${down} down` : `${d.services.length}/${d.services.length} up`}</span>`;
+  servicesEl.innerHTML = d.services.map(x => `<li class="service${x.ok ? '' : ' down'}" title="${esc(x.detail)}"><i class="signal${x.ok ? '' : ' down'}" aria-hidden="true"></i><span>${esc(x.name)}</span><span class="service-state">${x.ok ? 'Up' : 'Down'}</span></li>`).join('');
+  servicesEl.hidden = !d.services.length;
+  watcherBeat.textContent = ageText(watcher?.heartbeatAgeSec);
+  updateContext();
+}
+
+async function pollHealth() {
   try {
     const r = await fetch('/api/system');
     if (!r.ok) throw new Error(String(r.status));
-    drawSys(await r.json());
+    drawHealth(await r.json());
   } catch {
-    sysEl.classList.add('stale');
-    if (!sysEl.firstElementChild) sysEl.innerHTML = '<div class="sys-row"><span class="sys-label">system</span></div>';
+    contextFresh = false;
+    healthEl.classList.add('stale');
+    healthSummary.textContent = '';
+    healthMessage.textContent = healthFresh ? 'Health check unavailable. Showing last reported status.' : 'Health check unavailable.';
+    healthMessage.hidden = false;
+    watcherBeat.textContent = 'Status unavailable';
+    updateContext();
   }
 }
-pollSys();
-setInterval(pollSys, 15000);
+pollHealth();
+setInterval(pollHealth, 15000);
 
-reload();
+reload().catch(err => drawLive(err.message || 'Could not load projects.'));
 </script>
 </body>
 </html>
