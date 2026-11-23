@@ -125,7 +125,7 @@ export async function systemStatus() {
       launchd('watchdog'),
       launchd('backup'),
     ]),
-    ctxThreads(),
+    withTimeout(ctxThreads(), 3000).catch(() => [] as CtxThread[]), // mongo down must not hold the strip for the driver's 30s
   ]);
   return { at: new Date().toISOString(), services, ctxwatch: { heartbeatAgeSec: heartbeatAgeSec(config.ctxwatchHeartbeatPath), threads } };
 }
