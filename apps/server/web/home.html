@@ -75,6 +75,31 @@
   .card.arch .meta,.card.arch .openrows{font-family:var(--mono);font-size:10px;color:var(--faint)}
   .card.arch .reason{font-size:10.5px;color:var(--soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .card.arch .openrows{color:var(--soft);text-align:right}
+
+  /* DAR-425 system strip: plain DOM, polled; never part of the React list */
+  .sys{display:grid;gap:8px;margin:0 0 26px;font-family:var(--mono);font-size:10.5px}
+  .sys-row{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;align-items:start}
+  .sys-label{font-weight:800;color:var(--soft);padding-top:3px}
+  .sys-items{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,max-content));gap:6px 8px;min-width:0}
+  .chip{display:inline-grid;grid-template-columns:auto auto;gap:6px;align-items:center;justify-content:start;
+    background:var(--beige);border:2px solid var(--ink);box-shadow:2px 2px 0 var(--ink);padding:1px 8px 1px 5px;font-weight:700;min-width:0}
+  .sq{display:grid;place-items:center;width:11px;height:11px;border:2px solid var(--ink);background:var(--green);
+    font-size:9px;line-height:1;font-weight:800;color:var(--lime)}
+  .chip.down{background:var(--ink);color:var(--lime)}
+  .chip.down .sq{background:repeating-linear-gradient(45deg,var(--lime) 0 2px,var(--ink) 2px 4px);border-color:var(--lime)}
+  .sys-down{display:inline-block;background:var(--ink);color:var(--lime);font-weight:800;padding:0 7px;margin-left:8px}
+  .sys.stale::after{content:'status unavailable';color:var(--soft);font-weight:700}
+  .sys-muted{color:var(--faint);font-weight:700}
+  .sys.stale .chip,.sys.stale .thr{opacity:.45}
+  .thr{display:inline-grid;grid-template-columns:auto 54px auto auto;gap:6px;align-items:center;justify-content:start;
+    background:var(--beige2);border:2px solid var(--ink);padding:1px 8px;min-width:0}
+  .thr b{max-width:14ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .bar{height:7px;border:1.5px solid var(--ink);background:var(--beige)}
+  .bar i{display:block;height:100%;background:var(--green)}
+  .thr.hot .bar i{background:var(--ink)}
+  .thr.hot{background:var(--lime)}
+  .thr em{font-style:normal;font-weight:800;color:var(--ink);background:var(--lime);border:1.5px solid var(--ink);padding:0 4px}
+  @media (max-width:640px){.sys-row{grid-template-columns:minmax(0,1fr)}.sys-label{padding-top:0}}
   @media (max-width:640px){
     .cols{display:none}
     .line{grid-template-columns:22px 22px minmax(0,1fr) 40px 40px 28px;gap:8px;padding:10px}
@@ -144,6 +169,7 @@
 <body>
 <h1>DARBAR · projects</h1>
 <div class="sub">local-only console. this page and the full api <b>403 through the tunnel</b>; only boards are shared.</div>
+<div class="sys" id="sys" aria-live="off"></div>
 <div class="list" id="grid"><div class="cols" hidden><span></span><span>#</span><span>project</span><span>feedback</span><span>open</span><span>done</span><span></span></div><div id="rows"><div class="empty">loading…</div></div></div>
 <div id="archived"></div>
 <div class="note">boards open locally from here; use ⋯ → share link for the tunnel url. manage projects via the api or /darbar-project-init.</div>
@@ -421,6 +447,36 @@ document.addEventListener('click', (e) => {
     });
   }
 });
+
+// DAR-425: system strip. Plain DOM, polled every 15s; a failed poll mutes it and touches nothing else.
+const sysEl = document.getElementById('sys');
+function ageText(sec) { return sec == null ? 'no heartbeat' : sec < 90 ? `${sec}s ago` : `${Math.round(sec / 60)}m ago`; }
+function drawSys(d) {
+  const down = d.services.filter(x => !x.ok).length;
+  const chips = d.services.map(x => `<span class="chip${x.ok ? '' : ' down'}" title="${esc(x.detail)}"><span class="sq">${x.ok ? '' : '!'}</span>${esc(x.name)}</span>`).join('');
+  const cw = d.ctxwatch || { threads: [] };
+  const thr = cw.threads.map(t => {
+    const pct = t.pct == null ? 0 : Math.max(0, Math.min(100, t.pct));
+    const name = t.project || t.title || t.threadId.slice(0, 8);
+    const tip = `${t.title || t.threadId} · ${t.pct == null ? '?' : t.pct + '%'} · ${t.phase}`;
+    return `<span class="thr${pct >= 70 ? ' hot' : ''}" title="${esc(tip)}"><b>${esc(name)}</b><span class="bar"><i style="width:${pct}%"></i></span><span>${t.pct == null ? '–' : esc(t.pct) + '%'}</span>${t.label && t.label !== 'normal' ? `<em>${esc(t.label)}</em>` : ''}</span>`;
+  }).join('');
+  sysEl.classList.remove('stale');
+  sysEl.innerHTML = `<div class="sys-row"><span class="sys-label">system${down ? `<span class="sys-down">${esc(down)} down</span>` : ''}</span><div class="sys-items">${chips}</div></div>
+    <div class="sys-row"><span class="sys-label">context watcher <span class="sys-muted">tick ${esc(ageText(cw.heartbeatAgeSec))}</span></span><div class="sys-items">${thr || '<span class="sys-muted">nothing watched</span>'}</div></div>`;
+}
+async function pollSys() {
+  try {
+    const r = await fetch('/api/system');
+    if (!r.ok) throw new Error(String(r.status));
+    drawSys(await r.json());
+  } catch {
+    sysEl.classList.add('stale');
+    if (!sysEl.firstElementChild) sysEl.innerHTML = '<div class="sys-row"><span class="sys-label">system</span></div>';
+  }
+}
+pollSys();
+setInterval(pollSys, 15000);
 
 reload();
 </script>

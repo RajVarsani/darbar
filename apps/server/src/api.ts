@@ -9,6 +9,7 @@ import { nudge, waitForNudge } from './inbox';
 import * as linearSync from './linear-sync';
 import { kickT3, setT3Logger, t3LinkFor } from './t3';
 import { ctxGate } from './ctx-gate';
+import { systemStatus } from './system';
 import { config, pathPatternError, PATH_PATTERN_FORM, isParkId, MEMORY_NODE_TYPES, slugify } from '@darbar/core';
 import type { FeedbackDoc, ParkedRead, ParkedSummary, Pipeline, Project, ProjectAgent, ProjectProxy, PublishedRoute, Stakeholder, Task, TaskStatus, TaskType, FeedbackStatus, MemoryNode, MemoryEdge, MemoryEdgeSource, MemoryNodeType, MemoryObservation } from '@darbar/core';
 
@@ -1249,6 +1250,12 @@ api.put('/projects/order', async (c) => {
   const ordered = await Projects.find({ archivedAt: null }, { projection: { prefix: 1, rank: 1, createdAt: 1 } }).toArray();
   ordered.sort((a, b) => (a.rank ?? Infinity) - (b.rank ?? Infinity) || +new Date(b.createdAt) - +new Date(a.createdAt));
   return c.json(ordered.map((p) => p.prefix));
+});
+
+// DAR-425: service + context-watcher status for the console strip. Local only, like /projects/order.
+api.get('/system', async (c) => {
+  if (c.req.header('x-forwarded-host')) return c.json({ error: 'system status is local only' }, 403);
+  return c.json(await systemStatus());
 });
 
 // ---------- the config write path ----------
