@@ -143,6 +143,8 @@
   .card-menu a:hover{background:var(--lime)}
   .prefix.linear{background:var(--ink);color:var(--lime);cursor:pointer;text-decoration:none}
   .prefix.linear:hover{background:var(--lime);color:var(--ink)}
+  .prefix.t3{background:var(--lime);color:var(--ink);text-decoration:none}
+  .prefix.t3:hover{background:var(--ink);color:var(--lime)}
   .card.arch .menu-trigger{border-color:var(--faint);color:var(--soft);
     box-shadow:2px 2px 0 var(--faint);background:transparent}
   .card.arch .menu-trigger:hover{box-shadow:3px 3px 0 var(--faint)}
@@ -176,6 +178,14 @@
 <script>
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
+// the server's t3Link is the web UI (http://host/<env>/<thread>); t3code://threads/<env>/<thread> opens the desktop app
+function t3AppLink(link) {
+  try {
+    const parts = new URL(link).pathname.split('/').filter(Boolean);
+    return parts.length === 2 ? `t3code://threads/${parts[0]}/${parts[1]}` : null;
+  } catch { return null; }
+}
+
 function cardInner(p, i) {
   const c = p.counts || {tasks:0, done:0, cancelled:0, pendingFb:0};
   // same fraction as the board header: cancelled rows leave the denominator
@@ -187,6 +197,9 @@ function cardInner(p, i) {
   const chip = p.linearUrl
     ? `<a class="prefix linear" href="${esc(p.linearUrl)}" target="_blank" rel="noopener" title="open in Linear">LINEAR</a>`
     : '';
+  const t3 = t3AppLink(p.t3Link);
+  const t3Chip = t3 ? `<a class="prefix t3" href="${esc(t3)}" title="open the project's thread in T3 Code">T3</a>` : '';
+  const t3Item = t3 ? `<a href="${esc(t3)}">open in T3</a>` : '';
   const linearItem = p.linearUrl ? `<a href="${esc(p.linearUrl)}" target="_blank" rel="noopener">open in Linear</a>` : '';
   const shareItem = `<a href="${esc(p.boardUrl)}" target="_blank" rel="noopener">share link</a>`;
   const repos = (p.repos||[]).join(' · ') || 'no repos';
@@ -194,7 +207,7 @@ function cardInner(p, i) {
         <span class="handle" aria-hidden="true" title="drag to reorder">&#8942;&#8942;</span>
         <div class="rank">${esc(i + 1)}</div>
         <div class="who">
-          <div class="t"><a class="name" href="${esc(href)}">${esc(p.name)}</a><span class="prefix">${esc(p.prefix)}</span>${chip}</div>
+          <div class="t"><a class="name" href="${esc(href)}">${esc(p.name)}</a><span class="prefix">${esc(p.prefix)}</span>${t3Chip}${chip}</div>
           <div class="repos" title="${esc(repos)}">${esc(repos)}</div>
         </div>
         <div class="num"><span class="pill${c.pendingFb ? ' hot' : ''}" title="feedback waiting">${esc(c.pendingFb)}</span></div>
@@ -202,7 +215,7 @@ function cardInner(p, i) {
         <div class="prog"><div class="progress"><i style="width:${pct}%"></i></div><span>${esc(c.done)}/${esc(total)}</span></div>
         <button type="button" class="menu-trigger" data-action="toggle-menu" aria-haspopup="true" aria-expanded="false" aria-label="project actions">&#8943;</button>
       </div>
-      <div class="card-menu" hidden>${linearItem}${shareItem}<button type="button" data-action="open-archive">archive</button></div>
+      <div class="card-menu" hidden>${t3Item}${linearItem}${shareItem}<button type="button" data-action="open-archive">archive</button></div>
       <div class="archive-panel" hidden>
         <label class="archive-label" for="reason-${esc(p.prefix)}">reason (optional)</label>
         <input type="text" class="archive-reason" id="reason-${esc(p.prefix)}" placeholder="why is this done?">
