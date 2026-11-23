@@ -132,16 +132,6 @@
   .spark i{flex:1;background:#bcc7b6;min-height:2px;border-radius:2px 2px 0 0}
   .spark i.hot{background:var(--green)}
 
-  .board-clear{grid-column:1/-1;display:grid;gap:14px;padding:clamp(17px,3vw,26px);
-    border:1px solid var(--line);border-left:3px solid var(--green);border-radius:4px;background:var(--surface)}
-  .board-clear h2{font-size:20px;line-height:1.2;font-weight:600;letter-spacing:-.03em}
-  .board-clear p{margin-top:3px;color:var(--muted);font-size:13px}
-  .board-clear .actions{display:flex;flex-wrap:wrap;gap:7px}
-  .board-clear button{min-height:32px;padding:4px 9px;border:1px solid var(--line);border-radius:4px;color:var(--ink);font-size:12px;font-weight:600}
-  .board-clear button:hover{background:var(--tint)}
-  .board-clear .primary{background:var(--lime);border-color:var(--ink)}
-  .board-clear .primary:hover{background:var(--lime-pale)}
-
   /* ---------- kanban ---------- */
   /* tracks are set per render (renderKanban): every status column is an equal 1fr, and a folded
      backlog rail takes only its own width instead of a full column. */
@@ -1742,23 +1732,6 @@ function railCol(col, cards){
 function renderKanban(){
   const visible = tasks().filter(t=>t.type!=='review' && t.status!=='cancelled');
   const k = $('kanban');
-  if (FOLDABLE.every(isFolded) && visible.every(t => FOLDABLE.includes(t.status))) {
-    const waiting = fbs().filter(f => ['pending', 'needs_clarification'].includes(f.status)).length;
-    const backlog = visible.filter(t => t.status === 'backlog');
-    const done = visible.filter(t => t.status === 'done').length;
-    const dispatched = backlog.filter(dispatchPending);
-    const oldest = dispatched.map(t => t.dispatchedAt).sort()[0];
-    k.style.gridTemplateColumns = 'minmax(0,1fr)';
-    k.innerHTML = `<div class="board-clear">
-      <div><h2>No active tasks</h2>${waiting ? `<p>${waiting} feedback ${waiting === 1 ? 'item needs' : 'items need'} triage.</p>` : ''}</div>
-      <div class="actions">
-        ${waiting ? '<button class="primary" type="button" data-view-btn="feedback" data-triage>Review feedback</button>' : ''}
-        <button type="button" data-fold="backlog">Backlog · ${backlog.length}${dispatched.length ? ` <span class="disp${dispatched.some(dispatchLate) ? ' stale' : ''}" data-disp-rail="${esc(oldest)}" data-disp-n="${dispatched.length}">${dispatched.length} dispatched</span>` : ''}</button>
-        <button type="button" data-fold="done">Done · ${done}</button>
-      </div>
-    </div>`;
-    return;
-  }
   // a folded column gets its own width, not a share of the board's
   const rails = KANBAN_COLS.filter(isFolded).length;
   const min = colMin(k, KANBAN_COLS.length - rails, rails);
