@@ -11,38 +11,41 @@
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700;800&display=swap" rel="stylesheet">
 <style>
   :root{
-    --lime:#d8ff7c;--ink:#232820;--paper:#f7f6ef;--surface:#fffcf5;--tint:#efeee3;
-    --line:#d9dacd;--muted:#555d50;--quiet:#646b60;--green:#376448;
-    --warn:#75480c;--warn-bg:#f6e8c9;--danger:#8b3b32;--danger-bg:#faeae4;
-    --mono:'JetBrains Mono',ui-monospace,'SF Mono',Menlo,monospace;
+    --ink:#20261f;--paper:#f4f4ed;--surface:#fffef8;--tint:#eaece2;--line:#d2d7ca;
+    --muted:#515b4f;--quiet:#5e685c;--green:#315b44;--lime:#d8ff7c;--lime-pale:#eef7d5;
+    --dark:#202c24;--dark-line:#455349;--dark-text:#eff2e9;--dark-muted:#bcc8ba;
+    --edge:clamp(16px,3.2vw,54px);
     --sans:'IBM Plex Sans',-apple-system,sans-serif;
+    --mono:'JetBrains Mono',ui-monospace,'SF Mono',Menlo,monospace;
+    --warn:#75480c;--warn-bg:#f6e8c9;--danger:#8c3e32;--danger-bg:#faeae4;
   }
   *,*::before,*::after{box-sizing:border-box}
   *{margin:0}
   [hidden]{display:none!important}
   body{background:var(--paper);color:var(--ink);font:14px/1.45 var(--sans);
-    padding:0 clamp(16px,4vw,64px) 54px;-webkit-font-smoothing:antialiased}
+    padding-bottom:54px;-webkit-font-smoothing:antialiased}
   a{color:inherit}
   button,input{font:inherit;color:inherit}
   button{cursor:pointer}
   button:disabled{opacity:.55;cursor:default}
   :focus-visible{outline:2px solid var(--green);outline-offset:3px}
-  .shell{max-width:1440px;margin-inline:auto}
-  .masthead{display:grid;grid-template-columns:1fr auto;align-items:center;gap:16px;min-height:70px;border-bottom:1px solid var(--ink)}
-  .brand{display:grid;grid-template-columns:30px auto;gap:10px;align-items:center;justify-content:start;
-    font:700 15px/1 var(--mono);letter-spacing:-.045em}
-  .brand-mark{display:grid;place-items:center;width:30px;height:30px;border-radius:4px;background:var(--ink);color:var(--lime);font-size:20px}
-  .local{font:600 11px/1.2 var(--mono);color:var(--muted)}
-  .intro{padding:31px 0 24px}
-  .intro h1{font-size:clamp(37px,5vw,60px);line-height:1;font-weight:600;letter-spacing:-.065em}
-  .workspace{display:grid;grid-template-columns:minmax(0,1fr) minmax(234px,265px);gap:clamp(20px,3vw,44px);align-items:start}
+  .shell{max-width:1720px;margin-inline:auto;padding-inline:var(--edge)}
+  .masthead{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:57px;padding-inline:var(--edge);
+    background:var(--dark);color:var(--dark-text)}
+  .brand{display:inline-flex;align-items:center;gap:9px;font:700 15px/1 var(--mono);letter-spacing:-.045em;white-space:nowrap}
+  .brand-mark{width:30px;height:30px;display:grid;place-items:center;border-radius:3px;
+    background:var(--lime);color:var(--ink);font:800 16px/1 var(--mono)}
+  .local{font:600 10px/1.2 var(--mono);color:var(--dark-muted)}
+  .intro{padding:23px 0 18px}
+  .intro h1{font-size:clamp(32px,4vw,48px);font-weight:600;line-height:1.05;letter-spacing:-.05em}
+  .workspace{display:grid;grid-template-columns:minmax(0,1fr) minmax(220px,256px);gap:clamp(16px,2.2vw,28px);align-items:start}
   .projects{min-width:0}
-  .section-head{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;padding:11px 0;border-top:2px solid var(--ink)}
-  .section-head h2{font:700 11px/1.3 var(--mono);text-transform:uppercase;letter-spacing:.06em}
+  .section-head{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;padding:9px 12px;border-top:2px solid var(--ink);background:var(--surface)}
+  .section-head h2{font:700 12px/1.3 var(--mono)}
   .section-head span{font:500 11px/1.3 var(--mono);color:var(--muted)}
   .list{--columns:48px minmax(154px,1fr) minmax(39px,.26fr) minmax(58px,.35fr) minmax(80px,.53fr) minmax(118px,.75fr) 34px}
   .cols,.line{display:grid;grid-template-columns:var(--columns);gap:12px;align-items:center;padding-inline:12px}
-  .cols{padding-block:9px;background:var(--tint);border:1px solid var(--line);border-radius:5px 5px 0 0;
+  .cols{padding-block:9px;background:var(--tint);border:1px solid var(--line);
     font:600 10px/1.2 var(--mono);color:var(--muted)}
   .cols span:nth-child(3),.cols span:nth-child(4){text-align:center}
   .rows{border-inline:1px solid var(--line);border-radius:0 0 5px 5px}
@@ -51,12 +54,12 @@
   .card:hover{background:#fcfaef}
   .card.lifted{z-index:12;background:var(--surface);outline:1px solid var(--ink);box-shadow:0 8px 18px #23282021}
   .card:has(.card-menu:not([hidden])),.card:has(.archive-panel:not([hidden])){z-index:10}
-  .line{position:relative;min-height:71px;padding-block:10px}
+  .line{position:relative;min-height:61px;padding-block:8px}
   .position{display:grid;grid-template-columns:16px minmax(0,1fr);align-items:center;gap:3px;align-self:stretch;
     font:500 11px/1.2 var(--mono);color:var(--quiet);font-variant-numeric:tabular-nums}
   .handle{position:relative;z-index:2;display:grid;place-items:center;height:100%;font-size:14px;line-height:1;user-select:none;cursor:grab;touch-action:none}
   .lifted .handle{cursor:grabbing}
-  .who{min-width:0;display:grid;gap:4px}
+  .who{min-width:0;display:grid;gap:3px}
   .project-meta{display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px;align-items:baseline;min-width:0}
   .prefix{font:700 10px/1.3 var(--mono);color:var(--green)}
   .repos{font:400 10px/1.3 var(--mono);color:var(--quiet);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -85,28 +88,29 @@
   .context-state{font:600 9px/1.2 var(--mono);padding:2px 4px;border-radius:3px;background:var(--warn-bg);color:var(--warn)}
   .context-state.bad{background:var(--danger-bg);color:var(--danger)}
   .empty{padding:24px 12px;border:1px solid var(--line);border-radius:4px;background:var(--surface);color:var(--muted)}
-  .note{padding-top:13px;margin-top:24px;border-top:1px solid var(--line);font-size:12px;color:var(--muted)}
 
-  .health{display:grid;min-width:0}
+  .health{display:grid;min-width:0;align-content:start;background:var(--surface);
+    border-inline:1px solid var(--line);border-bottom:1px solid var(--line);border-radius:0 0 5px 5px}
+  .health .section-head{border-bottom:1px solid var(--line)}
   .health .section-head span{display:grid;grid-auto-flow:column;align-items:center;gap:6px}
   .signal{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--green);flex:none}
   .signal.down{background:var(--danger)}
-  .service-list{list-style:none;padding:2px 11px;background:var(--surface);border:1px solid var(--line);border-radius:5px}
-  .service{display:grid;grid-template-columns:8px 1fr auto;gap:8px;align-items:center;padding:8px 0;
+  .service-list{list-style:none;padding:2px 12px}
+  .service{display:grid;grid-template-columns:8px 1fr auto;gap:8px;align-items:center;padding:7px 0;
     font:500 11px/1.3 var(--mono)}
   .service+.service{border-top:1px solid var(--line)}
   .service-state{color:var(--muted)}
   .service.down .service-state,.health-down{color:var(--danger);font-weight:700}
-  .watcher{display:grid;gap:6px;margin-top:12px;padding:10px 11px;background:var(--tint);border-radius:4px;
+  .watcher{display:grid;gap:6px;padding:9px 12px;background:var(--tint);border-radius:0 0 4px 4px;
     color:var(--muted);font:500 10px/1.4 var(--mono)}
   .watcher p{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px}
   .watcher strong{color:var(--ink)}
-  .other-context{margin-top:10px;color:var(--muted);font:500 10px/1.4 var(--mono)}
+  .other-context{margin:7px 12px;color:var(--muted);font:500 10px/1.4 var(--mono)}
   .other-context summary{cursor:pointer}
   #unmatched-items{display:grid;gap:6px;margin-top:7px}
   .other-thread{padding:7px 9px;border:1px solid var(--line);border-radius:4px;background:var(--surface)}
   .other-thread b{display:block;margin-bottom:5px;color:var(--ink);overflow-wrap:anywhere}
-  .health-message{padding:10px 11px;background:var(--warn-bg);color:var(--warn);border-radius:4px;margin-bottom:8px;font-size:12px}
+  .health-message{padding:8px 12px;background:var(--warn-bg);color:var(--warn);font-size:12px}
   .health.stale .service-state,.health.stale .watcher,.health.stale .other-context{color:var(--quiet)}
 
   details.arch-wrap{margin-top:20px;border-top:1px solid var(--line);color:var(--muted)}
@@ -142,7 +146,7 @@
 
   @media(max-width:1050px){.workspace{grid-template-columns:minmax(0,1fr)}.service-list{display:grid;grid-template-columns:1fr 1fr;column-gap:18px}.service+.service{border:0}.service:nth-child(n+3){border-top:1px solid var(--line)}}
   @media(max-width:700px){
-    .masthead{min-height:58px}.intro{padding-block:24px 18px}
+    .intro{padding-block:16px 14px}
     .cols{display:none}.rows{border-top:1px solid var(--line);border-radius:5px}.rows .card:first-child{border-radius:4px 4px 0 0}
     .line{grid-template-columns:repeat(3,minmax(0,1fr)) minmax(88px,1.5fr);gap:9px 8px;padding:10px}
     .position{grid-row:1;grid-column:1;grid-template-columns:19px 18px;align-self:center;gap:2px;min-height:32px}
@@ -165,11 +169,11 @@
 <script src="https://cdn.jsdelivr.net/npm/@hello-pangea/dnd@18.0.1/dist/dnd.min.js"></script>
 </head>
 <body>
+<header class="masthead">
+  <div class="brand"><span class="brand-mark" aria-hidden="true">D</span>Darbar</div>
+  <span class="local" title="The console and full API are accessible only on this machine.">Local console</span>
+</header>
 <div class="shell">
-  <header class="masthead">
-    <div class="brand"><span class="brand-mark" aria-hidden="true">D</span>Darbar</div>
-    <span class="local" title="The console and full API are accessible only on this machine.">Local console</span>
-  </header>
   <main>
     <div class="intro"><h1>Projects</h1></div>
     <div class="workspace">
@@ -180,7 +184,6 @@
           <div id="rows"><p class="empty" role="status">Loading projects…</p></div>
         </div>
         <div id="archived"></div>
-        <p class="note">To share a board, use the project's actions menu.</p>
       </section>
       <aside class="health" id="health" aria-labelledby="health-title">
         <div class="section-head"><h2 id="health-title">System health</h2><span id="health-summary"></span></div>
@@ -222,11 +225,12 @@ function cardInner(p, i) {
   const t3Item = t3 ? `<a href="${esc(t3)}">Open in T3</a>` : '';
   const linearItem = p.linearUrl ? `<a href="${esc(p.linearUrl)}" target="_blank" rel="noopener">Open in Linear</a>` : '';
   const shareItem = `<a href="${esc(p.boardUrl)}" target="_blank" rel="noopener">Share link</a>`;
-  const repos = (p.repos || []).join(' · ');
+  const repos = p.repos ?? [];
+  const repoLabel = repos.length ? `${repos.length} ${repos.length === 1 ? 'repository' : 'repositories'}` : '';
   return `<div class="line">
         <div class="position"><span class="handle" aria-hidden="true" title="Drag to reorder">&#8942;&#8942;</span><span>${esc(i + 1)}</span></div>
         <div class="who">
-          <div class="project-meta"><span class="prefix">${esc(p.prefix)}</span><span class="repos" title="${esc(repos)}">${esc(repos)}</span></div>
+          <div class="project-meta"><span class="prefix">${esc(p.prefix)}</span><span class="repos" title="${esc(repos.join(' · '))}">${esc(repoLabel)}</span></div>
           <div class="project-title"><a class="name" href="${esc(href)}">${esc(p.name)}</a>${linear}</div>
         </div>
         <div class="metric align-center"><span class="metric-label">Open</span><span title="${esc(open)} open tasks">${esc(open)}</span></div>
