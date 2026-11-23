@@ -114,7 +114,8 @@
   .health.stale .service-state,.health.stale .watcher,.health.stale .other-context{color:var(--quiet)}
 
   details.arch-wrap{margin-top:20px;border-top:1px solid var(--line);color:var(--muted)}
-  details.arch-wrap summary{cursor:pointer;padding:11px 0;font:600 11px/1.3 var(--mono)}
+  details.arch-wrap summary{cursor:pointer;padding:10px 0;font:600 13px/1.3 var(--sans)}
+  details.arch-wrap summary:hover{color:var(--green)}
   .arch-list{display:grid;gap:6px}
   .card.arch{border:1px solid var(--line);border-radius:4px}
   .card.arch .line{grid-template-columns:minmax(0,1.25fr) 85px minmax(0,1.15fr) 105px 34px;min-height:52px}
@@ -131,7 +132,9 @@
   .card-menu a,.card-menu button{display:block;width:100%;padding:7px 8px;border:0;border-radius:3px;text-align:left;
     background:none;font-size:13px;text-decoration:none}
   .card-menu a:hover,.card-menu button:hover{background:var(--tint)}
+  .card-menu :is(a,button):focus-visible{outline-offset:-2px}
   .archive-panel,.card-error{margin:0 12px 12px;padding:11px;border:1px solid var(--line);border-radius:4px;background:var(--paper)}
+  .archive-panel{border-left:3px solid var(--warn)}
   .archive-label,.conflict-hint{display:block;margin-bottom:5px;color:var(--muted);font-size:12px}
   .archive-reason{width:100%;margin-bottom:9px;padding:8px;border:1px solid var(--line);border-radius:3px;background:var(--surface)}
   .archive-panel-actions,.conflict-actions{display:flex;gap:7px;flex-wrap:wrap}

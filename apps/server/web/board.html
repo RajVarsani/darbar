@@ -223,19 +223,20 @@
 
   /* ---------- content box (list / feedback / activity / lane) ---------- */
   .content{background:var(--surface);border:1px solid var(--line);border-top:2px solid var(--ink);border-radius:0 0 5px 5px;min-width:0}
-  .viewbar{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line);background:var(--tint)}
-  .viewbar .vtitle{font-family:var(--mono);font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.06em}
+  .viewbar{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line);background:var(--surface)}
+  .viewbar .vtitle{font-size:15px;font-weight:600;letter-spacing:-.02em}
   .viewbar .vn{font-family:var(--mono);font-size:10px;color:var(--ink-soft);font-weight:700}
   .filters{margin-left:auto;display:flex;border:1px solid var(--line);border-radius:3px;overflow:hidden}
-  .seg{font-family:var(--mono);font-size:11px;font-weight:700;text-transform:uppercase;padding:4px 12px;
+  .seg{font:600 12px/1.4 var(--sans);text-transform:capitalize;padding:4px 10px;
     color:var(--ink-soft);border-right:1px solid var(--line)}
   .seg:last-child{border-right:none}
-  .seg.on{background:var(--lime);color:var(--ink)}
+  .seg:hover{background:var(--tint)}
+  .seg.on{background:var(--lime-pale);color:var(--green-deep)}
 
   /* ---------- rows ---------- */
   .list{min-height:140px}
   .trow{display:grid;grid-template-columns:26px 76px minmax(0,1fr) auto;gap:10px;align-items:center;
-    padding:11px 16px 11px 10px;border-bottom:1.5px solid var(--hair);cursor:pointer;transition:background .08s}
+    padding:11px 16px 11px 10px;border-bottom:1px solid var(--line);cursor:pointer;transition:background .08s}
   .trow:hover{background:var(--beige-2)}
   .trow.sel{background:var(--lime-pale);box-shadow:inset 3px 0 0 var(--green)}
   .trow:last-child{border-bottom:none}
@@ -252,11 +253,11 @@
   .fbn.warn{color:var(--green-deep)}
 
   .frow{display:grid;grid-template-columns:100px minmax(0,1fr) auto;gap:12px;align-items:start;
-    padding:12px 16px;border-bottom:1.5px solid var(--hair);cursor:pointer;transition:background .08s}
+    padding:12px 16px;border-bottom:1px solid var(--line);cursor:pointer;transition:background .08s}
   .frow:hover{background:var(--beige-2)}
   .frow.sel{background:var(--lime-pale);box-shadow:inset 3px 0 0 var(--green)}
   .frow:last-child{border-bottom:none}
-  .fbody{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+  .fbody{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;font-weight:500}
   .fsub{display:flex;gap:8px;align-items:center;margin-top:4px;font-size:12px;color:var(--ink-soft);flex-wrap:wrap}
   .frow .col{min-width:0}
   .time{font-family:var(--mono);font-size:11px;color:var(--ink-soft);white-space:nowrap;font-variant-numeric:tabular-nums}
@@ -290,12 +291,12 @@
   .typ-lane{color:var(--ink-soft);border-color:var(--ink-soft);background:var(--beige-2)} /* per-task lane selection chip */
 
   /* ---------- held reports: on the feedback surface, deliberately NOT in the feedback list ----------
-     Every filed thing on this board is drawn in solid 2px ink. Held reports are dashed and hatched
+     Filed items use solid separators. Held reports are dashed and hatched
      throughout, so the surface says "not a row, nothing is tracking this" before a single word is
      read — and so no held card can be mistaken for a feedback row at a glance or in a screenshot. */
-  .held{border-bottom:2px solid var(--ink);
-    background:repeating-linear-gradient(135deg,transparent 0 9px,rgba(28,28,28,.05) 9px 18px)}
-  .heldbar{display:flex;align-items:baseline;gap:10px;padding:10px 16px;border-bottom:1.5px dashed var(--ink);flex-wrap:wrap}
+  .held{border-bottom:1px dashed var(--ink-soft);
+    background:repeating-linear-gradient(135deg,transparent 0 9px,#5466540d 9px 18px)}
+  .heldbar{display:flex;align-items:baseline;gap:10px;padding:10px 16px;border-bottom:1px dashed var(--ink-soft);flex-wrap:wrap}
   .heldbar .h{font-family:var(--mono);font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.08em;white-space:nowrap}
   .heldbar .why{font-size:12px;color:var(--ink-soft);min-width:0}
   .heldbar .why b{color:var(--ink)}
@@ -332,7 +333,7 @@
   .hkv .v{min-width:0;word-break:break-word;color:var(--ink-soft)}
   .hkv .v b{color:var(--ink);font-weight:600}
   /* the remedy is the only solid-bordered thing in a held card: it is the one real, doable action */
-  .hfix{border:2px solid var(--ink);background:var(--beige-2);padding:11px 12px}
+  .hfix{border:1px solid var(--line);border-radius:4px;background:var(--surface);padding:11px 12px}
   .hfix .t{font-family:var(--mono);font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px}
   .hfix p{font-size:12.5px;color:var(--ink-soft);margin-bottom:9px}
   .hfix .quote.mono{font-size:11px;padding:9px 11px}
@@ -345,15 +346,14 @@
     border:1.5px dashed currentColor;padding:0 5px;opacity:.75}
 
   /* ---------- activity ---------- */
-  .evgroup{padding:16px 18px 6px;font-family:var(--mono);color:var(--ink-soft);font-size:10.5px;font-weight:700;
-    letter-spacing:.1em;text-transform:uppercase;border-bottom:1.5px solid var(--hair)}
+  .evgroup{padding:9px 18px;background:var(--tint);border-bottom:1px solid var(--line);font:600 12px/1.4 var(--sans);color:var(--ink-soft)}
   .ev{display:grid;grid-template-columns:56px 14px minmax(0,1fr);gap:10px;padding:8px 18px;align-items:center;
     border-bottom:1.5px solid var(--hair)}
   .ev:last-child{border-bottom:none}
   .ev .t{font-family:var(--mono);font-size:10.5px;color:var(--ink-soft);font-variant-numeric:tabular-nums;text-align:right}
   .ev .b{position:relative;height:100%}
   .ev .b::before{content:"";position:absolute;left:3px;top:50%;transform:translateY(-50%);
-    width:7px;height:7px;background:var(--lime);border:1.5px solid var(--ink)}
+    width:6px;height:6px;border-radius:50%;background:var(--green);border:0}
   .ev .x{color:var(--ink-soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .ev .x b{color:var(--ink);font-weight:700;font-family:var(--mono);font-size:11.5px}
 
@@ -372,7 +372,7 @@
   .dbody{flex:1;overflow-y:auto;padding:18px 20px 24px}
   .dempty{display:grid;place-items:center;text-align:center;padding:64px 24px;color:var(--ink-soft);font-family:var(--mono);font-size:12.5px}
   .dempty .big{width:44px;height:44px;border:2px solid var(--ink);background:var(--lime);display:grid;place-items:center;margin:0 auto 14px}
-  .dtitle{font-family:var(--mono);font-size:17px;font-weight:700;margin:0 0 2px;text-wrap:balance;line-height:1.35}
+  .dtitle{font:600 23px/1.15 var(--sans);letter-spacing:-.025em;margin:0 0 2px;overflow-wrap:anywhere;text-wrap:pretty}
   /* identity badges live at the top of the body, not in .dhead — the header carries id/state/controls only.
      the 8px below is what binds the badge to its title; never widen it */
   .dbadges{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 8px}
@@ -384,8 +384,8 @@
     color:var(--ink-soft);padding-top:2px}
   .dsec{margin-top:22px}
   .dsec>h3{font-family:var(--mono);font-size:10.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;
-    color:var(--ink);border-bottom:2px solid var(--ink);padding-bottom:5px;margin-bottom:10px}
-  .mini{border:2px solid var(--ink);background:var(--beige-2)}
+    color:var(--ink);border-bottom:1px solid var(--line);padding-bottom:6px;margin-bottom:10px}
+  .mini{border:1px solid var(--line);border-radius:4px;background:var(--surface)}
   .mini .trow,.mini .frow{padding-left:12px}
   .mini .trow.flat{grid-template-columns:auto minmax(0,1fr) auto}
   /* inherited default, not a choice someone made: dashed and recessive so it can never be
@@ -401,14 +401,14 @@
   .mini .trow.flat.lanerow .col{flex:1 1 auto;min-width:0}
   .mini .trow.flat.lanerow .ttl{white-space:normal;overflow-wrap:break-word}
   .mini .trow.flat.lanerow .rmeta{margin-left:auto}
-  .quote{background:var(--beige-2);border:2px solid var(--ink);padding:12px 14px;white-space:pre-wrap;word-break:break-word;font-weight:500}
+  .quote{background:var(--surface);border:1px solid var(--line);border-radius:4px;padding:12px 14px;white-space:pre-wrap;overflow-wrap:anywhere;font-weight:500}
   .shots{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
   .shots a img{width:100px;height:70px;object-fit:cover;border:2px solid var(--ink);transition:.1s;display:block}
   .shots a:hover img{transform:translate(-2px,-2px);box-shadow:3px 3px 0 var(--ink)}
   .commits{font-family:var(--mono);font-size:12px;color:var(--ink-soft);display:flex;flex-direction:column;gap:5px}
-  .taskcard{border:2px solid var(--ink);background:var(--beige-2);padding:11px 13px;cursor:pointer;transition:.1s;
+  .taskcard{border:1px solid var(--line);border-radius:4px;background:var(--surface);padding:11px 13px;cursor:pointer;transition:.1s;
     display:flex;gap:10px;align-items:center}
-  .taskcard:hover{transform:translate(-2px,-2px);box-shadow:3px 3px 0 var(--ink);background:var(--lime)}
+  .taskcard:hover{background:var(--lime-pale);border-color:var(--green)}
   .flow{display:flex;align-items:center;margin-top:4px;flex-wrap:wrap;row-gap:8px}
   .step{font-family:var(--mono);font-size:9.5px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;
     color:var(--ink-faint);border:2px solid var(--ink-faint);padding:2px 8px;background:var(--beige-2)}
@@ -529,7 +529,7 @@
   .pbtn[disabled]{opacity:.5;cursor:not-allowed;border-style:dashed;background:none}
   .pbtn[disabled]:hover{border-color:rgba(28,28,28,.28);background:none}
 
-  .empty{padding:52px 24px;text-align:center;color:var(--ink-soft);font-family:var(--mono);font-size:12.5px}
+  .empty{padding:36px 18px;color:var(--ink-soft);font-size:13px}
   .empty b{color:var(--ink)}
 
   .toast{position:fixed;bottom:20px;left:50%;transform:translate(-50%,80px);background:var(--ink);color:var(--lime);
@@ -545,7 +545,7 @@
   .palinput{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid var(--line);color:var(--ink-soft)}
   .palinput svg{flex:none}
   .palinput kbd{padding:2px 5px;border:1px solid var(--line);border-radius:3px;background:var(--tint);font:600 10px/1.1 var(--mono)}
-  .palinput input{border:none;outline:none;background:none;width:100%;font-family:var(--mono);font-size:14px;color:var(--ink)}
+  .palinput input{border:none;outline:none;background:none;width:100%;font:15px var(--sans);color:var(--ink)}
   .palinput input::placeholder{color:var(--ink-faint)}
   .palresults{overflow-y:auto}
   .palgroup{font-family:var(--mono);font-size:10px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;
@@ -590,6 +590,8 @@
     .top .iconbtn{flex:0 0 26px}
     .live{font-size:0;gap:0}.live::before{margin-inline:2px}
     .search .ph{display:none}
+    .toprow2 .views{flex-wrap:wrap;gap:0 2px;overflow:visible}
+    .toprow2 .vtab{font-size:11px;padding-inline:6px}
     .toprow2 .vtab svg{display:none}
     .page{padding-top:16px}.stat{padding:8px 9px}.stat .val{font-size:18px}
     .trow,.trow.sub{grid-template-columns:20px minmax(0,1fr) auto;gap:4px 7px;padding:9px}
@@ -601,51 +603,95 @@
   }
 
   /* ---------- memory tab (DAR-283) ---------- */
-  .meminput{display:flex;align-items:center;gap:8px;border:2px solid var(--ink);padding:5px 10px;color:var(--ink-soft)}
-  .meminput svg{flex:none}
-  .meminput input{border:none;outline:none;background:none;width:180px;font-family:var(--mono);font-size:12.5px;color:var(--ink)}
-  .meminput input::placeholder{color:var(--ink-faint)}
-  .memtypes{flex-wrap:wrap}
-  .mrow{display:grid;grid-template-columns:160px 90px minmax(0,1fr) 70px auto;gap:12px;align-items:center;
-    padding:10px 14px;border-bottom:2px solid var(--ink);cursor:pointer}
-  .mrow:hover{background:var(--beige-2)}
+  body[data-view="memory"] .viewbar{display:block;padding:0;background:var(--surface)}
+  body[data-view="memory"] .viewbar:has(.memtoolbar[hidden]){border-bottom:0}
+  .memtoolbar{display:grid;gap:0}
+  .mem-primary,.mem-secondary{display:grid;align-items:center;gap:10px;padding:10px 14px;min-width:0}
+  .mem-primary{grid-template-columns:minmax(106px,152px) minmax(150px,1fr) auto auto}
+  .mem-secondary{grid-template-columns:minmax(0,1.8fr) minmax(0,1fr);border-top:1px solid var(--line)}
+  .mem-heading{display:grid;gap:2px}
+  .mem-heading .vtitle{font:600 16px/1.2 var(--sans);letter-spacing:-.02em;text-transform:none}
+  .mem-heading .vn{font:500 10px/1.25 var(--mono);color:var(--ink-soft)}
+  .mem-heading .vn:empty{display:none}
+  .meminput{display:grid;grid-template-columns:15px minmax(0,1fr);align-items:center;gap:8px;min-width:0;
+    border:1px solid var(--line);border-radius:4px;background:var(--paper);padding:7px 10px;color:var(--ink-soft)}
+  .meminput:focus-within{border-color:var(--green);outline:1px solid var(--green)}
+  .meminput input{border:0;outline:none;background:none;width:100%;font:13px/1.25 var(--sans);color:var(--ink)}
+  .meminput input::placeholder{color:var(--ink-soft)}
+  .mem-secondary .filters,.mem-toggles{display:flex;align-items:center;flex-wrap:wrap;gap:3px 5px;min-width:0}
+  .mem-secondary .filters{margin:0;border:0}
+  .mem-toggles{justify-content:flex-end}
+  .memtoolbar .seg,.memtoolbar .pbtn{
+    border:1px solid transparent;border-radius:4px;background:none;padding:5px 8px;white-space:nowrap;
+    font:600 12px/1.2 var(--sans);letter-spacing:0;text-transform:none}
+  .memtoolbar :is(.seg,.pbtn):hover{border-color:var(--line);background:var(--tint)}
+  .memtoolbar :is(.seg.on,.pbtn[aria-pressed="true"]){color:var(--green-deep);border-color:var(--line);background:var(--lime-pale)}
+  .memtoolbar .memmode{display:grid;grid-auto-flow:column;background:var(--paper);border:1px solid var(--line);border-radius:5px;padding:2px}
+  .memtoolbar .memmode .seg.on{background:var(--dark);color:var(--dark-text);border-color:var(--dark)}
+  .memtoolbar #memexport{border-color:var(--line)}
+  .memtype-select{display:none}
+  .memtoolbar .seg .type-dot{display:inline-block;width:7px;height:7px;margin-right:5px;border-radius:50%;background:var(--type-color)}
+  .chip.scope{background:transparent;border:1px solid var(--line);color:var(--ink-soft);font-size:10px;
+    padding:1px 6px;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .chip.scope.own{color:var(--ink)}
+  .mrow{width:100%;display:grid;grid-template-columns:minmax(120px,1fr) minmax(60px,auto) minmax(60px,auto) minmax(120px,1.5fr) auto auto;
+    gap:10px;align-items:center;text-align:left;padding:11px 14px;border-bottom:1px solid var(--line)}
+  .mrow:hover,.mrow[aria-current="true"]{background:var(--lime-pale)}
+  .mrow:focus-visible{outline-offset:-2px}
   .mrow:last-child{border-bottom:none}
-  .mrow .mname{font-family:var(--mono);font-weight:800;font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .mrow .mname{font:600 14px/1.25 var(--sans);overflow-wrap:anywhere}
   .mrow .mobs{color:var(--ink-soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .mrow .medges{font-family:var(--mono);font-size:11px;color:var(--ink-soft);text-align:right}
-  .medgegrp{margin:10px 0}
-  .medgegrp .rel{font-family:var(--mono);font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;
-    color:var(--ink-soft);margin-bottom:4px}
-  .medgerow{display:grid;grid-template-columns:16px minmax(0,1fr) auto;gap:8px;align-items:center;padding:5px 0}
-  .medgerow a{font-weight:700}
-  .mobsrow{border:2px solid var(--ink);background:var(--beige-2);padding:10px 12px;margin-bottom:8px}
-  .mobsrow .t{white-space:pre-wrap;word-break:break-word}
-  .mobsrow .meta{font-family:var(--mono);font-size:10px;color:var(--ink-soft);margin-top:6px}
-  .mform{border:2px solid var(--ink);background:#fff;padding:10px 12px;margin-top:8px}
-  .mform textarea,.mform input[type=text]{width:100%;border:2px solid var(--ink);padding:7px 9px;font-family:var(--sans);
-    font-size:13px;background:var(--beige-2);color:var(--ink);resize:vertical}
+  .mrow .medges{font:500 10px/1.3 var(--mono);color:var(--ink-soft);white-space:nowrap}
+  .mem-kind{display:inline-flex;align-items:center;gap:5px;width:max-content;text-transform:capitalize}
+  .mem-kind::before{content:'';width:7px;height:7px;border-radius:50%;background:var(--type-color)}
+  .medgegrp{display:grid;gap:2px;margin:10px 0}
+  .medgegrp .rel{font:700 10px/1.3 var(--mono);color:var(--ink-soft);letter-spacing:.06em}
+  .medgerow{display:grid;grid-template-columns:14px minmax(0,1fr) auto;gap:7px;align-items:center;padding:5px 0}
+  .medgerow a{font-weight:600;overflow-wrap:anywhere}
+  .mobsrow,.mform{border:1px solid var(--line);border-radius:4px;background:var(--surface);padding:10px 12px;margin-bottom:8px}
+  .mobsrow .t{white-space:pre-wrap;overflow-wrap:anywhere}
+  .mobsrow .meta{font:500 10px/1.4 var(--mono);color:var(--ink-soft);margin-top:6px}
+  .mform{margin-top:8px}
+  .mform label{display:block;font-weight:600;margin-bottom:6px}
+  .mform textarea,.mform input[type=text]{width:100%;border:1px solid var(--line);border-radius:3px;padding:7px 9px;
+    font:13px/1.4 var(--sans);background:var(--paper);color:var(--ink);resize:vertical}
   .mform textarea{min-height:56px}
   .mform .mformrow{display:flex;gap:8px;margin-top:8px;align-items:center}
+  .mem-empty{display:grid;justify-items:start;align-content:center;gap:6px;padding:clamp(24px,6vw,66px);
+    min-height:190px;background:var(--surface);color:var(--ink-soft)}
+  .mem-empty strong{font:600 20px/1.25 var(--sans);color:var(--ink)}
+  .mem-empty .pbtn{margin-top:4px}
+  @media(max-width:760px){
+    .mem-secondary{grid-template-columns:minmax(0,1fr);gap:6px}
+    .mem-toggles{justify-content:flex-start}
+    .mrow{grid-template-columns:minmax(0,1fr) auto auto}
+    .mrow .mobs{grid-column:1/-1;white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+  }
+  @media(max-width:520px){
+    .mem-primary{grid-template-columns:minmax(0,1fr) auto auto;gap:8px}
+    .meminput{grid-row:2;grid-column:1/-1}
+    .mem-secondary{grid-template-columns:auto minmax(0,1fr);gap:6px;align-items:start}
+    .mem-secondary .memtypes{display:none}
+    .memtype-select{display:block;max-width:110px;border:1px solid var(--line);border-radius:4px;padding:4px;
+      background:var(--surface);color:var(--ink);font:600 12px/1.2 var(--sans)}
+    .mem-toggles{gap:2px 3px}
+    .memtoolbar .mem-toggles .pbtn{padding:4px 5px}
+    .mrow{grid-template-columns:minmax(0,1fr) auto;gap:6px}
+    .mrow .mobs{grid-row:3}
+  }
 
-  /* ---------- memory graph (DAR-308, redesigned DAR-316) ----------
-     the scope chip is outlined and muted on purpose: the type chip is the filled one, so a node of
-     type "project" can never be read as "this is the project's own node" */
-  body[data-view="memory"] .viewbar{flex-wrap:wrap;row-gap:8px}
-  .filters.memmode{margin-left:4px}
-  .chip.scope{background:transparent;border:1.5px solid var(--ink-faint);color:var(--ink-soft);font-size:10px;
-    padding:1px 6px;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .chip.scope.own{border-color:var(--ink);color:var(--ink)}
-  .mrow.scoped{grid-template-columns:160px 90px 70px minmax(0,1fr) 70px auto}
-  .mgraph{position:relative;height:max(480px,calc(100vh - 250px));overflow:hidden;background:var(--beige-2);
-    --mg-fade:.1;--mg-dim:.24;--mg-t:.18s}
-  .mgraph svg{display:block;width:100%;height:100%;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
-  .mgraph svg:active{cursor:grabbing}
+  /* ---------- memory graph ---------- */
+  .mgraph{--mg-fade:.1;--mg-dim:.24;--mg-t:.18s}
+  .mgbar{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;padding:7px 14px;background:var(--tint)}
+  .mgstage{position:relative;height:clamp(320px,calc(100dvh - 435px),760px);overflow:hidden;
+    background:radial-gradient(circle,#54665426 .7px,transparent 1px) 0 0/16px 16px,var(--paper);
+    border-block:1px solid var(--line)}
+  .mgstage>svg{display:block;width:100%;height:100%;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
+  .mgstage>svg:active{cursor:grabbing}
   .mgraph svg .bg{fill:transparent}
-  .mgraph.busy::after{content:"loading…";position:absolute;top:12px;left:50%;transform:translateX(-50%);
-    font-family:var(--mono);font-size:10.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;
-    background:var(--ink);color:var(--lime);padding:3px 9px}
+  .mgraph.busy .mgmeta::after{content:' · Updating';color:var(--green-deep)}
   /* regions: one soft tint per type, so the picture reads as areas before it reads as dots */
-  .mgraph .hull{fill:var(--c);fill-opacity:.085;stroke:var(--cl);stroke-opacity:.34;stroke-width:1.25;
+  .mgraph .hull{fill:var(--c);fill-opacity:.045;stroke:var(--cl);stroke-opacity:.26;stroke-width:1;
     pointer-events:none;transition:opacity var(--mg-t) ease}
   .mgraph .tlab{cursor:pointer;transition:opacity var(--mg-t) ease}
   .mgraph .tlab text{font-family:var(--mono);font-size:9.5px;font-weight:800;letter-spacing:.1em;fill:var(--ink-soft)}
@@ -664,8 +710,8 @@
   .mgraph .e.off{visibility:hidden}
   .mgraph .elab{pointer-events:none;opacity:0;transition:opacity .1s}
   .mgraph .elab.hot{opacity:1}
-  .mgraph .elab rect{fill:var(--ink)}
-  .mgraph .elab text{fill:var(--lime);font-family:var(--mono);font-size:8.5px;font-weight:800;letter-spacing:.06em}
+  .mgraph .elab rect{fill:var(--dark);rx:3px}
+  .mgraph .elab text{fill:var(--dark-text);font-family:var(--mono);font-size:8.5px;font-weight:800;letter-spacing:.06em}
   .mgraph .n{cursor:pointer;transition:opacity var(--mg-t) ease,visibility 0s}
   .mgraph .n .b{stroke:var(--ink);stroke-width:1.5}
   .mgraph .n.glob .b{stroke:rgba(28,28,28,.42);stroke-width:1}
@@ -674,64 +720,57 @@
   .mgraph .n .halo{fill:var(--lime);stroke:var(--ink);stroke-width:1.25;opacity:0}
   .mgraph .n.match .halo,.mgraph .n.sel .halo{opacity:1}
   .mgraph .n.sel .halo{stroke-width:2.25}
-  .mgraph .n:hover .b{stroke:var(--ink);stroke-width:2.25}
+  .mgraph .n:is(:hover,:focus-visible) .b{stroke:var(--ink);stroke-width:2.25}
   .mgraph .n text{font-family:var(--mono);font-size:10px;font-weight:700;fill:var(--ink);paint-order:stroke;
-    stroke:var(--beige-2);stroke-width:3.5px;stroke-linejoin:round;opacity:0;pointer-events:none;transition:opacity .12s ease}
+    stroke:var(--paper);stroke-width:2.5px;stroke-linejoin:round;opacity:0;pointer-events:none;transition:opacity .12s ease}
   .mgraph .n.hub text{font-size:11px;font-weight:800}
   .mgraph .n.glob text{fill:rgba(28,28,28,.78);font-weight:500}
   /* label level of detail: at rest (lr), once zoomed in (lz), placed for a search/focus/pin (pl);
      hover and the selected node always show theirs */
   .mgraph .n.lr text,.mgraph svg.zin .n.lz text,.mgraph .n.pl text,.mgraph .n.near.lz text,
-  .mgraph .n.sel text,.mgraph .n.hot text{opacity:1}
+  .mgraph .n.sel text,.mgraph .n.hot text,.mgraph .n:focus-visible text{opacity:1}
   .mgraph svg.zout .n.lr:not(.hub):not(.pl):not(.sel):not(.hot) text{opacity:0}
   .mgraph .n.sup text{text-decoration:line-through;fill:var(--ink-soft)}
   .mgraph .n.dim{opacity:var(--mg-dim)}
   .mgraph .n.fade{opacity:var(--mg-fade)}
   .mgraph .n.dim:not(.hot) text,.mgraph .n.fade:not(.hot) text{opacity:0}
   .mgraph .n.off{opacity:0;visibility:hidden;pointer-events:none;transition:opacity var(--mg-t) ease,visibility 0s linear var(--mg-t)}
-  .mgpanel{position:absolute;background:var(--surface);border:1px solid var(--line);border-radius:4px;box-shadow:0 3px 8px #20261f12}
-  .mglegend{left:12px;bottom:12px;padding:8px 10px 9px;font-family:var(--mono);font-size:10.5px;min-width:164px}
-  .mglegend .h{font-size:9.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-soft);margin:0 0 5px}
-  .mglegend .lrow{display:grid;grid-template-columns:14px minmax(0,1fr) auto;gap:8px;align-items:center;
-    padding:2px 4px;margin:0 -4px;width:calc(100% + 8px);text-align:left;font-weight:700}
-  .mglegend button.lrow:hover{background:var(--beige-2)}
-  .mglegend .lrow.on{background:var(--lime)}
-  .mglegend .lrow.mute{opacity:.45}
-  .mglegend .lrow .c{color:var(--ink-soft);font-weight:700;font-variant-numeric:tabular-nums}
-  .mglegend .sw{display:block}
-  .mglegend .sep{border-top:1.5px solid var(--hair);margin:7px 0 6px}
-  .mgctl{right:12px;top:12px;display:flex;flex-direction:column}
-  .mgctl button{width:30px;height:30px;display:grid;place-items:center;border-bottom:2px solid var(--ink);color:var(--ink)}
-  .mgctl button:last-child{border-bottom:none}
-  .mgctl button:hover{background:var(--ink);color:var(--lime)}
-  .mgcap{left:12px;top:12px;display:flex;align-items:center;gap:8px;padding:4px 10px 4px 4px;font-family:var(--mono);
-    font-size:11px;font-weight:700}
-  .mgcap .badge{font-size:9.5px}
-  /* local graph bar: shown while a node is selected; depth is the hop radius kept lit around it */
-  .mgfocus{top:12px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:8px;padding:3px 3px 3px 10px;
-    font-family:var(--mono);font-size:11px;font-weight:700;max-width:calc(100% - 120px);white-space:nowrap}
-  .mgfocus .h{font-size:9.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-soft)}
-  .mgfocus b{overflow:hidden;text-overflow:ellipsis;max-width:260px}
-  .mgfocus .hops{display:flex;border:1.5px solid var(--ink)}
-  .mgfocus .hops button{width:22px;height:20px;font-size:10.5px;font-weight:800;border-right:1.5px solid var(--ink)}
-  .mgfocus .hops button:last-child{border-right:none}
-  .mgfocus .hops button.on{background:var(--ink);color:var(--lime)}
-  .mgfocus .hops button:not(.on):hover{background:var(--beige-2)}
-  .mgfocus .x{height:22px;padding:0 7px;font-size:9.5px;font-weight:800;letter-spacing:.06em;color:var(--ink-soft)}
-  .mgfocus .x:hover{color:var(--ink);background:var(--beige-2)}
-  .mgmeta{right:12px;bottom:12px;padding:4px 9px;font-family:var(--mono);font-size:10.5px;font-weight:700;
-    color:var(--ink-soft);box-shadow:none;border-width:1.5px;background:var(--beige-2)}
+  .mgmeta{font:500 11px/1.3 var(--mono);color:var(--ink-soft)}
   .mgmeta b{color:var(--ink)}
-  .mgtip{position:absolute;z-index:5;pointer-events:none;max-width:300px;padding:9px 11px 10px;background:var(--beige);
-    border:2px solid var(--ink);box-shadow:3px 3px 0 var(--ink)}
-  .mgtip .tn{font-family:var(--mono);font-weight:800;font-size:12.5px;line-height:1.3;margin-bottom:6px;word-break:break-word}
+  .mgzoom{display:inline-grid;grid-auto-flow:column;gap:2px;padding:2px;border:1px solid var(--line);border-radius:4px;background:var(--surface)}
+  .mgzoom button{min-width:31px;height:28px;display:grid;place-items:center;border-radius:3px;padding:0 7px;font:600 12px var(--sans)}
+  .mgzoom button:hover{background:var(--lime-pale)}
+  .mgcap{font:500 11px/1.3 var(--sans);padding:5px 14px;background:var(--tint);color:var(--ink-soft)}
+  .mgfocus{display:flex;flex-wrap:wrap;align-items:center;gap:5px 8px;padding:6px 14px;background:var(--surface);
+    border-top:1px solid var(--line);font:500 12px/1.2 var(--sans)}
+  .mgfocus b{max-width:30ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .mgfocus .h{font:500 10px/1.2 var(--mono);color:var(--ink-soft)}
+  .mgfocus .hops{display:flex;gap:2px}
+  .mgfocus :is(.hops button,.x){min-width:25px;height:25px;padding-inline:5px;border:1px solid var(--line);border-radius:3px}
+  .mgfocus .hops button.on{background:var(--dark);color:var(--dark-text)}
+  .mgfocus .x:hover,.mgfocus .hops button:not(.on):hover{background:var(--tint)}
+  .mgdetails{background:var(--surface);padding:5px 14px;border-top:1px solid var(--line)}
+  .mgdetails summary{width:max-content;cursor:pointer;font-weight:600;font-size:12px}
+  .mglegend{display:flex;flex-wrap:wrap;gap:5px 8px;padding-block:8px 2px}
+  .mglegend .lrow{display:inline-flex;align-items:center;gap:5px;padding:3px 6px;border:1px solid var(--line);
+    border-radius:3px;text-align:left;text-transform:capitalize;font:500 11px/1.25 var(--sans)}
+  .mglegend button.lrow:hover,.mglegend .lrow.on{background:var(--lime-pale)}
+  .mglegend .lrow.mute{color:var(--ink-soft)}
+  .mglegend .lrow .c{font:500 9px/1.25 var(--mono);color:var(--ink-soft)}
+  .mglegend .sw{display:block}
+  .mgtip{position:absolute;z-index:5;pointer-events:none;max-width:min(270px,calc(100% - 16px));padding:9px 11px 10px;
+    background:var(--surface);border:1px solid var(--line);border-radius:5px;box-shadow:0 5px 16px #20261f2b}
+  .mgtip .tn{font:600 14px/1.25 var(--sans);margin-bottom:6px;overflow-wrap:anywhere}
   .mgtip .tc{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}
   .mgtip .tx{font-size:12px;color:var(--ink-soft);display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
-  .mgtip .tm{font-family:var(--mono);font-size:10px;color:var(--ink-soft);margin-top:6px}
-  .mgempty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;font-family:var(--mono);
-    font-size:12.5px;color:var(--ink-soft);padding:24px}
+  .mgtip .tm{font:500 10px/1.3 var(--mono);color:var(--ink-soft);margin-top:6px}
+  .mgempty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;font-size:13px;color:var(--ink-soft);padding:24px}
   .mgempty.soft{pointer-events:none}
-  .mgempty .pbtn{margin-top:12px;font-family:var(--mono);font-size:11px;font-weight:700}
+  @media(max-width:520px){
+    .mgbar,.mgfocus,.mgdetails{padding-inline:9px}
+    .mgmeta{font-size:10px}
+    .mgfocus b{max-width:17ch}
+  }
   @media (prefers-reduced-motion:reduce){
     .mgraph{--mg-t:0s}
     .mgraph .n,.mgraph .e line,.mgraph .n text,.mgraph .hull,.mgraph .tlab,.mgraph .elab{transition:none}
@@ -2021,25 +2060,27 @@ function memScopeChip(n){
     ? `<span class="chip scope own" title="recorded on ${esc(prefix)}">${esc(prefix)}</span>`
     : `<span class="chip scope" title="global memory, shared by every project">global</span>`;
 }
+function memEmpty(title, body='', action=''){
+  return `<div class="mem-empty"><strong>${esc(title)}</strong>${body ? `<p>${esc(body)}</p>` : ''}${action}</div>`;
+}
 function memEmptyScopeHtml(){
   const prefix = state.data?.project?.prefix ?? 'this project';
-  return `<div>no memory recorded for ${esc(prefix)} yet<br>
-    <span style="color:var(--ink-faint)">global memory is shared by every project</span><br>
-    <button class="pbtn" type="button" data-mem-scope-all>include global</button></div>`;
+  return memEmpty(`No memories in ${prefix}`, 'Browse global memory to see records shared across projects.',
+    '<button class="pbtn" type="button" data-mem-scope-all>Include global</button>');
 }
 function memEdgeCount(name){
   return state.mem.edges.filter(e=>e.from===name||e.to===name).length;
 }
 function memRowHtml(n){
   const firstObs = n.observations?.[0]?.text || '';
-  return `<div class="mrow scoped" data-mem-row="${esc(n.name)}">
+  return `<button type="button" class="mrow" data-mem-row="${esc(n.name)}"${state.sel?.kind==='mem' && state.sel.id===n.name?' aria-current="true"':''}>
     <span class="mname">${esc(n.name)}</span>
-    <span class="chip">${esc(n.type)}</span>
+    ${memKindChip(n.type)}
     ${memScopeChip(n)}
-    <span class="mobs">${esc(firstObs) || '<span style="color:var(--ink-faint)">no observations</span>'}</span>
-    <span class="medges">${memEdgeCount(n.name)} edge${memEdgeCount(n.name)===1?'':'s'}</span>
-    ${n.supersededBy?`<span class="badge off" title="superseded by ${esc(n.supersededBy)}">SUPERSEDED</span>`:''}
-  </div>`;
+    <span class="mobs">${esc(firstObs) || 'No observations'}</span>
+    <span class="medges">${memEdgeCount(n.name)} link${memEdgeCount(n.name)===1?'':'s'}</span>
+    ${n.supersededBy?`<span class="badge off" title="Superseded by ${esc(n.supersededBy)}">Superseded</span>`:''}
+  </button>`;
 }
 // DAR-306: the page has no way to know the local port from inside a share-link view (location.host
 // is the tunnel's host once x-forwarded-host fired the 403), so this names the path only and asks
@@ -2048,17 +2089,15 @@ function localMemHint(){
   return `open <code>/p/${esc(capId)}</code> on the machine running darbar to see it`;
 }
 function renderMemResults(){
-  if (state.mem.forbidden) return `<div class="empty">memory is local-only — this board is open through a share link, which never carries it. ${localMemHint()}.</div>`;
-  if (state.mem.error) return `<div class="empty">${esc(state.mem.error)}</div>`;
-  if (state.mem.loading) return `<div class="empty">${state.mem.q.trim()?'searching…':'loading…'}</div>`;
+  if (state.mem.forbidden) return memEmpty('Memory is available locally',
+    'Open this project on the machine running Darbar to access its memory.');
+  if (state.mem.error) return memEmpty('Memory unavailable', state.mem.error);
+  if (state.mem.loading) return memEmpty(state.mem.q.trim() ? 'Searching memory' : 'Loading memory');
   if (!state.mem.nodes.length) {
     const q = state.mem.q.trim();
-    // empty-state text only when the scope truly has zero nodes (or zero of the filtered type) —
-    // a blank query with results just renders the list, same rows a search renders
-    if (!q && !state.mem.type && state.mem.scope==='own') return `<div class="empty">${memEmptyScopeHtml()}</div>`;
-    return q
-      ? `<div class="empty">no matches for “${esc(q)}”${state.mem.type?` in ${esc(state.mem.type)}`:''}</div>`
-      : `<div class="empty">nothing in memory yet${state.mem.type?` for type ${esc(state.mem.type)}`:''}</div>`;
+    if (!q && !state.mem.type && state.mem.scope==='own') return memEmptyScopeHtml();
+    return q ? memEmpty('No matches', `No memories match “${q}”${state.mem.type ? ` in ${state.mem.type}` : ''}.`)
+      : memEmpty('No memories', state.mem.type ? `No ${state.mem.type} records in this scope.` : '');
   }
   return state.mem.nodes.map(memRowHtml).join('');
 }
@@ -2113,6 +2152,12 @@ async function loadMemory(){
 // API before relying on it here, not assumed
 function openMemNode(name){
   state.sel = {kind:'mem', id:name};
+  if (state.view === 'memory' && state.mem.mode === 'list'){
+    for (const row of $('list').querySelectorAll('.mrow[data-mem-row]')){
+      if (row.dataset.memRow === name) row.setAttribute('aria-current', 'true');
+      else row.removeAttribute('aria-current');
+    }
+  }
   state.memNode = {name, loading:true, forbidden:false, error:null, node:null, out:[], in:[], armSupersede:false, superBy:'', superBusy:false, superOptions:[]};
   renderDrawer();
   memGraphRestyle();
@@ -2223,9 +2268,10 @@ async function exportMemory(){
 // reframe the settled picture, they never re-run the layout.
 // type colours: ink, brick, lime and green are the board's own; the rest are picked to sit beside
 // them on beige without competing with lime, which stays the highlight colour
-const MEM_TYPE_COLOR = {decision:'#1c1c1c', gotcha:'#c2412d', person:'#d8ff7c', service:'#2d8654',
-  repo:'#3a5fb0', project:'#e3a82b', preference:'#9a63c4', reference:'#5bb8c9'};
-const memTypeColor = t => MEM_TYPE_COLOR[t] || '#8a8a8a';
+const MEM_TYPE_COLOR = {decision:'#344137', gotcha:'#a04836', person:'#8b9f49', service:'#367457',
+  repo:'#4f678e', project:'#b5893a', preference:'#805d91', reference:'#458186'};
+const memTypeColor = t => MEM_TYPE_COLOR[t] || '#747a72';
+const memKindChip = t => `<span class="chip mem-kind" style="--type-color:${memTypeColor(t)}">${esc(t)}</span>`;
 // one glyph per type (24-unit stroke paths), so type survives without colour
 const MEM_TYPE_GLYPH = {
   decision:'M6.5 12.5l3.8 3.8 7.2-8.3',
@@ -2243,7 +2289,7 @@ function memMix(hex, to, k){
   return '#' + c.map(v=>v.toString(16).padStart(2,'0')).join('');
 }
 // global nodes read lighter: the type hue washed toward the canvas beige, never a different hue
-const memTint = hex => memMix(hex, [0xf2, 0xee, 0xe6], .5);
+const memTint = hex => memMix(hex, [0xf2, 0xf1, 0xe9], .5);
 // region outline: the hue pulled toward ink so lime and cyan still draw a visible edge
 const memLine = hex => memMix(hex, [0x1c, 0x1c, 0x1c], .3);
 // ink or white glyph, whichever reads on the fill
@@ -2256,7 +2302,7 @@ function memSwatch(t, size=14, fill=memTypeColor(t), ring='#1c1c1c'){
 }
 // labels cut on a word boundary (full name on hover and in the tooltip), sized by the mono advance
 // of 0.6em, so layout and hide rule agree with what is drawn without measuring text
-const MEM_LABEL_MAX = 26, MEM_LABEL_GAP = 7;
+const MEM_LABEL_MAX = 24, MEM_LABEL_GAP = 7;
 function memShortLabel(name){
   if (name.length <= MEM_LABEL_MAX) return name;
   const head = name.slice(0, MEM_LABEL_MAX - 1);
@@ -2366,11 +2412,11 @@ function memGraphMatches(){
   return hit;
 }
 function memGraphCountText(){
-  const g = state.mem.graph; if (!g) return String(state.mem.total);
+  const g = state.mem.graph; if (!g) return '';
   const m = memGraphMatches();
   const vis = memBuilt() ? memG.nodes.filter(n=>n.vis).length : g.nodes.length;
   if (m) return `${m.size} of ${vis} match`;
-  return vis < g.nodes.length ? `${vis} of ${g.total}` : String(g.total);
+  return vis < g.nodes.length ? `${vis} of ${g.total} shown` : '';
 }
 
 function renderMemGraph(el){
@@ -2381,31 +2427,33 @@ function renderMemGraph(el){
     memGraphRestyle();
     return;
   }
-  if (!g){ el.innerHTML = '<div class="empty">loading…</div>'; return; }
+  if (!g){ el.innerHTML = memEmpty('Loading graph'); return; }
   if (!g.nodes.length){
-    const scopeEmpty = state.mem.scope==='own';
-    el.innerHTML = `<div class="mgraph" id="mgraph" data-ver="${state.mem.graphVer}"><div class="mgempty">${scopeEmpty ? memEmptyScopeHtml()
-      : '<div>nothing in memory yet</div>'}</div></div>`;
+    const content = state.mem.scope === 'own' ? memEmptyScopeHtml() : memEmpty('No memories yet');
+    el.innerHTML = `<div id="mgraph" data-ver="${state.mem.graphVer}">${content}</div>`;
     return;
   }
-  const icon = d => `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6">${d}</svg>`;
   el.innerHTML = `<div class="mgraph${state.mem.loading?' busy':''}" id="mgraph" data-ver="${state.mem.graphVer}">
-    <svg id="mgsvg" role="img" aria-label="memory graph: ${g.nodes.length} nodes, ${g.edges.length} edges"></svg>
-    ${g.capped?`<div class="mgpanel mgcap"><span class="badge warn">CAPPED</span>showing ${g.nodes.length} of ${g.total} · own first, then newest</div>`:''}
-    <div class="mgpanel mgfocus" id="mgfocus" hidden></div>
-    <div class="mgpanel mgctl" id="mgctl">
-      <button type="button" data-mg="in" title="Zoom in">${icon('<path d="M12 5v14M5 12h14"/>')}</button>
-      <button type="button" data-mg="out" title="Zoom out">${icon('<path d="M5 12h14"/>')}</button>
-      <button type="button" data-mg="fit" title="Fit to screen">${icon('<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>')}</button>
+    <div class="mgbar">
+      <div class="mgmeta" id="mgmeta"></div>
+      <div class="mgzoom" role="group" aria-label="Graph zoom">
+        <button type="button" data-mg="out" aria-label="Zoom out" title="Zoom out">−</button>
+        <button type="button" data-mg="in" aria-label="Zoom in" title="Zoom in">+</button>
+        <button type="button" data-mg="fit" title="Fit graph to view">Fit</button>
+      </div>
     </div>
-    <div class="mgpanel mglegend" id="mglegend"></div>
-    <div class="mgpanel mgmeta" id="mgmeta"></div>
-    <div class="mgempty soft" id="mgnone" hidden></div>
-    <div class="mgtip" id="mgtip" hidden></div>
+    ${g.capped?`<div class="mgcap">Showing ${g.nodes.length} of ${g.total} nodes. Project nodes first, then newest.</div>`:''}
+    <div class="mgfocus" id="mgfocus" hidden></div>
+    <details class="mgdetails"><summary>Graph legend</summary><div class="mglegend" id="mglegend"></div></details>
+    <div class="mgstage" id="mgstage">
+      <svg id="mgsvg" role="group" aria-label="Memory graph: ${g.nodes.length} nodes, ${g.edges.length} links"></svg>
+      <div class="mgempty soft" id="mgnone" hidden></div>
+      <div class="mgtip" id="mgtip" hidden></div>
+    </div>
   </div>`;
   const ver = String(state.mem.graphVer);
   loadD3().then(d3=>{ if ($('mgraph')?.dataset.ver===ver) buildMemGraph(d3); })
-    .catch(()=>{ const b = $('mgraph'); if (b && b.dataset.ver===ver) b.innerHTML = '<div class="mgempty">could not load the graph library from cdn.jsdelivr.net · the List view still works</div>'; });
+    .catch(()=>{ const b = $('mgraph'); if (b && b.dataset.ver===ver) b.innerHTML = memEmpty('Graph unavailable', 'The graph library could not load.', '<button class="pbtn" type="button" data-mem-mode="list">Open list</button>'); });
 }
 
 // the layout, on its own so it can be settled off-screen: sorted by id, seeded from the cache, else
@@ -2612,7 +2660,12 @@ function buildMemGraph(d3){
 
   const nodeSel = nodeLayer.selectAll('g').data(nodes, d=>d.id).join('g')
     .attr('class', d=>`n ${d.own?'own':'glob'}${d.sup?' sup':''}${d.hub?' hub':''}`)
-    .attr('data-mem-row', d=>d.name);
+    .attr('data-mem-row', d=>d.name)
+    .attr('role', 'button').attr('aria-label', d=>d.name)
+    .on('keydown', (ev,d)=>{
+      if (ev.key!=='Enter' && ev.key!==' ') return;
+      ev.preventDefault(); openMemNode(d.name);
+    });
   nodeSel.append('circle').attr('class','halo').attr('r', d=>d.r+3.5);
   nodeSel.append('circle').attr('class','b').attr('r', d=>d.r)
     .attr('fill', d=>d.own ? memTypeColor(d.type) : memTint(memTypeColor(d.type)));
@@ -2623,7 +2676,7 @@ function buildMemGraph(d3){
     .attr('stroke-width', d=>1.35*24/(d.r*1.3));
   nodeSel.append('text').attr('dy','.34em').text(d=>d.label);
 
-  const tip = $('mgtip'), box = $('mgraph');
+  const tip = $('mgtip'), box = $('mgstage');
   const moveTip = ev => {
     const b = box.getBoundingClientRect();
     let x = ev.clientX - b.left + 16, y = ev.clientY - b.top + 14;
@@ -2689,31 +2742,17 @@ function buildMemGraph(d3){
   else svg.call(zoom.transform, memG.transform);
 }
 
-// the canvas the graph may use: all of it (less the drawer when it overlays the graph, and the
-// focus bar on top), or, when that would put nodes under them, the part the legend and the zoom
-// controls leave free
-function memFreeRect(narrow){
+// Keep the fitted graph in the surface actually visible beside an open desktop drawer.
+function memFreeRect(){
   const svgEl = memG.svg.node();
   const W = svgEl.clientWidth || memG.W, H = svgEl.clientHeight || memG.H;
-  let x0 = 20, x1 = W - 20, y0 = 20, y1 = H - 20;
-  const lg = $('mglegend');
-  if (narrow){
-    x1 = W - 54;
-    if (lg && lg.offsetWidth) x0 = Math.max(x0, lg.offsetLeft + lg.offsetWidth + 16);
-  }
-  if (!$('mgfocus')?.hidden || document.querySelector('.mgcap')) y0 = 52;
+  const pad = W < 500 ? 12 : 26;
+  let x1 = W - pad;
   const dr = $('drawer');
   if (dr?.classList.contains('open') && window.innerWidth > 1080){
-    const left = svgEl.getBoundingClientRect().left;
-    x1 = Math.min(x1, window.innerWidth - dr.offsetWidth - left - 16);
+    x1 = Math.min(x1, window.innerWidth - dr.offsetWidth - svgEl.getBoundingClientRect().left - pad);
   }
-  if (x1 - x0 < 260){ x0 = 20; x1 = Math.max(x0 + 260, x1); }
-  return {x0, x1, y0, y1};
-}
-// screen boxes of the floating panels a node must not end up under
-function memPanelBoxes(){
-  return ['mglegend', 'mgctl'].map(id=>$(id)).filter(el=>el && el.offsetWidth)
-    .map(el=>[el.offsetLeft - 8, el.offsetTop - 8, el.offsetLeft + el.offsetWidth + 8, el.offsetTop + el.offsetHeight + 8]);
+  return {x0:pad, x1:Math.max(pad + 1, x1), y0:pad, y1:H - pad};
 }
 // frame the given nodes (default every visible one): each node's reserved footprint plus a margin
 function memGraphFit(only, animate=true, maxK=1.8){
@@ -2729,11 +2768,7 @@ function memGraphFit(only, animate=true, maxK=1.8){
     const k = Math.max(.15, Math.min(maxK, (R.x1-R.x0)/Math.max(1,x1-x0), (R.y1-R.y0)/Math.max(1,y1-y0)));
     return d3.zoomIdentity.translate((R.x0+R.x1)/2 - k*(x0+x1)/2, (R.y0+R.y1)/2 - k*(y0+y1)/2).scale(k);
   };
-  let t = frame(memFreeRect(false));
-  const panels = memPanelBoxes();
-  const under = t => list.some(n=>{ const b = [t.applyX(n.x+n.bx0), t.applyY(n.y-n.by), t.applyX(n.x+n.bx1), t.applyY(n.y+n.by)];
-    return panels.some(p=>memBoxHit(p, b)); });
-  if (panels.length && under(t)) t = frame(memFreeRect(true));
+  const t = frame(memFreeRect());
   const dur = animate ? memDur(360) : 0;
   svg.interrupt();
   (dur ? svg.transition().duration(dur).ease(d3.easeCubicInOut) : svg).call(zoom.transform, t);
@@ -2741,7 +2776,7 @@ function memGraphFit(only, animate=true, maxK=1.8){
 // on focus: keep the current zoom when the whole neighbourhood is already in view, else frame it
 function memGraphReveal(list){
   const t = memG.transform; if (!t || !list.length) return memGraphFit(list, true, 1.4);
-  const R = memFreeRect(true);
+  const R = memFreeRect();
   const inView = list.every(n=>{ const x = t.applyX(n.x), y = t.applyY(n.y); return x>R.x0 && x<R.x1 && y>R.y0 && y<R.y1; });
   if (!inView) memGraphFit(list, true, Math.max(1, Math.min(1.4, t.k)));
 }
@@ -2764,15 +2799,13 @@ function memGraphLegend(){
   const anyGlobal = g.nodes.some(n=>!n.project), anySup = g.nodes.some(n=>n.supersededBy);
   const types = MEMORY_NODE_TYPES.filter(t=>counts.get(t) || state.mem.type===t);
   const ring = (fill, stroke, dash='') => `<svg class="sw" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="${fill}" stroke="${stroke}" stroke-width="2"${dash}/></svg>`;
-  el.innerHTML = `<div class="h">Types · click to filter</div>
-    ${types.map(t=>{ const c = counts.get(t)||0, on = state.mem.type===t, mute = state.mem.type && !on;
-      return `<button type="button" class="lrow${on?' on':''}${mute?' mute':''}" data-mem-legend="${esc(t)}"
+  el.innerHTML = `${types.map(t=>{ const c = counts.get(t)||0, on = state.mem.type===t, mute = state.mem.type && !on;
+      return `<button type="button" class="lrow${on?' on':''}${mute?' mute':''}" data-mem-legend="${esc(t)}" aria-pressed="${on}"
         title="${on?'show every type':`show only ${esc(t)}`}">${memSwatch(t)}<span>${esc(t)}</span><span class="c">${c}</span></button>`; }).join('')}
-    <div class="sep"></div>
-    <div class="lrow">${ring('#e3a82b','#1c1c1c')}<span>own · ${esc(prefix)}</span><span></span></div>
-    ${anyGlobal?`<div class="lrow">${ring(memTint('#e3a82b'),'rgba(28,28,28,.42)')}<span>global</span><span></span></div>`:''}
+    <div class="lrow">${ring(memTypeColor('project'),'#1c1c1c')}<span>own · ${esc(prefix)}</span><span></span></div>
+    ${anyGlobal?`<div class="lrow">${ring(memTint(memTypeColor('project')),'rgba(28,28,28,.42)')}<span>global</span><span></span></div>`:''}
     ${anySup?`<div class="lrow">${ring('#f2eee6','rgba(28,28,28,.55)',' stroke-dasharray="4 3"')}<span>superseded</span><span></span></div>`:''}
-    <div class="lrow"><svg class="sw" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="16" r="3.5" fill="none" stroke="#1c1c1c" stroke-width="1.8"/><circle cx="15.5" cy="11" r="7" fill="none" stroke="#1c1c1c" stroke-width="1.8"/></svg><span>size = links</span><span></span></div>`;
+    <div class="lrow"><svg class="sw" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="16" r="3.5" fill="none" stroke="#1c1c1c" stroke-width="1.8"/><circle cx="15.5" cy="11" r="7" fill="none" stroke="#1c1c1c" stroke-width="1.8"/></svg><span>Node size reflects links</span><span></span></div>`;
   const meta = $('mgmeta');
   if (meta){
     const vis = memG.nodes.filter(n=>n.vis), vids = new Set(vis.map(n=>n.id));
@@ -2786,7 +2819,7 @@ function memGraphLegend(){
 function memGraphApplyFilter(animate){
   const {nodeSel, edgeSel, nodes} = memG;
   for (const n of nodes) n.vis = memVisible(n);
-  nodeSel.classed('off', d=>!d.vis);
+  nodeSel.classed('off', d=>!d.vis).attr('tabindex', d=>d.vis?0:null);
   edgeSel.classed('off', p=>!(p.source.vis && p.target.vis));
   memGraphHulls();
   memGraphLegend();
@@ -2815,10 +2848,10 @@ function memGraphFocusBar(fnode, focus){
   const el = $('mgfocus'); if (!el) return;
   el.hidden = !fnode;
   if (!fnode) return;
-  el.innerHTML = `<span class="h">local</span><b title="${esc(fnode.name)}">${esc(fnode.label)}</b>
+  el.innerHTML = `<span class="h">Focus</span><b title="${esc(fnode.name)}">${esc(fnode.label)}</b>
     <span class="h">${focus.size-1} linked · hops</span>
-    <span class="hops">${[1,2,3].map(d=>`<button type="button" class="${memG.depth===d?'on':''}" data-mg-depth="${d}" title="keep ${d} hop${d>1?'s':''} around it lit">${d}</button>`).join('')}</span>
-    <button type="button" class="x" data-mg-unfocus title="clear focus (Esc)">ESC</button>`;
+    <span class="hops">${[1,2,3].map(d=>`<button type="button" class="${memG.depth===d?'on':''}" data-mg-depth="${d}" aria-pressed="${memG.depth===d}" title="Show ${d} hop${d>1?'s':''}">${d}</button>`).join('')}</span>
+    <button type="button" class="x" data-mg-unfocus title="Clear focus (Esc)">Clear</button>`;
 }
 function memGraphSetDepth(d){
   if (!(d>=1 && d<=3) || memG.depth===d) return;
@@ -2908,9 +2941,9 @@ function renderMemDrawer(dr, backBtn, closeBtn){
   };
   const obsHtml = (n.observations||[]).slice().reverse().map(o=>`<div class="mobsrow"><div class="t">${esc(o.text)}</div>
     <div class="meta">${new Date(o.at).toLocaleString('en-GB')} · source: ${esc(o.source||'unknown')}</div></div>`).join('') || '<div class="note">none recorded</div>';
-  const addObsHtml = `<div class="mform"><div class="rel" style="font-family:var(--mono);font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-soft)">Add observation</div>
-    <textarea id="memobstext" placeholder="what did you learn?"></textarea>
-    <div class="mformrow"><button class="pbtn" type="button" id="memobsadd" ${mn.superBusy?'disabled':''}>add</button></div></div>`;
+  const addObsHtml = `<div class="mform"><label for="memobstext">Add observation</label>
+    <textarea id="memobstext" placeholder="What did you learn?"></textarea>
+    <div class="mformrow"><button class="pbtn" type="button" id="memobsadd" ${mn.superBusy?'disabled':''}>Add observation</button></div></div>`;
   const superHtml = n.supersededBy
     ? `<div class="note">superseded by <a href="#" data-mem-row="${esc(n.supersededBy)}">${esc(n.supersededBy)}</a></div>`
     : (!mn.armSupersede
@@ -2923,7 +2956,7 @@ function renderMemDrawer(dr, backBtn, closeBtn){
           </div>
           <div class="note">never deletes: ${esc(n.name)} stays on record, marked superseded by whatever you name here</div></div>`);
   dr.innerHTML = `${head}<div class="dbody">
-    <div class="dbadges"><span class="chip">${esc(n.type)}</span>${n.supersededBy?'<span class="badge off">SUPERSEDED</span>':''}</div>
+    <div class="dbadges">${memKindChip(n.type)}${memScopeChip(n)}${n.supersededBy?'<span class="badge off">SUPERSEDED</span>':''}</div>
     <div class="dtitle">${esc(n.name)}</div>
     <div class="dsec"><h3>Observations · ${(n.observations||[]).length}</h3>${obsHtml}${addObsHtml}</div>
     ${edgeSec('Outgoing edges', mn.out, e=>e.to)}
@@ -2932,6 +2965,10 @@ function renderMemDrawer(dr, backBtn, closeBtn){
   </div>`;
 }
 
+function setMemPressed(button, pressed){
+  button.classList.toggle('on', pressed);
+  button.setAttribute('aria-pressed', String(pressed));
+}
 function renderContent(){
   const board = state.view==='board';
   $('kanban').hidden = !board;
@@ -2994,29 +3031,45 @@ function renderContent(){
     // SSE tick can call renderContent() mid-keystroke) — the shell is built once per tab-entry and
     // only the results below it are rewritten each time state.mem changes
     if (!vb.querySelector('#memq')){
-      vb.innerHTML = `<span class="vtitle">Memory</span><span class="vn" id="memvn"></span>
-        <div class="filters memmode" id="memmode"></div>
-        <label class="meminput"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-          <input id="memq" autocomplete="off" value="${esc(state.mem.q)}"></label>
-        <div class="filters memtypes" id="memtypes"></div>
-        <button class="pbtn" type="button" id="memglobal" title="add global memory (shared by every project) to this project's own"></button>
-        <button class="pbtn" type="button" id="memsup"></button>
-        <button class="pbtn" type="button" id="memunlinked" title="hide nodes with no links (graph only)"></button>
-        <button class="pbtn" type="button" id="memexport">Export .md</button>`;
+      vb.innerHTML = `<div class="memtoolbar">
+        <div class="mem-primary">
+          <div class="mem-heading"><span class="vtitle">Memory</span><span class="vn" id="memvn" role="status"></span></div>
+          <label class="meminput"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <input id="memq" type="search" aria-label="Search memory" autocomplete="off" value="${esc(state.mem.q)}"></label>
+          <div class="memmode" id="memmode" role="group" aria-label="Memory view"></div>
+          <button class="pbtn" type="button" id="memexport">Export .md</button>
+        </div>
+        <div class="mem-secondary">
+          <div class="filters memtypes" id="memtypes" role="group" aria-label="Memory type"></div>
+          <select class="memtype-select" id="memtype-select" aria-label="Memory type">
+            <option value="">All types</option>
+            ${MEMORY_NODE_TYPES.map(t=>`<option value="${esc(t)}">${esc(t[0].toUpperCase()+t.slice(1))}</option>`).join('')}
+          </select>
+          <div class="mem-toggles" role="group" aria-label="Memory scope and visibility">
+            <button class="pbtn" type="button" id="memglobal"></button>
+            <button class="pbtn" type="button" id="memsup"></button>
+            <button class="pbtn" type="button" id="memunlinked"></button>
+          </div>
+        </div>
+      </div>`;
     }
     const graphMode = state.mem.mode==='graph';
-    $('memvn').textContent = graphMode ? memGraphCountText() : state.mem.total;
-    $('memmode').innerHTML = ['graph','list'].map(m=>
-      `<button class="seg ${state.mem.mode===m?'on':''}" data-mem-mode="${m}">${m}</button>`).join('');
-    $('memq').placeholder = graphMode ? 'highlight in graph…' : 'search memory…';
-    $('memtypes').innerHTML = ['', ...MEMORY_NODE_TYPES].map(t=>
-      `<button class="seg ${state.mem.type===t?'on':''}" data-mem-type="${esc(t)}">${esc(t||'all')}</button>`).join('');
-    $('memglobal').textContent = (state.mem.scope==='all'?'✓ ':'') + 'include global';
+    vb.querySelector('.memtoolbar').hidden = state.mem.forbidden;
+    $('memvn').textContent = graphMode ? memGraphCountText() : `${state.mem.total} records`;
+    if (!$('memmode').childElementCount) $('memmode').innerHTML = ['graph','list'].map(m=>
+      `<button type="button" class="seg ${state.mem.mode===m?'on':''}" aria-pressed="${state.mem.mode===m}" data-mem-mode="${m}">${m==='graph'?'Graph':'List'}</button>`).join('');
+    $('memq').placeholder = graphMode ? 'Find nodes…' : 'Search memory…';
+    if (!$('memtypes').childElementCount) $('memtypes').innerHTML = ['', ...MEMORY_NODE_TYPES].map(t=>
+      `<button type="button" class="seg ${state.mem.type===t?'on':''}" data-mem-type="${esc(t)}" aria-pressed="${state.mem.type===t}">${t ? `<span class="type-dot" aria-hidden="true" style="--type-color:${memTypeColor(t)}"></span>${esc(t[0].toUpperCase()+t.slice(1))}` : 'All types'}</button>`).join('');
+    for (const btn of $('memmode').children) setMemPressed(btn, btn.dataset.memMode===state.mem.mode);
+    for (const btn of $('memtypes').children) setMemPressed(btn, btn.dataset.memType===state.mem.type);
+    $('memtype-select').value = state.mem.type;
+    $('memglobal').textContent = 'Include global';
     $('memglobal').setAttribute('aria-pressed', String(state.mem.scope==='all'));
-    $('memsup').textContent = (state.mem.includeSuperseded?'✓ ':'') + 'superseded';
+    $('memsup').textContent = 'Show superseded';
     $('memsup').setAttribute('aria-pressed', String(state.mem.includeSuperseded));
     $('memunlinked').hidden = !graphMode;
-    $('memunlinked').textContent = (state.mem.hideUnlinked?'✓ ':'') + 'hide unlinked';
+    $('memunlinked').textContent = 'Hide unlinked';
     $('memunlinked').setAttribute('aria-pressed', String(state.mem.hideUnlinked));
     if (graphMode && !state.mem.forbidden && !state.mem.error) renderMemGraph(el);
     else el.innerHTML = renderMemResults();
@@ -3338,6 +3391,15 @@ document.addEventListener('drop', async e=>{
   load();
 });
 
+function setMemoryType(type){
+  state.mem.type = type;
+  renderContent();
+  if (state.mem.mode!=='graph') loadMemory();
+}
+document.addEventListener('change', e=>{
+  if (e.target.id==='memtype-select') setMemoryType(e.target.value);
+});
+
 // ---------- events ----------
 document.addEventListener('click', e=>{
   if (e.target.closest('[data-t3]')){ e.stopPropagation(); return; }
@@ -3404,9 +3466,9 @@ document.addEventListener('click', e=>{
   if (memRow){ e.preventDefault(); openMemNode(memRow.dataset.memRow); return; }
   const memType = e.target.closest('[data-mem-type]');
   // graph mode filters what is drawn (no refetch, no relayout); the list refetches by type
-  if (memType){ state.mem.type = memType.dataset.memType; renderContent(); if (state.mem.mode!=='graph') loadMemory(); return; }
+  if (memType){ setMemoryType(memType.dataset.memType); return; }
   const memLegend = e.target.closest('[data-mem-legend]');
-  if (memLegend){ const t = memLegend.dataset.memLegend; state.mem.type = state.mem.type===t ? '' : t; renderContent(); if (state.mem.mode!=='graph') loadMemory(); return; }
+  if (memLegend){ const t = memLegend.dataset.memLegend; setMemoryType(state.mem.type===t ? '' : t); return; }
   const memMode = e.target.closest('[data-mem-mode]');
   if (memMode){
     state.mem.mode = memMode.dataset.memMode;
@@ -3639,6 +3701,7 @@ setInterval(()=>{ if (tasks().some(dispatchPending)) tickDispatchAges(); }, 6000
 let resizeT;
 addEventListener('resize', ()=>{ clearTimeout(resizeT); resizeT = setTimeout(()=>{
   if (state.view==='board' && !dragging) renderKanban();
+  if (state.view==='memory' && state.mem.mode==='graph' && memBuilt()) memGraphZoom('fit');
 }, 150); });
 
 applyHash();
