@@ -32,6 +32,7 @@ export const config = {
   gabbarModel: env.GABBAR_MODEL || 'claude-opus-5',
   gabbarTriageModel: env.GABBAR_TRIAGE_MODEL || 'claude-haiku-4-5',
   gabbarOwnerId: env.GABBAR_OWNER_ID || '',
+  gabbarPRReviewChannelId: env.GABBAR_PR_REVIEW_CHANNEL_ID || '',
   bindHost: env.BIND_HOST || '127.0.0.1', // loopback only; a tunnel fronts anything public
   proxyPort: Number(env.PROXY_PORT || 4800),
   proxyAdminToken: env.PROXY_ADMIN_TOKEN || '',
