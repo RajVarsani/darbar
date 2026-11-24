@@ -6,6 +6,7 @@ import path from 'node:path';
 import { config } from '@darbar/core';
 import { escalateStaleParked, runAgent, runWithMessageBudget, type AgentContext } from './agent';
 import { existingFeedback, fileLoopThreadReply, prThreadFor, senderName } from './lookups';
+import { forwardPRFollowUp } from './pr-follow-up';
 import { NO_ATTACHMENTS, prepareAttachments, safeName, type Attachments, type Upload } from './media';
 
 if (!config.slackBotToken || !config.slackAppToken) {
@@ -253,6 +254,14 @@ async function handleMessage({ message, event, client, say }: any) {
   const text: string = (m.text || '').replace(/<@[A-Z0-9]+>/g, '').trim();
   const threadTs: string | null = m.thread_ts && m.thread_ts !== m.ts ? m.thread_ts : null;
   if (!text && !m.files?.length) return;
+
+  if (event?.type === 'app_mention') {
+    const forwarded = await forwardPRFollowUp(client, m, SELF_USER);
+    if (forwarded) {
+      if (forwarded.reply) await say({ thread_ts: threadTs ?? m.ts, text: forwarded.reply });
+      return;
+    }
+  }
 
   eyesOn(client, m.channel, m.ts);
   const isIm = m.channel_type === 'im';
