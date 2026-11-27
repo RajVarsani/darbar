@@ -598,7 +598,21 @@ export type SlackChannelKind = 'im' | 'mpim' | 'channel' | 'group';
 export type SlackInboxReason = 'dm' | 'mention' | 'participant' | 'tracked' | 'pr_review';
 export type SlackInboxVia = 'raj' | 'gabbar' | null;
 export type SlackInboxState = 'needs_reply' | 'waiting' | 'done';
-export type SlackInboxMessage = { ts: string; user: string | null; userName: string; text: string; via: SlackInboxVia };
+export type SlackInboxReaction = { name: string; users: string[] };
+// bot: posted by a bot/app (bot_id or bot_message); older rows lack it and a null user means the same
+export type SlackInboxMessage = { ts: string; user: string | null; userName: string; text: string; via: SlackInboxVia; reactions?: SlackInboxReaction[]; bot?: boolean };
+// DAR-439: whether anything is actually owed, computed for one lastTs (forTs)
+export type SlackInboxVerdict = 'needs_reply' | 'waiting' | 'no_action';
+export type SlackInboxTriageSource = 'pr_state' | 'reaction' | 'bot' | 'model' | 'rule';
+export type SlackInboxTriage = {
+  verdict: SlackInboxVerdict;
+  reason: string; // short, shown on the card
+  source: SlackInboxTriageSource;
+  forTs: string; // the lastTs it was computed for; stale once lastTs moves
+  at: Date;
+  openPrs?: string[]; // linked PRs still open: re-checked every cycle so the ticket closes on merge
+  pendingModel?: boolean; // owner spoke last: the model may still call it finished
+};
 /** one ticket per conversation: `${channel}:${threadTs}`, or `${channel}:dm` for a DM's unthreaded stream */
 export type SlackThreadDoc = {
   _id: string;
@@ -616,6 +630,8 @@ export type SlackThreadDoc = {
   reason: SlackInboxReason;
   closedAtTs: string | null; // local done; a newer message reopens
   closedAt: Date | null;
+  reopenedAtTs?: string | null; // manual reopen: needs_reply until a newer message
+  triage?: SlackInboxTriage | null;
   project: string | null;
   projectSource: 'manual' | 'feedback' | null; // sync only fills project when not 'manual'
   taskRef: string | null;

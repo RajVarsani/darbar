@@ -110,6 +110,9 @@
     text-decoration:none;white-space:nowrap;background:var(--surface);transition:border-color .15s,background-color .15s}
   a.chip:hover{border-color:var(--green);background:var(--lime-pale)}
   .chip.reason{color:var(--quiet);background:var(--tint);border-color:transparent}
+  .why{min-width:0;font:500 11px/1.35 var(--mono);color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .why b{font-weight:700;color:var(--green)}
+  .chip.untriaged{color:var(--quiet);background:none;border-style:dashed;font-weight:500}
 
   .scrim{position:fixed;inset:0;z-index:20;background:#20261f33;opacity:0;pointer-events:none;transition:opacity .2s}
   .scrim.on{opacity:1;pointer-events:auto}
@@ -210,9 +213,9 @@
 <script>
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const COLS = [
-  { key: 'needs_reply', label: 'Needs my reply', short: 'Reply', sub: 'Last message is from someone else', empty: 'Nothing needs your reply.' },
-  { key: 'waiting', label: 'Waiting on them', short: 'Waiting', sub: 'You or Gabbar spoke last', empty: 'Nobody owes you a reply.' },
-  { key: 'done', label: 'Done', short: 'Done', sub: 'Marked done, last 7 days', empty: 'Nothing marked done this week.' },
+  { key: 'needs_reply', label: 'Needs my reply', short: 'Reply', sub: 'Something is still asked of you, or you reopened it', empty: 'Nothing needs your reply.' },
+  { key: 'waiting', label: 'Waiting on them', short: 'Waiting', sub: 'You asked or answered; their move', empty: 'Nobody owes you a reply.' },
+  { key: 'done', label: 'Done', short: 'Done', sub: 'Marked done or nothing owed, last 7 days', empty: 'Nothing done this week.' },
 ];
 const isDmKind = t => t.channelKind === 'im' || t.channelKind === 'mpim';
 // a partition: every ticket is in exactly one kind, so the kinds sum to All
@@ -224,6 +227,14 @@ const FILTERS = [
   { key: 'pr', label: 'PR reviews', test: t => !isDmKind(t) && t.reason === 'pr_review' },
 ];
 const REASON = { dm: 'DM', mention: 'Mention', participant: 'Thread', tracked: 'Tracked', pr_review: 'PR review' };
+const SOURCE = { pr_state: 'PR state', reaction: 'Your reaction', bot: 'Bot sender', model: 'Model', rule: 'Who spoke last' };
+// the line that says why a card sits in its column: a manual override, else the triage reason
+function why(t) {
+  if (t.override === 'done') return { label: 'Marked done by you', title: 'Manual: stays done until a newer message' };
+  if (t.override === 'reopened') return { label: 'Reopened by you', title: 'Manual: needs your reply until a newer message' };
+  if (t.triage && !t.untriaged) return { label: t.triage.reason, title: `Triage: ${SOURCE[t.triage.source] || t.triage.source}` };
+  return null;
+}
 const params = new URLSearchParams(location.search);
 const state = { data: null, filter: 'all', project: (params.get('project') || '').toUpperCase(), q: '', openId: null, loaded: false, error: null, projectNotice: null };
 const $ = id => document.getElementById(id);
@@ -275,11 +286,13 @@ function chips(t) {
 function cardHtml(t) {
   const last = t.messages[t.messages.length - 1] || {};
   const from = last.via ? viaChip(last.via) : `<span class="from" title="${esc(last.userName || '')}">${esc(last.userName || '')}</span>`;
+  const w = why(t);
   return `<article class="card${state.openId === t.id ? ' selected' : ''}" data-id="${esc(t.id)}">
     <div class="card-top"><span class="where" title="${esc(kindLabel(t))}">${esc(t.channelName)}</span><time class="age" title="${esc(absTime(t.lastTs))}">${esc(rel(t.lastTs))}</time></div>
     <button type="button" class="open" data-open="${esc(t.id)}">${text(t.title || '(no text)')}</button>
     <div class="snippet">${from}<span class="txt">${text(last.text || '')}</span></div>
-    <div class="card-foot"><span class="meta">${esc(t.messageCount)} msg${t.messageCount === 1 ? '' : 's'}</span><span class="chip reason">${esc(REASON[t.reason] || t.reason)}</span>${chips(t)}</div>
+    ${w ? `<div class="why" title="${esc(w.title)}"><b>Why</b> ${esc(w.label)}</div>` : ''}
+    <div class="card-foot"><span class="meta">${esc(t.messageCount)} msg${t.messageCount === 1 ? '' : 's'}</span><span class="chip reason">${esc(REASON[t.reason] || t.reason)}</span>${t.untriaged && !t.override ? '<span class="chip untriaged" title="Not triaged yet: placed by who spoke last">untriaged</span>' : ''}${chips(t)}</div>
   </article>`;
 }
 
@@ -390,6 +403,8 @@ function drawStatus() {
   $('coverage').innerHTML = st.searchEnabled
     ? `<strong>Coverage</strong> last ${esc(st.windowDays)} days: your ${esc(dms)} DMs and group DMs read directly; channel threads you wrote in or were mentioned in, found by workspace search.`
     : `<strong>Coverage</strong> last ${esc(st.windowDays)} days: your ${esc(dms)} DMs and group DMs and the ${esc(c.channel.total + c.group.total)} channels you are in. Workspace search is off, so channels you are not in are not covered.`;
+  const tr = st.triage;
+  if (tr && tr.untriaged) $('coverage').innerHTML += ` <strong>Triage</strong> ${esc(tr.triaged)} of ${esc(tr.triaged + tr.untriaged)} tickets triaged${tr.modelOn ? '' : ', model off'}.`;
   const bf = $('backfill');
   const bfTotal = st.searchEnabled ? dms : total;
   const bfDone = st.searchEnabled ? c.im.scanned + c.mpim.scanned : scanned;
@@ -486,7 +501,8 @@ function drawPanel(full) {
   if (!t) { closePanel(); return; }
   $('p-where').textContent = t.channelName;
   $('p-title').innerHTML = text(t.title || '(no text)');
-  $('p-sub').textContent = `${kindLabel(t)} · ${REASON[t.reason] || t.reason} · ${t.messageCount} message${t.messageCount === 1 ? '' : 's'} · ${t.state === 'needs_reply' ? 'needs your reply' : t.state === 'waiting' ? 'waiting on them' : 'done'}`;
+  const w = why(t);
+  $('p-sub').textContent = `${kindLabel(t)} · ${REASON[t.reason] || t.reason} · ${t.messageCount} message${t.messageCount === 1 ? '' : 's'} · ${t.state === 'needs_reply' ? 'needs your reply' : t.state === 'waiting' ? 'waiting on them' : 'done'}${w ? ` · ${w.label}` : t.untriaged ? ' · untriaged' : ''}`;
   const link = slackLink(t);
   const a = $('p-slack');
   if (link) { a.href = link; a.hidden = false; } else { a.removeAttribute('href'); a.hidden = true; }

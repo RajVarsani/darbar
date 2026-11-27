@@ -1,13 +1,18 @@
 // DAR-436: private Slack inbox. Read-only against Slack: history/replies/list/info only, never a
 // post, a mark or a reaction. One sequential sync loop under a sliding-window call ceiling.
 import { config, SlackThreads, SlackInboxCursors, SlackInboxMeta, Projects, Tasks } from '@darbar/core';
-import type { SlackChannelKind, SlackInboxCursor, SlackInboxMessage, SlackInboxReason, SlackInboxState, SlackInboxVia, SlackThreadDoc } from '@darbar/core';
+import type { SlackChannelKind, SlackInboxCursor, SlackInboxMessage, SlackInboxReaction, SlackInboxReason, SlackInboxState, SlackInboxTriage, SlackInboxVia, SlackThreadDoc } from '@darbar/core';
+import { triagePass, triageStats, triageWarnings, validTriage } from './slack-triage';
 
 // ---------- pure derived state (unit-tested) ----------
 const tsNum = (ts: string | null | undefined) => (ts ? Number(ts) : 0);
 
-export function ticketState(t: Pick<SlackThreadDoc, 'messages' | 'lastTs' | 'closedAtTs'>): SlackInboxState {
+// manual done/reopen win until a newer message; then triage; untriaged falls back to who spoke last
+export function ticketState(t: Pick<SlackThreadDoc, 'messages' | 'lastTs' | 'closedAtTs'> & { reopenedAtTs?: string | null; triage?: SlackInboxTriage | null }): SlackInboxState {
   if (t.closedAtTs && tsNum(t.closedAtTs) >= tsNum(t.lastTs)) return 'done';
+  if (t.reopenedAtTs && tsNum(t.reopenedAtTs) >= tsNum(t.lastTs)) return 'needs_reply';
+  const tr = validTriage(t);
+  if (tr) return tr.verdict === 'no_action' ? 'done' : tr.verdict;
   const last = t.messages[t.messages.length - 1];
   return last && last.via === null ? 'needs_reply' : 'waiting';
 }
@@ -27,6 +32,7 @@ export type SlackInboxStatus = {
   callsLastCycle: number;
   callsPerMin: number;
   warnings: string[];
+  triage: typeof triageStats & { model: string; modelOn: boolean };
 };
 const zero = (): KindCount => ({ total: 0, scanned: 0, hot: 0 });
 const status: SlackInboxStatus = {
@@ -34,12 +40,14 @@ const status: SlackInboxStatus = {
   windowDays: config.slackInboxBackfillDays,
   counts: { im: zero(), mpim: zero(), channel: zero(), group: zero() },
   backfillComplete: false, searchBackfilled: false, callsLastCycle: 0, callsPerMin: config.slackInboxCallsPerMin, warnings: [],
+  triage: { ...triageStats, model: config.slackInboxTriageModel, modelOn: false },
 };
 // sticky: stay until the thing that raised them succeeds; cycle: rebuilt every cycle
 const stickyWarnings = new Map<string, string>();
 const cycleWarnings = new Map<string, string>();
 export const slackInboxStatus = (): SlackInboxStatus => ({
-  ...status, enabled: !!config.slackUserToken, warnings: [...stickyWarnings.values(), ...cycleWarnings.values()],
+  ...status, enabled: !!config.slackUserToken, warnings: [...stickyWarnings.values(), ...cycleWarnings.values(), ...triageWarnings.values()],
+  triage: { ...structuredClone(triageStats), model: config.slackInboxTriageModel, modelOn: !!config.anthropicApiKey },
 });
 const errMsg = (e: unknown) => String(e instanceof Error ? e.message : e);
 
@@ -156,12 +164,39 @@ const KEEP = 30;
 const owned = (u: string | null): SlackInboxVia => (u && u === ownerId ? 'raj' : u && botUserId && u === botUserId ? 'gabbar' : null);
 const mentionsOwner = (text: string) => !!ownerId && text.includes(`<@${ownerId}>`);
 
+const reactionsOf = (m: SlackJson): SlackInboxReaction[] =>
+  (Array.isArray(m.reactions) ? m.reactions : []).filter((r: SlackJson) => r?.name).map((r: SlackJson) => ({ name: String(r.name), users: (Array.isArray(r.users) ? r.users : []).map(String) }));
+
 async function shape(m: SlackJson): Promise<SlackInboxMessage> {
   const u: string | null = m.user ?? null;
   const userName = u ? await resolveName(u) : m.bot_profile?.name || m.username || 'bot';
   const files = (m.files ?? []).map((f: SlackJson) => `[file: ${f.name ?? f.title ?? 'attachment'}]`).join(' ');
   const text = String(m.text ?? '').trim() || files || (m.attachments?.[0]?.fallback ?? '');
-  return { ts: String(m.ts), user: u, userName, text, via: owned(u) };
+  const reactions = reactionsOf(m);
+  const bot = !!m.bot_id || m.subtype === 'bot_message';
+  return { ts: String(m.ts), user: u, userName, text, via: owned(u), ...(reactions.length ? { reactions } : {}), ...(bot ? { bot } : {}) };
+}
+
+// reactions change without a new message: refresh them on the stored copies (in place), and say
+// whether the newest one changed, since that is what triage reads
+function applyReactions(prev: SlackThreadDoc, raw: SlackJson[]): { changed: boolean; lastChanged: boolean } {
+  const byTs = new Map(raw.map((m) => [String(m.ts), m]));
+  let changed = false, lastChanged = false;
+  prev.messages = prev.messages.map((m, i) => {
+    const r = byTs.get(m.ts);
+    if (!r) return m;
+    const next = reactionsOf(r);
+    if (JSON.stringify(next) === JSON.stringify(m.reactions ?? [])) return m;
+    changed = true;
+    if (i === prev.messages.length - 1) lastChanged = true;
+    const { reactions: _old, ...rest } = m;
+    return next.length ? { ...rest, reactions: next } : rest;
+  });
+  return { changed, lastChanged };
+}
+async function saveReactions(prev: SlackThreadDoc, rx: { changed: boolean; lastChanged: boolean }) {
+  if (!rx.changed) return;
+  await SlackThreads.updateOne({ _id: prev._id, lastTs: prev.lastTs }, { $set: { messages: prev.messages, ...(rx.lastChanged ? { triage: null } : {}) } });
 }
 const keep = (m: SlackJson) => KEEP_SUBTYPES.has(m.subtype);
 
@@ -227,7 +262,8 @@ async function fetchReplies(channel: string, ts: string, after: string | null): 
   let cursor = '';
   for (let page = 0; ; page++) {
     if (page > 0 && cycleLeft() <= 0) return { msgs, complete: false };
-    const j = await user('conversations.replies', { channel, ts, limit: '200', ...(after ? { oldest: after } : {}), ...(cursor ? { cursor } : {}) });
+    // inclusive: the last known message comes back too, carrying its current reactions
+    const j = await user('conversations.replies', { channel, ts, limit: '200', ...(after ? { oldest: after, inclusive: 'true' } : {}), ...(cursor ? { cursor } : {}) });
     msgs.push(...(j.messages ?? []));
     cursor = nextCursor(j, seen, 'conversations.replies');
     if (!cursor) return { msgs, complete: true };
@@ -265,7 +301,11 @@ async function refreshThread(conv: Conv, threadTs: string, existing: SlackThread
   const parent = got.msgs.find((m) => String(m.ts) === threadTs && keep(m)) ?? null;
   const after = tsNum(existing?.lastTs);
   const raw = got.msgs.filter((m) => keep(m) && (!existing || tsNum(m.ts) > after));
-  if (!raw.length) { if (existing) await SlackThreads.updateOne({ _id: id }, { $set: { checkedAt } }); return; }
+  const rx = existing ? applyReactions(existing, got.msgs) : null;
+  if (!raw.length) {
+    if (existing) { await saveReactions(existing, rx!); await SlackThreads.updateOne({ _id: id }, { $set: { checkedAt } }); }
+    return;
+  }
   const forReason = parent && !raw.includes(parent) ? [parent, ...raw] : raw;
   const reason = forced ?? (isDm(conv.kind) ? 'dm' : channelReason(conv, forReason)) ?? existing?.reason ?? fallback ?? null;
   if (!reason) return;
@@ -297,7 +337,7 @@ async function pollConversation(c: SlackInboxCursor) {
   for (let page = 0; page < (c.scanned ? 2 : 3); page++) {
     if (page > 0 && cycleLeft() <= 0) break;
     const j = await user('conversations.history', {
-      channel: c._id, oldest: tsStr(floor), limit: '200', ...(c.passFloor ? { latest: c.passFloor } : {}), ...(cursor ? { cursor } : {}),
+      channel: c._id, oldest: tsStr(floor), limit: '200', ...(c.passFloor ? { latest: c.passFloor } : isDm(c.kind) ? { inclusive: 'true' } : {}), ...(cursor ? { cursor } : {}),
     });
     raw.push(...(j.messages ?? []));
     cursor = nextCursor(j, seen, 'conversations.history');
@@ -310,14 +350,16 @@ async function pollConversation(c: SlackInboxCursor) {
   const ids = [`${c._id}:dm`, ...parents.map((m) => `${c._id}:${m.ts}`)];
   const existing = new Map((await SlackThreads.find({ _id: { $in: ids } }).toArray()).map((t) => [t._id, t]));
 
-  if (isDm(c.kind) && parents.length) {
+  if (isDm(c.kind)) {
     const prev = existing.get(`${c._id}:dm`) ?? null;
+    const rx = prev ? applyReactions(prev, raw) : null;
     const fresh = await Promise.all(parents.map(shape));
     const known = new Set((prev?.messages ?? []).map((m) => m.ts));
     const added = fresh.filter((m) => !known.has(m.ts));
     const hidden = (prev?.messageCount ?? 0) - (prev?.messages.length ?? 0);
     const all = [...(prev?.messages ?? []), ...added];
     if (added.length) await writeTicket(conv, null, all, 'dm', prev, { count: all.length + hidden });
+    else if (prev && rx) await saveReactions(prev, rx);
   }
   for (const m of parents) {
     const prev = existing.get(`${c._id}:${m.ts}`) ?? null;
@@ -546,6 +588,9 @@ export async function syncOnce() {
     if (c.scanned && tsNum(c.latestTs) >= ws) k.hot++;
   }
   status.counts = counts;
+  try { await triagePass(ownerId, tsStr(ws)); triageWarnings.delete('pass'); } catch (e) {
+    triageWarnings.set('pass', `triage pass failed (${errMsg(e)}); retrying next cycle`);
+  }
   status.searchBackfilled = searchCursorsState.backfilled;
   status.backfillComplete = status.searchEnabled
     ? searchCursorsState.backfilled && counts.im.scanned === counts.im.total && counts.mpim.scanned === counts.mpim.total
@@ -557,6 +602,10 @@ export async function syncOnce() {
 
 // ---------- API helpers (routes live in api.ts) ----------
 const DONE_VISIBLE_DAYS = 7;
+const present = (t: SlackThreadDoc) => ({
+  ...t, id: t._id, state: ticketState(t), untriaged: !validTriage(t),
+  override: t.closedAtTs && tsNum(t.closedAtTs) >= tsNum(t.lastTs) ? 'done' as const : t.reopenedAtTs && tsNum(t.reopenedAtTs) >= tsNum(t.lastTs) ? 'reopened' as const : null,
+});
 export async function listTickets(project: string | null) {
   const ws = tsStr(windowStart());
   const q: Record<string, unknown> = { lastTs: { $gte: ws } };
@@ -564,7 +613,7 @@ export async function listTickets(project: string | null) {
   const docs = await SlackThreads.find(q).sort({ lastTs: -1 }).limit(1000).toArray();
   const doneCutoff = Date.now() - DONE_VISIBLE_DAYS * 86_400_000;
   const tickets = docs
-    .map((t) => ({ ...t, id: t._id, state: ticketState(t) }))
+    .map(present)
     .filter((t) => t.state !== 'done' || (t.closedAt ? t.closedAt.getTime() >= doneCutoff : tsNum(t.lastTs) * 1000 >= doneCutoff));
   const mentioned = new Set<string>();
   for (const t of tickets) for (const m of t.messages) for (const x of m.text.matchAll(/<@([UW][A-Z0-9]+)>/g)) mentioned.add(x[1]!);
@@ -583,6 +632,7 @@ export async function patchTicket(id: string, b: { done?: string; project?: stri
     if (b.done !== 'true' && b.done !== 'false') return { status: 400 as const, error: 'done must be "true" or "false"' };
     set.closedAtTs = b.done === 'true' ? t.lastTs : null;
     set.closedAt = b.done === 'true' ? new Date() : null;
+    set.reopenedAtTs = b.done === 'true' ? null : t.lastTs; // reopen beats triage until a newer message
   }
   if (b.taskRef !== undefined) {
     if (b.taskRef === null || !b.taskRef.trim()) set.taskRef = null;
@@ -608,7 +658,7 @@ export async function patchTicket(id: string, b: { done?: string; project?: stri
   }
   await SlackThreads.updateOne({ _id: id }, { $set: set });
   const doc = (await SlackThreads.findOne({ _id: id }))!;
-  return { status: 200 as const, ticket: { ...doc, id: doc._id, state: ticketState(doc) } };
+  return { status: 200 as const, ticket: present(doc) };
 }
 
 // ---------- start ----------
