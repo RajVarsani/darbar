@@ -62,7 +62,8 @@
   .notice.warn{background:var(--warn-bg);color:var(--warn)}
   .notice.bad{background:var(--danger-bg);color:var(--danger)}
 
-  .filters{display:grid;grid-template-columns:auto minmax(150px,220px) minmax(160px,300px);gap:10px;align-items:center;justify-content:start;padding:12px 0}
+  .scopes{width:max-content;margin-top:12px}
+  .filters{display:grid;grid-template-columns:auto minmax(150px,220px) minmax(160px,300px);gap:10px;align-items:center;justify-content:start;padding:10px 0 12px}
   .seg{display:grid;grid-auto-flow:column;gap:2px;padding:2px;border:1px solid var(--line);border-radius:5px;background:var(--surface)}
   .seg button{padding:5px 10px;border:0;border-radius:3px;background:none;font:600 11px/1.2 var(--mono);color:var(--muted);transition:background-color .15s,color .15s}
   .seg button:hover{background:var(--tint);color:var(--ink)}
@@ -72,7 +73,11 @@
   .field:hover{border-color:#b9c0b0}
   .field:focus-visible{outline-offset:0;border-color:var(--green)}
 
-  .board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(12px,1.6vw,20px);align-items:start}
+  .board{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(12px,1.6vw,20px);align-items:start}
+  .board[data-scope="done"]{grid-template-columns:minmax(0,1fr)}
+  .col[data-col="done"] .col-head{border-top-color:var(--line);background:var(--tint)}
+  .col[data-col="done"] .cards{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .col[data-col="done"] .empty{grid-column:1/-1}
   .col{display:grid;gap:0;min-width:0}
   .col-head{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;padding:9px 12px;border-top:2px solid var(--ink);background:var(--surface);
     border-inline:1px solid var(--line);border-bottom:1px solid var(--line)}
@@ -127,6 +132,8 @@
   .close{grid-column:2;grid-row:1/span 2;display:grid;place-items:center;width:32px;height:32px;padding:0;border:1px solid var(--line);border-radius:4px;background:var(--surface);font:700 16px/1 var(--mono);transition:background-color .15s}
   .close:hover{background:var(--tint)}
   .panel-tools{display:grid;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line);background:var(--surface)}
+  .related{display:grid;gap:4px;font:600 10px/1.2 var(--mono);color:var(--muted)}
+  .related .field{height:32px}
   .actions{display:grid;grid-auto-flow:column;justify-content:start;gap:8px}
   .btn{display:inline-grid;place-items:center;padding:6px 11px;border:1px solid var(--line);border-radius:4px;background:var(--surface);font-size:13px;font-weight:500;text-decoration:none;transition:background-color .15s,border-color .15s}
   .btn:hover{background:var(--tint)}
@@ -163,8 +170,8 @@
     .intro{grid-template-columns:1fr}.sync{justify-content:start}
     .strip{grid-template-columns:1fr}
     .filters{grid-template-columns:1fr}
-    .board{grid-template-columns:minmax(0,1fr)}
-    .jump{position:sticky;top:0;z-index:5;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin:0 calc(-1 * var(--edge)) 10px;padding:6px var(--edge);background:var(--paper);border-bottom:1px solid var(--line)}
+    .board,.col[data-col="done"] .cards{grid-template-columns:minmax(0,1fr)}
+    .jump{position:sticky;top:0;z-index:5;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;margin:0 calc(-1 * var(--edge)) 10px;padding:6px var(--edge);background:var(--paper);border-bottom:1px solid var(--line)}
     .jump a{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px;padding:6px 8px;border:1px solid var(--line);border-radius:4px;background:var(--surface);font:600 11px/1.2 var(--mono);text-decoration:none}
     .jump a span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     .link-form{grid-template-columns:1fr 1fr}.link-form .btn{grid-column:1/-1}
@@ -185,13 +192,17 @@
     <div id="live">
       <div class="strip"><span class="coverage" id="coverage">Reading sync status…</span><span class="backfill" id="backfill" hidden></span></div>
       <div id="notice" class="notice" role="alert" hidden></div>
+      <div class="seg scopes" role="group" aria-label="Work item status" id="scope">
+        <button type="button" data-scope="open" aria-pressed="true">Open <span class="n"></span></button>
+        <button type="button" data-scope="done" aria-pressed="false">Done <span class="n"></span></button>
+      </div>
       <div class="filters">
         <div class="seg" role="group" aria-label="Filter by kind" id="seg"></div>
         <select class="field" id="project" aria-label="Project"><option value="">All projects</option></select>
         <input class="field" id="q" type="search" placeholder="Filter by person, channel or text" aria-label="Text filter" autocomplete="off">
       </div>
       <nav class="jump" id="jump" aria-label="Jump to column"></nav>
-      <div class="board" id="board"></div>
+      <div class="board" id="board" data-scope="open"></div>
     </div>
   </main>
 </div>
@@ -204,6 +215,7 @@
     <span class="sub" id="p-sub"></span>
   </div>
   <div class="panel-tools">
+    <label class="related" id="p-related" hidden>Slack sources<select class="field" id="p-source"></select></label>
     <div class="actions"><a class="btn" id="p-slack" href="#">Open in Slack</a><button type="button" class="btn primary" id="p-done"></button></div>
     <form class="link-form" id="p-form">
       <label>Project<select class="field" id="p-project"></select></label>
@@ -220,17 +232,134 @@
   </div>
   <div class="thread" id="p-thread" aria-label="Messages"></div>
 </aside>
+<script id="work-items">
+const WORK_STATES = { needs_reply: 'Needs reply', waiting: 'Waiting', done: 'Done' };
+const WORK_PRIORITY = { needs_reply: 0, waiting: 1, done: 2 };
+const newestFirst = (a, b) => Number(b.lastTs) - Number(a.lastTs) || a.id.localeCompare(b.id);
+
+function messageId(channel, ts) {
+  if (!channel || typeof ts !== 'string') return null;
+  const match = /^(\d+)\.(\d{1,6})$/.exec(ts);
+  return match ? `slack:${channel}:${match[1]}.${match[2].padEnd(6, '0')}` : null;
+}
+
+function sourceEvidence(source, records) {
+  const ticket = records[0];
+  const current = ticket.messages.findLast(m => !m.via) ?? ticket.messages.at(-1);
+  const root = messageId(ticket.channel, ticket.threadTs);
+  const latest = messageId(ticket.channel, ticket.lastTs);
+  const focus = messageId(ticket.channel, current?.ts);
+  const ids = new Set(root
+    ? [root, ...ticket.messages.map(m => messageId(ticket.channel, m.ts))].filter(Boolean)
+    : [latest].filter(Boolean));
+  const stable = records.every(t => t.workItemKey === ticket.workItemKey && t.workItemPermalink === ticket.workItemPermalink);
+  return { source, ticket, records, root, latest, focus, ids,
+    ref: stable ? ticket.workItemKey : null,
+    permalink: stable ? ticket.workItemPermalink : null,
+    blocked: !stable || records.some(t => t.workItemAmbiguous) };
+}
+
+function groupingCause(a, b) {
+  if (a.blocked || b.blocked || (a.ref && b.ref && a.ref !== b.ref)
+    || (a.permalink && b.permalink && a.permalink !== b.permalink)) return null;
+  if (a.root && b.root) {
+    if ([a.root, a.focus].some(id => b.ids.has(id)) || [b.root, b.focus].some(id => a.ids.has(id))) return 'sharedMessage';
+  } else {
+    const [stream, thread] = a.root ? [b, a] : [a, b];
+    // Only the current DM topic can overlap a thread. Earlier DM messages belong to other asks.
+    if (thread.root && thread.ids.has(stream.latest) && thread.ids.has(stream.focus)) return 'dmOverlap';
+  }
+  if ((a.permalink && (b.permalink === a.permalink || b.ids.has(a.permalink)))
+    || (b.permalink && a.ids.has(b.permalink))) {
+    return a.ticket.workItemInherited || b.ticket.workItemInherited ? 'inheritedReference' : 'slackPermalink';
+  }
+  if (a.ref && a.ref === b.ref) {
+    return a.ticket.workItemInherited || b.ticket.workItemInherited ? 'inheritedReference' : 'currentReference';
+  }
+  return null;
+}
+
+function groupWorkItems(tickets, reductions = {}) {
+  const bySource = new Map();
+  const count = (cause, amount = 1) => { reductions[cause] = (reductions[cause] || 0) + amount; };
+  for (const t of tickets) {
+    const source = (t.threadTs ? messageId(t.channel, t.threadTs) : t.channel && `stream:${t.channel}`) || `ticket:${t.id}`;
+    if (!bySource.has(source)) bySource.set(source, []);
+    bySource.get(source).push(t);
+  }
+
+  const sources = [...bySource].map(([source, records]) => {
+    // For the same Slack target the latest snapshot wins. A manual override wins ties.
+    records.sort((a, b) => Number(b.lastTs) - Number(a.lastTs)
+      || Number(Boolean(b.override)) - Number(Boolean(a.override))
+      || WORK_PRIORITY[a.state] - WORK_PRIORITY[b.state] || a.id.localeCompare(b.id));
+    if (records.length > 1) count('sameTarget', records.length - 1);
+    return sourceEvidence(source, records);
+  }).sort((a, b) => a.source.localeCompare(b.source));
+
+  const links = new Map(sources.map(source => [source, new Map()]));
+  for (const [i, source] of sources.entries()) {
+    for (let j = i + 1; j < sources.length; j++) {
+      const other = sources[j];
+      const cause = groupingCause(source, other);
+      if (!cause) continue;
+      links.get(source).set(other, cause);
+      links.get(other).set(source, cause);
+    }
+  }
+
+  const visited = new Set();
+  const groups = [];
+  for (const source of sources) {
+    if (visited.has(source)) continue;
+    const component = [source];
+    visited.add(source);
+    for (const member of component) {
+      for (const neighbor of links.get(member).keys()) {
+        if (visited.has(neighbor)) continue;
+        visited.add(neighbor);
+        component.push(neighbor);
+      }
+    }
+    // A chain of matches can span separate asks. Each pair must have direct evidence.
+    if (component.every(member => links.get(member).size === component.length - 1)) {
+      for (const neighbor of component.slice(1)) count(links.get(source).get(neighbor));
+      groups.push(component);
+    } else {
+      for (const member of component) groups.push([member]);
+    }
+  }
+
+  const items = groups.map(group => {
+    const handles = group.map(source => source.ticket);
+    // Separate Slack targets can still owe separate replies. Closing one only closes that source.
+    handles.sort((a, b) => WORK_PRIORITY[a.state] - WORK_PRIORITY[b.state] || newestFirst(a, b));
+    const lead = handles[0];
+    const threads = group.flatMap(source => source.records);
+    threads.sort((a, b) => Number(b === lead) - Number(a === lead) || newestFirst(a, b));
+    return { key: group[0].source, sources: handles, threads, lead };
+  });
+  return items.sort((a, b) => newestFirst(a.lead, b.lead));
+}
+
+const workScope = item => item.lead.state === 'done' ? 'done' : 'open';
+
+function matchingWorkItems(items, accepts, query, scope) {
+  const q = query.trim().toLowerCase();
+  return items.filter(item => (!scope || workScope(item) === scope) && item.threads.some(t => accepts(t) && (!q ||
+    [t.title, t.channelName, ...t.participants.map(p => p.name), ...t.messages.map(m => m.text)].join('\n').toLowerCase().includes(q))));
+}
+</script>
 <script>
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const COLS = [
   { key: 'needs_reply', label: 'Needs my reply', short: 'Reply', sub: 'Something is still asked of you, or you reopened it', empty: 'Nothing needs your reply.' },
   { key: 'waiting', label: 'Waiting on them', short: 'Waiting', sub: 'You asked or answered; their move', empty: 'Nobody owes you a reply.' },
-  { key: 'done', label: 'Done', short: 'Done', sub: 'Marked done or nothing owed, last 7 days', empty: 'Nothing done this week.' },
+  { key: 'done', label: 'Completed history', sub: 'Marked done or nothing owed, last 7 days', empty: 'Nothing done this week.' },
 ];
 const isDmKind = t => t.channelKind === 'im' || t.channelKind === 'mpim';
-// a partition: every ticket is in exactly one kind, so the kinds sum to All
 const FILTERS = [
-  { key: 'all', label: 'All', test: () => true },
+  { key: 'all', label: 'All kinds', test: () => true },
   { key: 'dm', label: 'DMs', test: isDmKind },
   { key: 'mention', label: 'Mentions', test: t => !isDmKind(t) && t.reason === 'mention' },
   { key: 'thread', label: 'Threads', test: t => !isDmKind(t) && t.reason !== 'mention' && t.reason !== 'pr_review' },
@@ -246,7 +375,7 @@ function why(t) {
   return null;
 }
 const params = new URLSearchParams(location.search);
-const state = { data: null, filter: 'all', project: (params.get('project') || '').toUpperCase(), q: '', openId: null, loaded: false, error: null, projectNotice: null };
+const state = { data: null, items: [], scope: 'open', filter: 'all', project: (params.get('project') || '').toUpperCase(), q: '', openId: null, loaded: false, error: null, projectNotice: null };
 const $ = id => document.getElementById(id);
 
 function rel(ts) {
@@ -297,33 +426,35 @@ function chips(t) {
   return out.join('');
 }
 
-function cardHtml(t) {
+function cardHtml(item) {
+  const t = item.lead;
   const last = t.messages[t.messages.length - 1] || {};
   const from = last.via ? viaChip(last.via) : `<span class="from" title="${esc(last.userName || '')}">${esc(last.userName || '')}</span>`;
   const w = why(t);
-  return `<article class="card${state.openId === t.id ? ' selected' : ''}" data-id="${esc(t.id)}">
+  return `<article class="card${item.threads.some(thread => thread.id === state.openId) ? ' selected' : ''}" data-id="${esc(t.id)}">
     <div class="card-top"><span class="where" title="${esc(kindLabel(t))}">${esc(t.channelName)}</span><time class="age" title="${esc(absTime(t.lastTs))}">${esc(rel(t.lastTs))}</time></div>
     <button type="button" class="open" data-open="${esc(t.id)}">${text(t.title || '(no text)')}</button>
     <div class="snippet">${from}<span class="txt">${text(last.text || '')}</span></div>
     ${w ? `<div class="why" title="${esc(w.title)}"><b>Why</b> ${esc(w.label)}</div>` : ''}
-    <div class="card-foot"><span class="meta">${esc(t.messageCount)} msg${t.messageCount === 1 ? '' : 's'}</span><span class="chip reason">${esc(REASON[t.reason] || t.reason)}</span>${t.untriaged && !t.override ? '<span class="chip untriaged" title="Not triaged yet: placed by who spoke last">untriaged</span>' : ''}${chips(t)}</div>
+    <div class="card-foot"><span class="meta">${item.sources.length > 1 ? `${item.sources.length} sources` : `${esc(t.messageCount)} msg${t.messageCount === 1 ? '' : 's'}`}</span><span class="chip reason">${esc(REASON[t.reason] || t.reason)}</span>${t.untriaged && !t.override ? '<span class="chip untriaged" title="Not triaged yet: placed by who spoke last">untriaged</span>' : ''}${chips(t)}</div>
   </article>`;
 }
 
-function textMatches() {
-  const q = state.q.trim().toLowerCase();
-  return (state.data?.tickets || []).filter(t => !q || [t.title, t.channelName, ...t.participants.map(p => p.name), ...t.messages.map(m => m.text)].join('\n').toLowerCase().includes(q));
-}
-const visible = () => textMatches().filter(FILTERS.find(x => x.key === state.filter).test);
+const matchingItems = (filter, scope = state.scope) => matchingWorkItems(state.items, filter.test, state.q, scope);
 
 function drawSeg() {
+  const filter = FILTERS.find(f => f.key === state.filter);
+  for (const button of $('scope').children) {
+    const scope = button.dataset.scope;
+    button.setAttribute('aria-pressed', String(state.scope === scope));
+    button.lastElementChild.textContent = state.data ? matchingItems(filter, scope).length : '';
+  }
   const seg = $('seg');
   if (!seg.children.length) seg.innerHTML = FILTERS.map(f => `<button type="button" data-filter="${f.key}" aria-pressed="false">${esc(f.label)}<span class="n"></span></button>`).join('');
-  const base = state.data ? textMatches() : null;
   for (const b of seg.children) {
     const f = FILTERS.find(x => x.key === b.dataset.filter);
     b.setAttribute('aria-pressed', String(state.filter === f.key));
-    b.lastElementChild.textContent = base ? base.filter(f.test).length : '';
+    b.lastElementChild.textContent = state.data ? matchingItems(f).length : '';
   }
 }
 
@@ -351,7 +482,7 @@ function patchList(box, items) {
 function ensureCols() {
   const board = $('board');
   if (board.children.length) return;
-  board.innerHTML = COLS.map(c => `<section class="col" data-col="${c.key}" id="col-${c.key}" aria-labelledby="h-${c.key}">
+  board.innerHTML = COLS.map(c => `<section class="col" data-col="${c.key}" id="col-${c.key}" aria-labelledby="h-${c.key}" ${c.key === 'done' ? 'hidden' : ''}>
       <div class="col-head"><h2 id="h-${c.key}">${esc(c.label)}</h2><span class="count"></span></div>
       <div class="col-sub">${esc(c.sub)}</div>
       <div class="cards"><div class="skeleton"></div><div class="skeleton"></div></div>
@@ -361,21 +492,25 @@ function ensureCols() {
 function drawBoard() {
   ensureCols();
   if (!state.loaded) return;
-  const list = visible();
+  const list = matchingItems(FILTERS.find(f => f.key === state.filter));
+  $('board').dataset.scope = state.scope;
   const st = state.data.status;
   const filtering = state.filter !== 'all' || state.q.trim();
   const jump = [];
   for (const c of COLS) {
     const col = document.querySelector(`.col[data-col="${c.key}"]`);
-    const items = list.filter(t => t.state === c.key);
+    col.hidden = (c.key === 'done') !== (state.scope === 'done');
+    if (col.hidden) continue;
+    const items = list.filter(item => item.lead.state === c.key);
     const count = col.querySelector('.count');
     count.textContent = items.length;
     count.classList.toggle('has', items.length > 0);
     const empty = filtering ? 'No matches for this filter.' : (!st.backfillComplete && c.key !== 'done' ? 'Still backfilling. Tickets appear as conversations are read.' : c.empty);
-    patchList(col.querySelector('.cards'), items.length ? items.map(t => [t.id, cardHtml(t)]) : [['empty', `<p class="empty">${esc(empty)}</p>`]]);
-    jump.push(`<a href="#col-${c.key}"><span>${esc(c.short)}</span><span>${items.length}</span></a>`);
+    patchList(col.querySelector('.cards'), items.length ? items.map(item => [item.key, cardHtml(item)]) : [['empty', `<p class="empty">${esc(empty)}</p>`]]);
+    if (c.short) jump.push(`<a href="#col-${c.key}"><span>${esc(c.short)}</span><span>${items.length}</span></a>`);
   }
   $('jump').innerHTML = jump.join('');
+  $('jump').hidden = !jump.length;
 }
 
 function drawProjects() {
@@ -422,7 +557,7 @@ function drawStatus() {
     ? ` <strong>Forwarding</strong> on${fw.cutoff ? ` for messages after ${esc(absTime(fw.cutoff))}` : ''}, catch-all ${esc(fw.defaultProject)}.`
     : ' <strong>Forwarding</strong> off; Send to project still works.';
   const tr = st.triage;
-  if (tr && tr.untriaged) $('coverage').innerHTML += ` <strong>Triage</strong> ${esc(tr.triaged)} of ${esc(tr.triaged + tr.untriaged)} tickets triaged${tr.modelOn ? '' : ', model off'}.`;
+  if (tr && tr.untriaged) $('coverage').innerHTML += ` <strong>Triage</strong> ${esc(tr.triaged)} of ${esc(tr.triaged + tr.untriaged)} thread records triaged across the inbox${tr.modelOn ? '' : ', model off'}.`;
   const bf = $('backfill');
   const bfTotal = st.searchEnabled ? dms : total;
   const bfDone = st.searchEnabled ? c.im.scanned + c.mpim.scanned : scanned;
@@ -481,8 +616,10 @@ async function load() {
   inflight = (async () => {
     try {
       for (;;) {
-        const r = await fetch('/api/slack-inbox' + (state.project ? `?project=${encodeURIComponent(state.project)}` : ''));
+        const project = state.project;
+        const r = await fetch('/api/slack-inbox' + (project ? `?project=${encodeURIComponent(project)}` : ''));
         const data = await r.json().catch(() => null);
+        if (project !== state.project) continue;
         // an unknown or archived project falls back to every project instead of a dead end
         if (r.status === 404 && state.project) {
           state.projectNotice = `No active project ${state.project}: it is unknown or archived. Showing every project.`;
@@ -492,6 +629,7 @@ async function load() {
         }
         if (!r.ok || !data) throw new Error((data && data.error) || `request failed (${r.status})`);
         state.data = data; state.error = null; state.loaded = true;
+        state.items = groupWorkItems(data.tickets);
         break;
       }
     } catch (e) {
@@ -507,6 +645,7 @@ const panel = $('panel'), scrim = $('scrim');
 const behind = [document.querySelector('.masthead'), document.querySelector('.shell')];
 let lastFocus = null;
 const ticket = id => (state.data?.tickets || []).find(t => t.id === id);
+const itemFor = id => state.items.find(item => item.threads.some(t => t.id === id));
 
 function slackLink(t) {
   const team = state.data?.status?.teamId, msg = t.threadTs || t.lastTs;
@@ -517,6 +656,18 @@ function slackLink(t) {
 function drawPanel(full) {
   const t = ticket(state.openId);
   if (!t) { closePanel(); return; }
+  const related = itemFor(t.id)?.threads || [t];
+  $('p-related').hidden = related.length < 2;
+  const source = $('p-source');
+  const options = related.map(thread => {
+    const kind = thread.threadTs ? 'Thread' : 'DM stream';
+    return `<option value="${esc(thread.id)}">${esc(thread.channelName)} · ${kind} · ${esc(absTime(thread.threadTs || thread.lastTs))} · ${esc(WORK_STATES[thread.state])}</option>`;
+  }).join('');
+  if (source.dataset.options !== options) {
+    source.innerHTML = options;
+    source.dataset.options = options;
+  }
+  source.value = t.id;
   $('p-where').textContent = t.channelName;
   $('p-title').innerHTML = text(t.title || '(no text)');
   const w = why(t);
@@ -524,7 +675,7 @@ function drawPanel(full) {
   const link = slackLink(t);
   const a = $('p-slack');
   if (link) { a.href = link; a.hidden = false; } else { a.removeAttribute('href'); a.hidden = true; }
-  $('p-done').textContent = t.state === 'done' ? 'Reopen' : 'Mark done';
+  $('p-done').textContent = related.length > 1 ? (t.state === 'done' ? 'Reopen source' : 'Mark source done') : (t.state === 'done' ? 'Reopen' : 'Mark done');
   $('p-chips').innerHTML = chips(t);
   $('p-chips').hidden = !$('p-chips').innerHTML;
   const sel = $('p-project'), task = $('p-task');
@@ -576,14 +727,15 @@ function closePanel() {
   document.documentElement.classList.remove('locked');
   behind.forEach(n => n.inert = false);
   document.querySelectorAll('.card.selected').forEach(c => c.classList.remove('selected'));
-  const back = id && document.querySelector(`[data-open="${CSS.escape(id)}"]`);
-  (back || lastFocus)?.focus?.();
+  const lead = itemFor(id)?.lead.id ?? id;
+  const back = lead && document.querySelector(`[data-open="${CSS.escape(lead)}"]`);
+  (back || (lastFocus?.isConnected && lastFocus) || $('scope').querySelector('[aria-pressed="true"]'))?.focus?.();
 }
 
 function note(msg, bad) { const n = $('p-note'); n.textContent = msg; n.className = 'form-note' + (bad ? ' bad' : ''); n.hidden = false; }
 
 async function patch(id, body, okMsg, from, path = '', method = 'PATCH') {
-  const btns = panel.querySelectorAll('button');
+  const btns = panel.querySelectorAll('button, #p-source');
   btns.forEach(b => b.disabled = true);
   try {
     const r = await fetch(`/api/slack-inbox/${encodeURIComponent(id)}${path}`, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -591,6 +743,7 @@ async function patch(id, body, okMsg, from, path = '', method = 'PATCH') {
     if (!r.ok) { note((data && data.error) || `request failed (${r.status})`, true); return; }
     const list = state.data.tickets, i = list.findIndex(t => t.id === id);
     if (i >= 0 && data) list[i] = data;
+    state.items = groupWorkItems(list);
     delete $('p-form').dataset.dirty;
     delete $('p-send').dataset.dirty;
     if (okMsg) note(typeof okMsg === 'function' ? okMsg(data) : okMsg);
@@ -608,12 +761,21 @@ async function patch(id, body, okMsg, from, path = '', method = 'PATCH') {
 document.addEventListener('click', e => {
   const open = e.target.closest('[data-open]');
   if (open) { openPanel(open.dataset.open); return; }
+  const scope = e.target.closest('button[data-scope]');
+  if (scope) { state.scope = scope.dataset.scope; drawSeg(); drawBoard(); return; }
   const f = e.target.closest('[data-filter]');
   if (f) { state.filter = f.dataset.filter; drawSeg(); drawBoard(); return; }
   if (e.target.closest('[data-retry]')) { load(); }
 });
 scrim.addEventListener('click', closePanel);
 $('p-close').addEventListener('click', closePanel);
+$('p-source').addEventListener('change', e => {
+  const id = e.target.value;
+  if (!itemFor(state.openId)?.threads.some(t => t.id === id)) return;
+  state.openId = id;
+  $('p-note').hidden = true;
+  drawPanel(true);
+});
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && state.openId) { e.preventDefault(); closePanel(); } });
 // Tab cycles inside the open panel
 panel.addEventListener('keydown', e => {
