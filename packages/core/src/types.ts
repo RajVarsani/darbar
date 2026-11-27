@@ -592,3 +592,46 @@ export type CtxWatchState = {
   lastError?: string | null;
   updatedAt: Date;
 };
+
+// ---------- DAR-436: private Slack inbox ----------
+export type SlackChannelKind = 'im' | 'mpim' | 'channel' | 'group';
+export type SlackInboxReason = 'dm' | 'mention' | 'participant' | 'tracked' | 'pr_review';
+export type SlackInboxVia = 'raj' | 'gabbar' | null;
+export type SlackInboxState = 'needs_reply' | 'waiting' | 'done';
+export type SlackInboxMessage = { ts: string; user: string | null; userName: string; text: string; via: SlackInboxVia };
+/** one ticket per conversation: `${channel}:${threadTs}`, or `${channel}:dm` for a DM's unthreaded stream */
+export type SlackThreadDoc = {
+  _id: string;
+  channel: string;
+  channelKind: SlackChannelKind;
+  channelName: string;
+  threadTs: string | null;
+  title: string;
+  participants: { id: string; name: string }[];
+  messages: SlackInboxMessage[]; // last 30
+  messageCount: number;
+  lastTs: string;
+  lastInboundTs: string | null;
+  lastOutboundTs: string | null;
+  reason: SlackInboxReason;
+  closedAtTs: string | null; // local done; a newer message reopens
+  closedAt: Date | null;
+  project: string | null;
+  projectSource: 'manual' | 'feedback' | null; // sync only fills project when not 'manual'
+  taskRef: string | null;
+  feedbackRef: string | null;
+  checkedAt: Date;
+  createdAt: Date;
+  updatedAt: Date;
+};
+/** per-conversation poll cursor, so a restart resumes instead of refetching */
+export type SlackInboxCursor = {
+  _id: string; // channel id
+  kind: SlackChannelKind;
+  name: string;
+  dmUser: string | null;
+  latestTs: string | null;
+  lastPolledAt: Date | null;
+  scanned: boolean;
+  member: boolean; // still in the owner's users.conversations list
+};

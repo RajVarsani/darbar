@@ -1,7 +1,7 @@
 import { MongoClient, ObjectId } from 'mongodb';
 import type { Collection } from 'mongodb';
 import { config } from './config';
-import type { CtxWatchState, Project, Task, FeedbackDoc, EventDoc, MemoryNode, MemoryEdge, MemoryEpisode } from './types';
+import type { CtxWatchState, Project, Task, FeedbackDoc, EventDoc, MemoryNode, MemoryEdge, MemoryEpisode, SlackThreadDoc, SlackInboxCursor } from './types';
 
 const client = new MongoClient(config.mongoUri);
 export const db = client.db(config.dbName);
@@ -15,6 +15,9 @@ export const CtxWatchEnrollments = db.collection<{ _id: string; enrolledAt: Date
 export const MemoryNodes = db.collection<MemoryNode>('memory_nodes');
 export const MemoryEdges = db.collection<MemoryEdge>('memory_edges');
 export const MemoryEpisodes = db.collection<MemoryEpisode>('memory_episodes');
+export const SlackThreads = db.collection<SlackThreadDoc>('slack_threads');
+export const SlackInboxCursors = db.collection<SlackInboxCursor>('slack_inbox_cursors');
+export const SlackInboxMeta = db.collection<{ _id: string; value: string }>('slack_inbox_meta');
 
 export { ObjectId };
 
@@ -30,6 +33,7 @@ export async function ensureIndexes(colls: {
   Events: Collection<EventDoc>;
   MemoryNodes: Collection<MemoryNode>;
   MemoryEdges: Collection<MemoryEdge>;
+  SlackThreads?: Collection<SlackThreadDoc>;
 }) {
   const { Projects: P, Tasks: T, Feedback: F, Events: E, MemoryNodes: MN, MemoryEdges: ME } = colls;
   await P.createIndex({ capId: 1 }, { unique: true });
@@ -70,11 +74,18 @@ export async function ensureIndexes(colls: {
   // the two directions recall()'s $graphLookup and supersede() walk edges in
   await ME.createIndex({ from: 1, relation: 1 });
   await ME.createIndex({ to: 1, relation: 1 });
+  // DAR-436: the inbox list sorts by recency and filters by project; the refresh rotation walks checkedAt
+  if (colls.SlackThreads) {
+    await colls.SlackThreads.createIndex({ lastTs: -1 });
+    await colls.SlackThreads.createIndex({ project: 1, lastTs: -1 });
+    await colls.SlackThreads.createIndex({ channel: 1 });
+    await colls.SlackThreads.createIndex({ checkedAt: 1 });
+  }
 }
 
 export async function initDb() {
   await client.connect();
-  await ensureIndexes({ Projects, Tasks, Feedback, Events, MemoryNodes, MemoryEdges });
+  await ensureIndexes({ Projects, Tasks, Feedback, Events, MemoryNodes, MemoryEdges, SlackThreads });
 }
 
 const ALPHA = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';

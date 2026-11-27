@@ -10,6 +10,7 @@ import * as linearSync from './linear-sync';
 import { kickT3, setT3Logger, t3LinkFor } from './t3';
 import { ctxGate } from './ctx-gate';
 import { systemStatus } from './system';
+import { configureSlackInbox, listTickets, patchTicket, slackInboxStatus, TICKET_ID } from './slack-inbox';
 import { config, pathPatternError, PATH_PATTERN_FORM, isParkId, MEMORY_NODE_TYPES, slugify } from '@darbar/core';
 import type { FeedbackDoc, ParkedRead, ParkedSummary, Pipeline, Project, ProjectAgent, ProjectProxy, PublishedRoute, Stakeholder, Task, TaskStatus, TaskType, FeedbackStatus, MemoryNode, MemoryEdge, MemoryEdgeSource, MemoryNodeType, MemoryObservation } from '@darbar/core';
 
@@ -1256,6 +1257,49 @@ api.put('/projects/order', async (c) => {
 api.get('/system', async (c) => {
   if (c.req.header('x-forwarded-host')) return c.json({ error: 'system status is local only' }, 403);
   return c.json(await systemStatus());
+});
+
+// DAR-436: the owner's private Slack inbox. Local only, like /system: never through a share link.
+configureSlackInbox({
+  feedbackBySlack: async (channel, ts) => {
+    const fb = await feedbackBySlack(channel, ts);
+    if (!fb) return null;
+    const p = fb.projectId ? await Projects.findOne({ _id: fb.projectId }, { projection: { prefix: 1 } }) : null;
+    return { shortId: fb.shortId, projectPrefix: p?.prefix ?? null };
+  },
+  trackedThreads: async (since) => (await Feedback.find(
+    { 'slack.channel': { $type: 'string' }, createdAt: { $gte: since } },
+    { projection: { slack: 1 } },
+  ).toArray()).flatMap((f) => (f.slack ? [{ channel: f.slack.channel, ts: f.slack.ts }] : [])),
+});
+const SLACK_INBOX_LOCAL = 'the Slack inbox is local only';
+api.get('/slack-inbox', async (c) => {
+  if (c.req.header('x-forwarded-host')) return c.json({ error: SLACK_INBOX_LOCAL }, 403);
+  const status = slackInboxStatus();
+  if (!status.enabled) return c.json({ enabled: false, status, tickets: [], names: {}, projects: [] });
+  const ref = c.req.query('project');
+  let prefix: string | null = null;
+  if (ref) {
+    const p = await resolveProject(ref);
+    if (!p) return c.json({ error: 'project not found' }, 404);
+    prefix = p.prefix;
+  }
+  return c.json({ enabled: true, status, ...(await listTickets(prefix)) });
+});
+api.patch('/slack-inbox/:id', async (c) => {
+  if (c.req.header('x-forwarded-host')) return c.json({ error: SLACK_INBOX_LOCAL }, 403);
+  if (!slackInboxStatus().enabled) return c.json({ enabled: false, error: 'the Slack inbox is off: SLACK_USER_TOKEN is not set' }, 409);
+  const id = c.req.param('id');
+  if (!TICKET_ID.test(id)) return c.json({ error: 'malformed ticket id' }, 400);
+  const b = await readBody(c);
+  if (!b) return c.json({ error: 'body must be a JSON object' }, 400);
+  const errs = typeErrors(b, { done: 'string', project: 'string|null', taskRef: 'string|null' });
+  if (errs.length) return c.json({ error: errs.join('; ') }, 400);
+  const done = str(b.done), project = strOrNull(b.project), taskRef = strOrNull(b.taskRef);
+  if (done === undefined && project === undefined && taskRef === undefined) return c.json({ error: 'nothing to update: send done, project or taskRef' }, 400);
+  const r = await patchTicket(id, { done, project, taskRef });
+  if (r.status !== 200) return c.json({ error: r.error }, r.status);
+  return c.json(r.ticket);
 });
 
 // ---------- the config write path ----------
@@ -2785,10 +2829,11 @@ api.get('/feedback/pending', async (c) => {
 });
 
 // thread-root lookup for the bot's reopen flow: ANY status, not just pending
+const feedbackBySlack = (channel: string, ts: string) => Feedback.findOne({ 'slack.channel': channel, 'slack.ts': ts });
 api.get('/feedback/by-slack', async (c) => {
   const channel = c.req.query('channel'), ts = c.req.query('ts');
   if (!channel || !ts) return c.json({ error: 'channel and ts required' }, 400);
-  const fb = await Feedback.findOne({ 'slack.channel': channel, 'slack.ts': ts });
+  const fb = await feedbackBySlack(channel, ts);
   if (!fb) return c.json({ error: 'not found' }, 404);
   return c.json(fb);
 });

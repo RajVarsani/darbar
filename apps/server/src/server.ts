@@ -3,6 +3,7 @@ import { api, reconcileAllProxies } from './api';
 import { startMemoryInboxWatcher } from './memory-inbox';
 import { startLinearSync } from './linear-sync';
 import { startT3Outbox } from './t3';
+import { startSlackInbox } from './slack-inbox';
 import { initDb, config, db } from '@darbar/core';
 
 const app = new Hono();
@@ -69,6 +70,12 @@ app.get('/files/:name', async (c) => {
 // so this page 403s through the tunnel by construction
 const homePath = new URL('../web/home.html', import.meta.url).pathname;
 app.get('/', async (c) => c.html(await Bun.file(homePath).text()));
+// DAR-436: the private Slack inbox page; 403 for anything the proxy marked as public
+const inboxPath = new URL('../web/inbox.html', import.meta.url).pathname;
+app.get('/inbox', async (c) => {
+  if (c.req.header('x-forwarded-host')) return c.text('the Slack inbox is local only', 403);
+  return c.html(await Bun.file(inboxPath).text());
+});
 
 await initDb();
 // converge the proxy route table against every project doc, in both directions. routes.json survives
@@ -96,6 +103,7 @@ startMemoryInboxWatcher();
 // DAR-266: mirror linear-native projects to Linear. No key = one log line and every hook a no-op.
 startLinearSync();
 startT3Outbox();
+startSlackInbox();
 
 // Bare SIGTERM with no handler kills immediately and drops in-flight requests (verified).
 // server.stop() drains: stops taking new connections, finishes what's in flight, then resolves.

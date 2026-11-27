@@ -28,6 +28,11 @@ export const config = {
   linearApiKey: env.LINEAR_API_KEY || '',
   linearApiUrl: env.LINEAR_API_URL || 'https://api.linear.app/graphql',
   linearPollMs: Number(env.LINEAR_POLL_MS || 120_000),
+  // DAR-436: owner's user token for the read-only Slack inbox; absent = inbox off
+  slackUserToken: env.SLACK_USER_TOKEN || '',
+  slackInboxPollMs: Number(env.SLACK_INBOX_POLL_MS || 60_000),
+  slackInboxBackfillDays: Number(env.SLACK_INBOX_BACKFILL_DAYS || 14),
+  slackInboxCallsPerMin: Number(env.SLACK_INBOX_CALLS_PER_MIN || 30),
   anthropicApiKey: env.ANTHROPIC_API_KEY || '',
   gabbarModel: env.GABBAR_MODEL || 'claude-opus-5',
   gabbarTriageModel: env.GABBAR_TRIAGE_MODEL || 'claude-haiku-4-5',
