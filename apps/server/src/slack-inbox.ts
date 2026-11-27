@@ -4,6 +4,7 @@ import { config, SlackThreads, SlackInboxCursors, SlackInboxMeta, Projects, Task
 import type { SlackChannelKind, SlackInboxCursor, SlackInboxMessage, SlackInboxReaction, SlackInboxReason, SlackInboxState, SlackInboxTriage, SlackInboxVia, SlackThreadDoc } from '@darbar/core';
 import { triagePass, triageStats, triageWarnings, validTriage } from './slack-triage';
 import { configureForward, ensureCutoff, forwardPass, forwardStats, forwardTicket, forwardWarnings, pickProject, routeCtx } from './slack-forward';
+import { workItemEvidence } from './slack-work-item';
 
 // ---------- pure derived state (unit-tested) ----------
 const tsNum = (ts: string | null | undefined) => (ts ? Number(ts) : 0);
@@ -612,9 +613,10 @@ export async function syncOnce() {
 // ---------- API helpers (routes live in api.ts) ----------
 const DONE_VISIBLE_DAYS = 7;
 type Ctx = Awaited<ReturnType<typeof routeCtx>>;
-const present = (t: SlackThreadDoc, ctx?: Ctx) => ({
+const present = (t: SlackThreadDoc, ctx: Ctx) => ({
   ...t, id: t._id, state: ticketState(t), untriaged: !validTriage(t),
-  suggestedProject: ctx ? pickProject(t, ctx)?.project ?? null : null,
+  ...workItemEvidence(t, ctx.active),
+  suggestedProject: pickProject(t, ctx)?.project ?? null,
   override: t.closedAtTs && tsNum(t.closedAtTs) >= tsNum(t.lastTs) ? 'done' as const : t.reopenedAtTs && tsNum(t.reopenedAtTs) >= tsNum(t.lastTs) ? 'reopened' as const : null,
 });
 export async function listTickets(project: string | null) {
