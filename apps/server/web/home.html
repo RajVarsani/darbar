@@ -36,6 +36,13 @@
   .brand-mark{width:30px;height:30px;display:grid;place-items:center;border-radius:3px;
     background:var(--lime);color:var(--ink);font:800 16px/1 var(--mono)}
   .local{font:600 10px/1.2 var(--mono);color:var(--dark-muted)}
+  .mast-left{display:grid;grid-auto-flow:column;align-items:center;gap:22px}
+  .nav{display:grid;grid-auto-flow:column;align-items:center;gap:4px;font:600 11px/1 var(--mono)}
+  .nav a{padding:6px 8px;border-radius:3px;color:var(--dark-muted);text-decoration:none;transition:background-color .15s,color .15s}
+  .nav a:hover{color:var(--dark-text);background:#ffffff14}
+  .nav a[aria-current="page"]{color:var(--ink);background:var(--lime)}
+  .nav .dot{color:var(--dark-line)}
+  .nav a:focus-visible{outline-color:var(--lime)}
   .intro{padding:23px 0 18px}
   .intro h1{font-size:clamp(32px,4vw,48px);font-weight:600;line-height:1.05;letter-spacing:-.05em}
   .workspace{display:grid;grid-template-columns:minmax(0,1fr) minmax(220px,256px);gap:clamp(16px,2.2vw,28px);align-items:start}
@@ -173,7 +180,10 @@
 </head>
 <body>
 <header class="masthead">
-  <div class="brand"><span class="brand-mark" aria-hidden="true">D</span>Darbar</div>
+  <div class="mast-left">
+    <div class="brand"><span class="brand-mark" aria-hidden="true">D</span>Darbar</div>
+    <nav class="nav" aria-label="Console"><a href="/" aria-current="page">Projects</a><span class="dot" aria-hidden="true">·</span><a href="/inbox">Inbox</a></nav>
+  </div>
   <span class="local" title="The console and full API are accessible only on this machine.">Local console</span>
 </header>
 <div class="shell">
@@ -228,6 +238,7 @@ function cardInner(p, i) {
   const t3Item = t3 ? `<a href="${esc(t3)}">Open in T3</a>` : '';
   const linearItem = p.linearUrl ? `<a href="${esc(p.linearUrl)}" target="_blank" rel="noopener">Open in Linear</a>` : '';
   const shareItem = `<a href="${esc(p.boardUrl)}" target="_blank" rel="noopener">Share link</a>`;
+  const inboxItem = `<a href="/inbox?project=${encodeURIComponent(p.prefix)}">Slack inbox</a>`;
   const repos = p.repos ?? [];
   const repoLabel = repos.length ? `${repos.length} ${repos.length === 1 ? 'repository' : 'repositories'}` : '';
   return `<div class="line">
@@ -245,7 +256,7 @@ function cardInner(p, i) {
         <div class="metric"><span class="metric-label">T3 context</span><div class="context-cell"><div data-context-slot data-project="${esc(p.prefix)}" data-thread="${esc(p.t3ThreadId)}"></div>${t3Link}</div></div>
         <button type="button" class="menu-trigger" data-action="toggle-menu" aria-expanded="false" aria-label="Actions for ${esc(p.name)}">&#8943;</button>
       </div>
-      <div class="card-menu" hidden>${t3Item}${linearItem}${shareItem}<button type="button" data-action="open-archive">Archive</button></div>
+      <div class="card-menu" hidden>${t3Item}${linearItem}${inboxItem}${shareItem}<button type="button" data-action="open-archive">Archive</button></div>
       <div class="archive-panel" hidden>
         <label class="archive-label" for="reason-${esc(p.prefix)}">Reason (optional)</label>
         <input type="text" class="archive-reason" id="reason-${esc(p.prefix)}" placeholder="Why are you archiving this project?">

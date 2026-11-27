@@ -1,0 +1,497 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Darbar · inbox</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231c1c1c'/%3E%3Cpath fill-rule='evenodd' d='M8 7h8.5c5 0 7.5 3.8 7.5 9s-2.5 9-7.5 9H8V7zm4.5 4.5v9H16c2.6 0 3.7-1.7 3.7-4.5s-1.1-4.5-3.7-4.5h-3.5z' fill='%23d8ff7c'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink:#20261f;--paper:#f4f4ed;--surface:#fffef8;--tint:#eaece2;--line:#d2d7ca;
+    --muted:#515b4f;--quiet:#5e685c;--green:#315b44;--lime:#d8ff7c;--lime-pale:#eef7d5;
+    --dark:#202c24;--dark-line:#455349;--dark-text:#eff2e9;--dark-muted:#bcc8ba;
+    --edge:clamp(16px,3.2vw,54px);
+    --sans:'IBM Plex Sans',-apple-system,sans-serif;
+    --mono:'JetBrains Mono',ui-monospace,'SF Mono',Menlo,monospace;
+    --warn:#75480c;--warn-bg:#f6e8c9;--danger:#8c3e32;--danger-bg:#faeae4;
+    --panel-w:min(520px,100vw);
+  }
+  *,*::before,*::after{box-sizing:border-box}
+  *{margin:0}
+  [hidden]{display:none!important}
+  body{background:var(--paper);color:var(--ink);font:14px/1.45 var(--sans);padding-bottom:54px;-webkit-font-smoothing:antialiased}
+  a{color:inherit}
+  button,input,select{font:inherit;color:inherit}
+  button{cursor:pointer}
+  button:disabled{opacity:.55;cursor:default}
+  :focus-visible{outline:2px solid var(--green);outline-offset:3px}
+  .shell{max-width:1720px;margin-inline:auto;padding-inline:var(--edge)}
+
+  .masthead{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px 22px;min-height:57px;padding-inline:var(--edge);
+    background:var(--dark);color:var(--dark-text)}
+  .brand{display:inline-grid;grid-auto-flow:column;align-items:center;gap:9px;font:700 15px/1 var(--mono);letter-spacing:-.045em;white-space:nowrap;text-decoration:none}
+  .brand-mark{width:30px;height:30px;display:grid;place-items:center;border-radius:3px;background:var(--lime);color:var(--ink);font:800 16px/1 var(--mono)}
+  .nav{display:grid;grid-auto-flow:column;justify-content:start;align-items:center;gap:4px;font:600 11px/1 var(--mono)}
+  .nav a{padding:6px 8px;border-radius:3px;color:var(--dark-muted);text-decoration:none;transition:background-color .15s,color .15s}
+  .nav a:hover{color:var(--dark-text);background:#ffffff14}
+  .nav a[aria-current="page"]{color:var(--ink);background:var(--lime)}
+  .nav .dot{color:var(--dark-line)}
+  .nav a:focus-visible{outline-color:var(--lime)}
+  .local{font:600 10px/1.2 var(--mono);color:var(--dark-muted)}
+
+  .intro{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:10px 20px;padding:23px 0 14px}
+  .intro h1{font-size:clamp(32px,4vw,48px);font-weight:600;line-height:1.05;letter-spacing:-.05em}
+  .sync{display:grid;grid-auto-flow:column;align-items:center;gap:8px;justify-content:end;font:500 11px/1.3 var(--mono);color:var(--muted)}
+  .signal{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--green)}
+  .signal.warn{background:var(--warn)}
+  .signal.down{background:var(--danger)}
+  .signal.idle{background:var(--line)}
+
+  .strip{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 16px;align-items:center;padding:9px 12px;border-top:2px solid var(--ink);
+    background:var(--surface);border-inline:1px solid var(--line);border-bottom:1px solid var(--line);font:500 11px/1.4 var(--mono);color:var(--muted)}
+  .strip strong{color:var(--ink);font-weight:700}
+  .coverage{min-width:0}
+  .backfill{display:grid;grid-template-columns:auto 96px;align-items:center;gap:8px;white-space:nowrap}
+  .meter{position:relative;height:4px;border-radius:1px;background:#dfdfd3;overflow:hidden}
+  .meter i{display:block;width:var(--level);height:100%;background:var(--green);transition:width .4s ease}
+  .notice{padding:8px 12px;border-inline:1px solid var(--line);border-bottom:1px solid var(--line);font-size:12px}
+  .notice.warn{background:var(--warn-bg);color:var(--warn)}
+  .notice.bad{background:var(--danger-bg);color:var(--danger)}
+
+  .filters{display:grid;grid-template-columns:auto minmax(150px,220px) minmax(160px,300px);gap:10px;align-items:center;justify-content:start;padding:12px 0}
+  .seg{display:grid;grid-auto-flow:column;gap:2px;padding:2px;border:1px solid var(--line);border-radius:5px;background:var(--surface)}
+  .seg button{padding:5px 10px;border:0;border-radius:3px;background:none;font:600 11px/1.2 var(--mono);color:var(--muted);transition:background-color .15s,color .15s}
+  .seg button:hover{background:var(--tint);color:var(--ink)}
+  .seg button[aria-pressed="true"]{background:var(--ink);color:var(--lime)}
+  .seg .n{margin-left:5px;font-weight:500;opacity:.75}
+  .field{width:100%;padding:6px 9px;border:1px solid var(--line);border-radius:4px;background:var(--surface);font-size:13px;transition:border-color .15s}
+  .field:hover{border-color:#b9c0b0}
+  .field:focus-visible{outline-offset:0;border-color:var(--green)}
+
+  .board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(12px,1.6vw,20px);align-items:start}
+  .col{display:grid;gap:0;min-width:0}
+  .col-head{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;padding:9px 12px;border-top:2px solid var(--ink);background:var(--surface);
+    border-inline:1px solid var(--line);border-bottom:1px solid var(--line)}
+  .col-head h2{font:700 12px/1.3 var(--mono)}
+  .col-head .count{font:600 11px/1.3 var(--mono);color:var(--muted)}
+  .col[data-col="needs_reply"] .count.has{display:inline-block;min-width:23px;padding:2px 5px;text-align:center;background:var(--lime);color:var(--ink);border-radius:3px}
+  .col-sub{padding:5px 12px;border-inline:1px solid var(--line);background:var(--tint);font:500 10px/1.3 var(--mono);color:var(--quiet)}
+  .cards{display:grid;gap:8px;padding-top:8px}
+  .empty{padding:20px 12px;border:1px dashed var(--line);border-radius:4px;color:var(--muted);font-size:13px;text-align:center}
+  .skeleton{height:118px;border:1px solid var(--line);border-radius:4px;background:linear-gradient(90deg,var(--surface),var(--tint),var(--surface));background-size:200% 100%;animation:shimmer 1.4s linear infinite}
+  @keyframes shimmer{to{background-position:-200% 0}}
+
+  .card{position:relative;display:grid;gap:6px;padding:10px 12px 11px;border:1px solid var(--line);border-radius:4px;background:var(--surface);
+    transition:border-color .15s,background-color .15s,box-shadow .15s}
+  .card:hover{border-color:#a9b29f;background:#fcfaef}
+  .card.selected{border-color:var(--ink);box-shadow:inset 3px 0 0 var(--green)}
+  .card-top{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:baseline}
+  .where{min-width:0;font:700 11px/1.3 var(--mono);color:var(--green);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .age{font:500 10px/1.3 var(--mono);color:var(--quiet);white-space:nowrap}
+  .open{all:unset;cursor:pointer;font-size:14px;font-weight:600;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+  .open::after{content:'';position:absolute;inset:0;border-radius:4px}
+  .open:focus-visible::after{outline:2px solid var(--green);outline-offset:-2px}
+  .card:hover .open{text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--line)}
+  .snippet{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px;align-items:baseline;font-size:12px;color:var(--muted)}
+  .snippet .txt{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+  .from{font:600 10px/1.3 var(--mono);color:var(--quiet);white-space:nowrap}
+  .via{display:inline-block;padding:1px 5px;border-radius:3px;font:700 9px/1.4 var(--mono);white-space:nowrap}
+  .via.raj{background:var(--ink);color:var(--lime)}
+  .via.gabbar{background:var(--lime-pale);color:var(--green);border:1px solid #c6dca0}
+  .card-foot{display:grid;grid-auto-flow:column;justify-content:start;align-items:center;gap:6px;min-width:0}
+  .meta{font:500 10px/1.3 var(--mono);color:var(--quiet);white-space:nowrap}
+  .chip{position:relative;z-index:2;display:inline-block;padding:1px 5px;border:1px solid var(--line);border-radius:3px;font:600 10px/1.4 var(--mono);color:var(--green);
+    text-decoration:none;white-space:nowrap;background:var(--surface);transition:border-color .15s,background-color .15s}
+  a.chip:hover{border-color:var(--green);background:var(--lime-pale)}
+  .chip.reason{color:var(--quiet);background:var(--tint);border-color:transparent}
+
+  .scrim{position:fixed;inset:0;z-index:20;background:#20261f33;opacity:0;pointer-events:none;transition:opacity .2s}
+  .scrim.on{opacity:1;pointer-events:auto}
+  .panel{position:fixed;z-index:21;top:0;right:0;bottom:0;width:var(--panel-w);display:grid;grid-template-rows:auto auto minmax(0,1fr);
+    background:var(--paper);border-left:1px solid var(--ink);box-shadow:-12px 0 28px #2328201f;transform:translateX(102%);visibility:hidden;
+    transition:transform .24s cubic-bezier(.2,.7,.2,1),visibility 0s linear .24s}
+  .panel.on{transform:none;visibility:visible;transition:transform .24s cubic-bezier(.2,.7,.2,1)}
+  .panel-head{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 12px;align-items:start;padding:14px 16px 12px;background:var(--surface);border-bottom:1px solid var(--line)}
+  .panel-head .where{font-size:12px}
+  .panel-head h2{grid-column:1;font-size:17px;font-weight:600;line-height:1.3;letter-spacing:-.02em;overflow-wrap:anywhere}
+  .panel-head .sub{grid-column:1;font:500 10px/1.4 var(--mono);color:var(--quiet)}
+  .close{grid-column:2;grid-row:1/span 2;display:grid;place-items:center;width:32px;height:32px;padding:0;border:1px solid var(--line);border-radius:4px;background:var(--surface);font:700 16px/1 var(--mono);transition:background-color .15s}
+  .close:hover{background:var(--tint)}
+  .panel-tools{display:grid;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line);background:var(--surface)}
+  .actions{display:grid;grid-auto-flow:column;justify-content:start;gap:8px}
+  .btn{display:inline-grid;place-items:center;padding:6px 11px;border:1px solid var(--line);border-radius:4px;background:var(--surface);font-size:13px;font-weight:500;text-decoration:none;transition:background-color .15s,border-color .15s}
+  .btn:hover{background:var(--tint)}
+  .btn.primary{background:var(--ink);color:var(--lime);border-color:var(--ink)}
+  .btn.primary:hover{background:var(--green);border-color:var(--green)}
+  .link-form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.8fr) auto;gap:8px;align-items:end}
+  .link-form label{display:grid;gap:4px;font:600 10px/1.2 var(--mono);color:var(--muted)}
+  .form-note{font-size:12px;color:var(--muted)}
+  .form-note.bad{color:var(--danger)}
+  .chips{display:grid;grid-auto-flow:column;justify-content:start;gap:6px}
+  .thread{overflow-y:auto;padding:12px 16px 24px;display:grid;align-content:start;gap:8px;overscroll-behavior:contain}
+  .msg{display:grid;gap:4px;padding:9px 11px;border:1px solid var(--line);border-radius:4px;background:var(--surface)}
+  .msg.out{background:var(--lime-pale);border-color:#d4e6b4}
+  .msg-head{display:grid;grid-template-columns:auto auto minmax(0,1fr);gap:6px;align-items:baseline}
+  .msg-head b{font-size:12px}
+  .msg-head time{justify-self:end;font:500 10px/1.3 var(--mono);color:var(--quiet)}
+  .msg-text{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}
+  .more{font:500 10px/1.3 var(--mono);color:var(--quiet);text-align:center;padding:4px}
+  .off{display:grid;gap:8px;max-width:560px;padding:22px;border:1px solid var(--line);border-top:2px solid var(--ink);border-radius:0 0 4px 4px;background:var(--surface)}
+  .off h2{font-size:18px;font-weight:600}
+  .off code{font:600 12px/1.4 var(--mono);background:var(--tint);padding:1px 4px;border-radius:3px}
+
+  @media(max-width:1050px){.filters{grid-template-columns:1fr 1fr}.seg{grid-column:1/-1;justify-content:start;overflow-x:auto}}
+  @media(max-width:700px){
+    .masthead{grid-template-columns:auto minmax(0,1fr)}.local{display:none}
+    .intro{grid-template-columns:1fr}.sync{justify-content:start}
+    .strip{grid-template-columns:1fr}
+    .filters{grid-template-columns:1fr}
+    .board{grid-template-columns:minmax(0,1fr)}
+    .link-form{grid-template-columns:1fr 1fr}.link-form .btn{grid-column:1/-1}
+  }
+  @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<header class="masthead">
+  <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">D</span>Darbar</a>
+  <nav class="nav" aria-label="Console"><a href="/">Projects</a><span class="dot" aria-hidden="true">·</span><a href="/inbox" aria-current="page">Inbox</a></nav>
+  <span class="local" title="The console and full API are accessible only on this machine.">Local console</span>
+</header>
+<div class="shell">
+  <main>
+    <div class="intro"><h1>Slack inbox</h1><div class="sync" id="sync" role="status"><i class="signal idle" aria-hidden="true"></i><span>Loading…</span></div></div>
+    <div id="off" hidden></div>
+    <div id="live">
+      <div class="strip"><span class="coverage" id="coverage">Reading sync status…</span><span class="backfill" id="backfill" hidden></span></div>
+      <div id="notice" class="notice" role="alert" hidden></div>
+      <div class="filters">
+        <div class="seg" role="group" aria-label="Filter by kind" id="seg"></div>
+        <select class="field" id="project" aria-label="Project"></select>
+        <input class="field" id="q" type="search" placeholder="Filter by person, channel or text" aria-label="Text filter" autocomplete="off">
+      </div>
+      <div class="board" id="board"></div>
+    </div>
+  </main>
+</div>
+<div class="scrim" id="scrim"></div>
+<aside class="panel" id="panel" role="dialog" aria-modal="false" aria-labelledby="p-title" tabindex="-1">
+  <div class="panel-head">
+    <span class="where" id="p-where"></span>
+    <button type="button" class="close" id="p-close" aria-label="Close panel">&times;</button>
+    <h2 id="p-title"></h2>
+    <span class="sub" id="p-sub"></span>
+  </div>
+  <div class="panel-tools">
+    <div class="actions"><a class="btn" id="p-slack" href="#">Open in Slack</a><button type="button" class="btn primary" id="p-done"></button></div>
+    <div class="chips" id="p-chips"></div>
+    <form class="link-form" id="p-form">
+      <label>Project<select class="field" id="p-project"></select></label>
+      <label>Task<input class="field" id="p-task" placeholder="e.g. DAR-12" autocomplete="off" spellcheck="false"></label>
+      <button type="submit" class="btn">Save link</button>
+    </form>
+    <p class="form-note" id="p-note" role="status" hidden></p>
+  </div>
+  <div class="thread" id="p-thread" aria-label="Messages"></div>
+</aside>
+<script>
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const COLS = [
+  { key: 'needs_reply', label: 'Needs my reply', sub: 'Last message is from someone else', empty: 'Nothing needs your reply.' },
+  { key: 'waiting', label: 'Waiting on them', sub: 'You or Gabbar spoke last', empty: 'Nobody owes you a reply.' },
+  { key: 'done', label: 'Done', sub: 'Marked done, last 7 days', empty: 'Nothing marked done this week.' },
+];
+const FILTERS = [
+  { key: 'all', label: 'All', test: () => true },
+  { key: 'dm', label: 'DMs', test: t => t.channelKind === 'im' || t.channelKind === 'mpim' },
+  { key: 'mention', label: 'Mentions', test: t => t.reason === 'mention' },
+  { key: 'thread', label: 'Threads', test: t => (t.channelKind === 'channel' || t.channelKind === 'group') && t.reason !== 'pr_review' },
+  { key: 'pr', label: 'PR reviews', test: t => t.reason === 'pr_review' },
+];
+const REASON = { dm: 'DM', mention: 'Mention', participant: 'Thread', tracked: 'Tracked', pr_review: 'PR review' };
+const params = new URLSearchParams(location.search);
+const state = { data: null, filter: 'all', project: (params.get('project') || '').toUpperCase(), q: '', openId: null, loaded: false, error: null };
+const $ = id => document.getElementById(id);
+
+function rel(ts) {
+  const s = Math.max(0, Date.now() / 1000 - Number(ts));
+  if (s < 60) return 'now';
+  if (s < 3600) return `${Math.floor(s / 60)}m`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h`;
+  return `${Math.floor(s / 86400)}d`;
+}
+const absTime = ts => new Date(Number(ts) * 1000).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+// escaped text with <@U…> shown as @name; still no markup from Slack reaches the page
+function text(s) {
+  const names = state.data?.names || {};
+  return esc(s).replace(/&lt;@([UW][A-Z0-9]+)&gt;/g, (m, id) => `@${esc(names[id] || id)}`);
+}
+const capOf = prefix => (state.data?.projects || []).find(p => p.prefix === prefix)?.capId;
+const viaChip = v => v === 'raj' ? '<span class="via raj">Raj</span>' : v === 'gabbar' ? '<span class="via gabbar">Gabbar</span>' : '';
+const kindLabel = t => t.channelKind === 'im' ? 'DM' : t.channelKind === 'mpim' ? 'Group DM' : t.channelKind === 'group' ? 'Private channel' : 'Channel';
+
+function chips(t) {
+  const out = [];
+  if (t.project) {
+    const cap = capOf(t.project);
+    out.push(cap ? `<a class="chip" href="/p/${encodeURIComponent(cap)}" title="Open the ${esc(t.project)} board">${esc(t.project)}</a>` : `<span class="chip">${esc(t.project)}</span>`);
+  }
+  if (t.taskRef) out.push(`<span class="chip" title="Linked task">${esc(t.taskRef)}</span>`);
+  if (t.feedbackRef) {
+    const cap = t.project && capOf(t.project);
+    out.push(cap ? `<a class="chip" href="/p/${encodeURIComponent(cap)}" title="Feedback row on the board">${esc(t.feedbackRef)}</a>` : `<span class="chip">${esc(t.feedbackRef)}</span>`);
+  }
+  return out.join('');
+}
+
+function cardHtml(t) {
+  const last = t.messages[t.messages.length - 1] || {};
+  const from = last.via ? viaChip(last.via) : `<span class="from">${esc(last.userName || '')}</span>`;
+  return `<article class="card${state.openId === t.id ? ' selected' : ''}" data-id="${esc(t.id)}">
+    <div class="card-top"><span class="where" title="${esc(kindLabel(t))}">${esc(t.channelName)}</span><time class="age" title="${esc(absTime(t.lastTs))}">${esc(rel(t.lastTs))}</time></div>
+    <button type="button" class="open" data-open="${esc(t.id)}">${text(t.title || '(no text)')}</button>
+    <div class="snippet">${from}<span class="txt">${text(last.text || '')}</span></div>
+    <div class="card-foot"><span class="meta">${esc(t.messageCount)} msg${t.messageCount === 1 ? '' : 's'}</span><span class="chip reason">${esc(REASON[t.reason] || t.reason)}</span>${chips(t)}</div>
+  </article>`;
+}
+
+function visible() {
+  const f = FILTERS.find(x => x.key === state.filter);
+  const q = state.q.trim().toLowerCase();
+  return (state.data?.tickets || []).filter(t => f.test(t) && (!q || [t.title, t.channelName, ...t.participants.map(p => p.name), ...t.messages.map(m => m.text)].join('\n').toLowerCase().includes(q)));
+}
+
+function drawSeg() {
+  const all = state.data?.tickets || [];
+  $('seg').innerHTML = FILTERS.map(f => `<button type="button" data-filter="${f.key}" aria-pressed="${state.filter === f.key}">${esc(f.label)}<span class="n">${all.filter(f.test).length}</span></button>`).join('');
+}
+
+function drawBoard() {
+  const board = $('board');
+  if (!state.loaded) {
+    board.innerHTML = COLS.map(c => `<section class="col"><div class="col-head"><h2>${esc(c.label)}</h2><span class="count"></span></div><div class="cards"><div class="skeleton"></div><div class="skeleton"></div></div></section>`).join('');
+    return;
+  }
+  const list = visible();
+  const st = state.data.status;
+  const filtering = state.filter !== 'all' || state.q.trim();
+  board.innerHTML = COLS.map(c => {
+    const items = list.filter(t => t.state === c.key);
+    const empty = filtering ? 'No matches for this filter.' : (!st.backfillComplete && c.key !== 'done' ? 'Still backfilling. Tickets appear as conversations are read.' : c.empty);
+    return `<section class="col" data-col="${c.key}" aria-labelledby="h-${c.key}">
+      <div class="col-head"><h2 id="h-${c.key}">${esc(c.label)}</h2><span class="count${items.length ? ' has' : ''}">${items.length}</span></div>
+      <div class="col-sub">${esc(c.sub)}</div>
+      <div class="cards">${items.length ? items.map(cardHtml).join('') : `<p class="empty">${esc(empty)}</p>`}</div>
+    </section>`;
+  }).join('');
+}
+
+function drawProjects() {
+  const ps = state.data?.projects || [];
+  const sel = $('project');
+  const want = state.project;
+  sel.innerHTML = `<option value="">All projects</option>` + ps.map(p => `<option value="${esc(p.prefix)}">${esc(p.prefix)} · ${esc(p.name)}</option>`).join('');
+  sel.value = ps.some(p => p.prefix === want) ? want : '';
+}
+
+function drawStatus() {
+  const sync = $('sync');
+  if (state.error && !state.data) {
+    sync.innerHTML = `<i class="signal down" aria-hidden="true"></i><span>Inbox unavailable</span>`;
+    return;
+  }
+  const st = state.data.status;
+  const c = st.counts;
+  const total = c.im.total + c.mpim.total + c.channel.total + c.group.total;
+  const scanned = c.im.scanned + c.mpim.scanned + c.channel.scanned + c.group.scanned;
+  const age = st.lastSyncAt ? Math.round((Date.now() - Date.parse(st.lastSyncAt)) / 1000) : null;
+  const sig = st.lastError ? 'warn' : st.lastSyncAt ? '' : 'idle';
+  const when = age == null ? 'First sync running' : age < 90 ? `Synced ${age}s ago` : `Synced ${Math.round(age / 60)}m ago`;
+  sync.innerHTML = `<i class="signal ${sig}" aria-hidden="true"></i><span>${esc(when)}${state.error ? ' · refresh failed, showing last data' : ''}</span>`;
+  const dms = c.im.total + c.mpim.total;
+  $('coverage').innerHTML = st.searchEnabled
+    ? `<strong>Coverage</strong> last ${esc(st.windowDays)} days: your ${esc(dms)} DMs and group DMs read directly; channel threads you wrote in or were mentioned in, found by workspace search.`
+    : `<strong>Coverage</strong> last ${esc(st.windowDays)} days: your ${esc(dms)} DMs and group DMs and the ${esc(c.channel.total + c.group.total)} channels you are in. Workspace search is off, so channels you are not in are not covered.`;
+  const bf = $('backfill');
+  const bfTotal = st.searchEnabled ? dms : total;
+  const bfDone = st.searchEnabled ? c.im.scanned + c.mpim.scanned : scanned;
+  if (total && !st.backfillComplete) {
+    const pct = Math.round(bfDone / bfTotal * 100);
+    const label = st.searchEnabled ? `Backfill: ${bfDone}/${bfTotal} DMs${st.searchBackfilled ? '' : ', search running'}` : `Backfill ${bfDone}/${bfTotal}`;
+    bf.innerHTML = `<span>${esc(label)}</span><span class="meter" aria-hidden="true"><i style="--level:${pct}%"></i></span>`;
+    bf.hidden = false;
+  } else bf.hidden = true;
+  const n = $('notice');
+  if (st.lastError) { n.className = 'notice warn'; n.textContent = `Last sync failed: ${st.lastError}. Retrying on the next cycle.`; n.hidden = false; }
+  else n.hidden = true;
+}
+
+function drawOff() {
+  $('live').hidden = true;
+  const off = $('off');
+  off.hidden = false;
+  off.innerHTML = `<div class="off"><h2>The Slack inbox is off</h2><p>Set <code>SLACK_USER_TOKEN</code> in <code>.env</code> to the owner's user token and restart the server. The inbox only reads Slack: it never posts, reacts or marks anything read.</p></div>`;
+  $('sync').innerHTML = `<i class="signal idle" aria-hidden="true"></i><span>Off</span>`;
+}
+
+function render() {
+  if (state.data && state.data.enabled === false) { drawOff(); return; }
+  if (state.error && !state.data) {
+    drawStatus();
+    $('coverage').textContent = 'Coverage unknown';
+    const n = $('notice');
+    n.className = 'notice bad';
+    n.innerHTML = `Could not load the inbox: ${esc(state.error)}. <button type="button" class="btn" data-retry>Retry</button>`;
+    n.hidden = false;
+    $('board').innerHTML = '';
+    return;
+  }
+  if (state.data) { drawStatus(); drawSeg(); }
+  drawBoard();
+  if (state.openId) drawPanel(false);
+}
+
+let inflight = null;
+async function load() {
+  if (inflight) return inflight;
+  inflight = (async () => {
+    try {
+      const r = await fetch('/api/slack-inbox' + (state.project ? `?project=${encodeURIComponent(state.project)}` : ''));
+      const data = await r.json().catch(() => null);
+      if (!r.ok || !data) throw new Error((data && data.error) || `request failed (${r.status})`);
+      const first = !state.data;
+      state.data = data; state.error = null; state.loaded = true;
+      if (first) drawProjects();
+    } catch (e) {
+      state.error = String(e.message || e);
+    } finally { inflight = null; }
+    render();
+  })();
+  return inflight;
+}
+
+// ---------- panel ----------
+const panel = $('panel'), scrim = $('scrim');
+let lastFocus = null;
+const ticket = id => (state.data?.tickets || []).find(t => t.id === id);
+
+function slackLink(t) {
+  const team = state.data?.status?.teamId;
+  if (!team) return null;
+  const msg = t.threadTs || t.lastTs;
+  return `slack://channel?team=${encodeURIComponent(team)}&id=${encodeURIComponent(t.channel)}&message=${encodeURIComponent(msg)}`;
+}
+
+function drawPanel(full) {
+  const t = ticket(state.openId);
+  if (!t) { closePanel(); return; }
+  $('p-where').textContent = t.channelName;
+  $('p-title').innerHTML = text(t.title || '(no text)');
+  $('p-sub').textContent = `${kindLabel(t)} · ${REASON[t.reason] || t.reason} · ${t.messageCount} message${t.messageCount === 1 ? '' : 's'} · ${t.state === 'needs_reply' ? 'needs your reply' : t.state === 'waiting' ? 'waiting on them' : 'done'}`;
+  const link = slackLink(t);
+  const a = $('p-slack');
+  if (link) { a.href = link; a.removeAttribute('aria-disabled'); a.hidden = false; } else a.hidden = true;
+  $('p-done').textContent = t.state === 'done' ? 'Reopen' : 'Mark done';
+  $('p-chips').innerHTML = chips(t);
+  $('p-chips').hidden = !$('p-chips').innerHTML;
+  const sel = $('p-project'), task = $('p-task');
+  if (full || (document.activeElement !== sel && document.activeElement !== task && !$('p-form').dataset.dirty)) {
+    sel.innerHTML = `<option value="">No project</option>` + (state.data.projects || []).map(p => `<option value="${esc(p.prefix)}">${esc(p.prefix)} · ${esc(p.name)}</option>`).join('');
+    sel.value = t.project || '';
+    task.value = t.taskRef || '';
+    delete $('p-form').dataset.dirty;
+  }
+  const hidden = Math.max(0, t.messageCount - t.messages.length);
+  const th = $('p-thread');
+  const markup = (hidden ? `<p class="more">${hidden} earlier message${hidden === 1 ? '' : 's'} not stored; open in Slack for the full history</p>` : '')
+    + t.messages.map(m => `<div class="msg${m.via ? ' out' : ''}"><div class="msg-head"><b>${esc(m.userName)}</b>${viaChip(m.via) || '<span></span>'}<time title="${esc(absTime(m.ts))}">${esc(absTime(m.ts))}</time></div><div class="msg-text">${text(m.text)}</div></div>`).join('');
+  if (th.dataset.markup !== markup) {
+    const atEnd = th.scrollHeight - th.scrollTop - th.clientHeight < 40;
+    th.innerHTML = markup; th.dataset.markup = markup;
+    if (full || atEnd) th.scrollTop = th.scrollHeight;
+  }
+}
+
+function openPanel(id) {
+  lastFocus = document.activeElement;
+  state.openId = id;
+  $('p-note').hidden = true;
+  delete $('p-form').dataset.dirty;
+  document.querySelectorAll('.card.selected').forEach(c => c.classList.remove('selected'));
+  document.querySelector(`.card[data-id="${CSS.escape(id)}"]`)?.classList.add('selected');
+  drawPanel(true);
+  panel.classList.add('on'); scrim.classList.add('on');
+  $('p-close').focus();
+}
+function closePanel() {
+  if (!panel.classList.contains('on') && !state.openId) return;
+  const id = state.openId;
+  state.openId = null;
+  panel.classList.remove('on'); scrim.classList.remove('on');
+  document.querySelectorAll('.card.selected').forEach(c => c.classList.remove('selected'));
+  const back = id && document.querySelector(`[data-open="${CSS.escape(id)}"]`);
+  (back || lastFocus)?.focus?.();
+}
+
+function note(msg, bad) { const n = $('p-note'); n.textContent = msg; n.className = 'form-note' + (bad ? ' bad' : ''); n.hidden = false; }
+
+async function patch(id, body, okMsg) {
+  const btns = panel.querySelectorAll('button');
+  btns.forEach(b => b.disabled = true);
+  try {
+    const r = await fetch(`/api/slack-inbox/${encodeURIComponent(id)}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const data = await r.json().catch(() => null);
+    if (!r.ok) { note((data && data.error) || `request failed (${r.status})`, true); return; }
+    const list = state.data.tickets, i = list.findIndex(t => t.id === id);
+    if (i >= 0 && data) list[i] = data;
+    delete $('p-form').dataset.dirty;
+    if (okMsg) note(okMsg);
+    render(); drawPanel(true);
+    load();
+  } catch (e) { note(String(e.message || e), true); }
+  finally { btns.forEach(b => b.disabled = false); }
+}
+
+// ---------- events ----------
+document.addEventListener('click', e => {
+  const open = e.target.closest('[data-open]');
+  if (open) { openPanel(open.dataset.open); return; }
+  const f = e.target.closest('[data-filter]');
+  if (f) { state.filter = f.dataset.filter; drawSeg(); drawBoard(); return; }
+  if (e.target.closest('[data-retry]')) { load(); }
+});
+scrim.addEventListener('click', closePanel);
+$('p-close').addEventListener('click', closePanel);
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && state.openId) { e.preventDefault(); closePanel(); } });
+$('q').addEventListener('input', e => { state.q = e.target.value; drawBoard(); });
+$('project').addEventListener('change', e => {
+  state.project = e.target.value;
+  const u = new URL(location.href);
+  if (state.project) u.searchParams.set('project', state.project); else u.searchParams.delete('project');
+  history.replaceState(null, '', u);
+  load();
+});
+$('p-done').addEventListener('click', () => {
+  const t = ticket(state.openId);
+  if (t) patch(t.id, { done: t.state === 'done' ? 'false' : 'true' }, t.state === 'done' ? 'Reopened.' : 'Marked done.');
+});
+$('p-form').addEventListener('input', () => { $('p-form').dataset.dirty = '1'; });
+$('p-form').addEventListener('submit', e => {
+  e.preventDefault();
+  const t = ticket(state.openId);
+  if (!t) return;
+  const task = $('p-task').value.trim();
+  patch(t.id, { project: $('p-project').value || null, taskRef: task || null }, 'Link saved.');
+});
+
+render();
+load();
+setInterval(() => { if (!document.hidden) load(); }, 30000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
+</script>
+</body>
+</html>

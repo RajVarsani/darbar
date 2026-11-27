@@ -12,4 +12,17 @@ Hono API + SSE + boards. The ONLY process that touches Mongo or posts Slack repl
 - `web/board.html` — single-file cypherpunk board (lime/ink/beige, JetBrains Mono).
   Every interpolation goes through `esc()`; attachment URLs through `safeUrl()`.
 
+## Slack inbox (DAR-436)
+
+`src/slack-inbox.ts` + `web/inbox.html` at `/inbox`: the owner's Slack conversations as tickets
+(`slack_threads`, one per `${channel}:${threadTs}` or `${channel}:dm`). READ-ONLY against Slack:
+never post, react or mark read. Off without `SLACK_USER_TOKEN`. One sequential loop under a
+sliding-window ceiling (`SLACK_INBOX_CALLS_PER_MIN`, 429 honours Retry-After). With `search:read`
+(exact scope; `search:read.private` is not it) channel threads come from `search.messages`
+(from:me, to:me, owner mention; cursors in `slack_inbox_meta`); DMs and the PR review channel
+are always read with `conversations.history` (cursors in `slack_inbox_cursors`). Without it,
+every conversation the owner is in rotates. State (`needs_reply|waiting|done`) is derived by
+`ticketState()`, never stored. `/inbox`, `GET /api/slack-inbox`, `PATCH /api/slack-inbox/:id`
+are local only (403 on `x-forwarded-host`).
+
 Statuses and types come from `@darbar/core`; add new ones there first.
