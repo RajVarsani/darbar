@@ -22,7 +22,7 @@ import { api, children, feedback, project, req, reset, task, teardown } from './
 // after the harness import on purpose: the harness installs the module mock, and this is the same
 // config object api.ts reads (the mock spreads it by reference), so tests can stub the slack fields
 import { config } from '@darbar/core';
-import { echoedUnchanged } from './api';
+import { appendFeedback, echoedUnchanged, fileFeedback } from './api';
 import { writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -618,6 +618,35 @@ async function watch(capId: string) {
   await settle(); // let the subscription register before the test writes anything
   return { frames, settle, close: async () => { await reader.cancel().catch(() => {}); await pump; } };
 }
+
+test('shared board hides inbox feedback and its activity while local reads retain both', async () => {
+  const p = await project();
+  const stream = await watch(p.capId);
+  try {
+    const row = await fileFeedback({ project: p.prefix, author: 'fixture', body: 'private-marker' },
+      { source: 'slack-inbox', slackInboxTicket: 'fixture' });
+    expect(row.status).toBe(200);
+    const ref = String(row.body.shortId);
+    await appendFeedback(ref, { author: 'fixture', note: 'private-followup' });
+    await feedback({ project: p.prefix, author: 'fixture', body: 'ordinary-marker' });
+    const board = await api.request('/p/' + p.capId, { headers: { 'x-forwarded-host': 'shared.example' } });
+    expect(board.status).toBe(200);
+    const publicText = await board.text();
+    expect(publicText).toContain('ordinary-marker');
+    expect(publicText).not.toContain('private-marker');
+    expect(publicText).not.toContain('private-followup');
+    expect(JSON.stringify((await req('GET', '/feedback/' + ref)).body)).toContain('private-followup');
+    expect(JSON.stringify((await req('GET', '/projects/' + p.prefix + '/events')).body)).toContain('private-followup');
+    await stream.settle();
+    expect(stream.frames.filter(frame => frame.kind === 'delta')).toHaveLength(3);
+    const frames = JSON.stringify(stream.frames);
+    expect(frames).toContain('ordinary-marker');
+    expect(frames).not.toContain('private-marker');
+    expect(frames).not.toContain('private-followup');
+  } finally {
+    await stream.close();
+  }
+});
 
 const snapshot = async (capId: string) => (await req<Client['data'] & Record<string, unknown>>('GET', `/p/${capId}`)).body;
 const asClient = (payload: Record<string, unknown>): Client =>

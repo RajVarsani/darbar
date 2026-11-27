@@ -364,14 +364,28 @@ const projectSig = (bp: unknown) => fnv1a(JSON.stringify(bp));
 async function boardTick(capId: string, projectId: ObjectId, text: string) {
   // nothing connected: the delta would be six queries nobody reads. The bell is what a '*'
   // subscriber (there is none today) would still see, and it costs nothing to keep emitting.
-  if (!liveBoards.get(capId)) return { kind: 'event', text };
+  if (!liveBoards.get(capId)) return { kind: 'event', text: 'Board updated' };
   try {
     return await buildDelta(capId, projectId, text);
   } catch (e) {
     // a delta that cannot be built is not a reason to leave the board unaware that SOMETHING moved
     console.error(`board delta failed (${capId}): ${String(e)} — boards fall back to a full refetch`);
-    return { kind: 'event', text };
+    return { kind: 'event', text: 'Board updated' };
   }
+}
+
+const sharedFeedback = { source: { $ne: 'slack-inbox' as const } };
+
+async function sharedEvents(projectId: ObjectId) {
+  const events = await Events.find({ projectId }).sort({ at: -1 }).limit(config.eventsBoardLimit).toArray();
+  // Historical activity stores feedback references in free text.
+  const refs = events.map(e => e.text.match(/\b[A-Z0-9_-]+-FB-\d+\b/gi) ?? []);
+  const ids = [...new Set(refs.flat())];
+  if (!ids.length) return events;
+  const privateIds = new Set(await Feedback.distinct('shortId', {
+    projectId, source: 'slack-inbox', shortId: { $in: ids },
+  }));
+  return events.filter((_, i) => !refs[i]!.some(id => privateIds.has(id)));
 }
 
 async function buildDelta(capId: string, projectId: ObjectId, text: string) {
@@ -381,11 +395,11 @@ async function buildDelta(capId: string, projectId: ObjectId, text: string) {
   const [changedTasks, taskStamps, changedFb, fbStamps, events, project] = await Promise.all([
     Tasks.find({ projectId, updatedAt: { $gt: since } }).sort({ createdAt: 1 }).toArray(),
     Tasks.find({ projectId }, { projection: { updatedAt: 1 } }).toArray(),
-    Feedback.find({ projectId, updatedAt: { $gt: since } }).sort({ createdAt: -1 }).toArray(),
-    Feedback.find({ projectId }, { projection: { updatedAt: 1 } }).toArray(),
+    Feedback.find({ projectId, ...sharedFeedback, updatedAt: { $gt: since } }).sort({ createdAt: -1 }).toArray(),
+    Feedback.find({ projectId, ...sharedFeedback }, { projection: { updatedAt: 1 } }).toArray(),
     // the same read the board payload does, so the board's own list and this digest agree on which
     // 50 events exist; the new ones are taken from it rather than queried a second time
-    Events.find({ projectId }).sort({ at: -1 }).limit(config.eventsBoardLimit).toArray(),
+    sharedEvents(projectId),
     Projects.findOne({ _id: projectId }),
   ]);
   const seq = (prev?.seq ?? 0) + 1;
@@ -397,7 +411,7 @@ async function buildDelta(capId: string, projectId: ObjectId, text: string) {
     epoch: EPOCH,
     rev: seq,
     prev: prev?.seq ?? 0,
-    text, // what the old frame carried, kept for anything reading the stream by hand
+    text: events.some(event => event.text === text) ? text : 'Board updated',
     // The project is FINGERPRINTED and never sent: its board shape is redacted and sliced, so
     // rebuilding it here would put a second copy of a redaction on a second path. The board holds
     // the same digest from its last full load and refetches the moment the two differ — which also
@@ -2279,8 +2293,8 @@ api.get('/p/:capId', async (c) => {
   const project = boardProject(p);
   const [tasks, feedback, events] = await Promise.all([
     Tasks.find({ projectId: p._id }).sort({ createdAt: 1 }).toArray(),
-    Feedback.find({ projectId: p._id }).sort({ createdAt: -1 }).toArray(),
-    Events.find({ projectId: p._id }).sort({ at: -1 }).limit(config.eventsBoardLimit).toArray(),
+    Feedback.find({ projectId: p._id, ...sharedFeedback }).sort({ createdAt: -1 }).toArray(),
+    sharedEvents(p._id!),
   ]);
   // epoch/rev/projectSig are how the board knows whether a later SSE delta continues from THIS
   // snapshot or has left it behind; the project itself is never sent on a tick, only fingerprinted.
