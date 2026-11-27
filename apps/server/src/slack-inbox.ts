@@ -26,15 +26,22 @@ export type SlackInboxStatus = {
   searchBackfilled: boolean;
   callsLastCycle: number;
   callsPerMin: number;
+  warnings: string[];
 };
 const zero = (): KindCount => ({ total: 0, scanned: 0, hot: 0 });
 const status: SlackInboxStatus = {
   enabled: false, lastSyncAt: null, lastError: null, searchEnabled: false, teamId: null,
   windowDays: config.slackInboxBackfillDays,
   counts: { im: zero(), mpim: zero(), channel: zero(), group: zero() },
-  backfillComplete: false, searchBackfilled: false, callsLastCycle: 0, callsPerMin: config.slackInboxCallsPerMin,
+  backfillComplete: false, searchBackfilled: false, callsLastCycle: 0, callsPerMin: config.slackInboxCallsPerMin, warnings: [],
 };
-export const slackInboxStatus = (): SlackInboxStatus => ({ ...status, enabled: !!config.slackUserToken });
+// sticky: stay until the thing that raised them succeeds; cycle: rebuilt every cycle
+const stickyWarnings = new Map<string, string>();
+const cycleWarnings = new Map<string, string>();
+export const slackInboxStatus = (): SlackInboxStatus => ({
+  ...status, enabled: !!config.slackUserToken, warnings: [...stickyWarnings.values(), ...cycleWarnings.values()],
+});
+const errMsg = (e: unknown) => String(e instanceof Error ? e.message : e);
 
 // api.ts owns the by-slack feedback query; handed in so it is not duplicated here
 type FeedbackHit = { shortId: string; projectPrefix: string | null } | null;
@@ -78,22 +85,54 @@ async function slack(token: string, method: string, params: Record<string, strin
 const user = (method: string, params: Record<string, string> = {}) => slack(config.slackUserToken, method, params).then((r) => r.j);
 const bot = (method: string, params: Record<string, string> = {}) => slack(config.slackBotToken, method, params).then((r) => r.j);
 
+// calls left in this cycle; paging stops at it and the unread rest carries over to the next cycle
+let cycleStart = 0;
+let cycleBudget = Infinity;
+const cycleLeft = () => cycleBudget - (callCount - cycleStart);
+const refreshedThisCycle = new Set<string>();
+function beginCycle(budget: number) {
+  cycleStart = callCount;
+  cycleBudget = budget;
+  refreshedThisCycle.clear();
+  cycleWarnings.clear();
+}
+
+// next page cursor, or '' at the end; a cursor Slack already gave ends the walk instead of looping
+function nextCursor(j: SlackJson, seen: Set<string>, what: string): string {
+  const c: string = j.has_more === false ? '' : j.response_metadata?.next_cursor ?? '';
+  if (!c) return '';
+  if (seen.has(c)) { cycleWarnings.set(`cursor:${what}`, `${what} repeated a page cursor; paging stopped early`); return ''; }
+  seen.add(c);
+  return c;
+}
+
 // ---------- identity + names ----------
 let ownerId = '';
 let ownerHandle = '';
 let botUserId = '';
 const names = new Map<string, string>();
+const NAME_CAP = 5000; // oldest insertion evicted past this
 let namesLoadedAt = 0;
+let namesTriedAt = 0;
 export const nameOf = (id: string) => names.get(id) ?? null;
+function remember(id: string, n: string) {
+  names.delete(id);
+  names.set(id, n);
+  if (names.size > NAME_CAP) names.delete(names.keys().next().value!);
+}
 
 async function loadNames() {
   if (!config.slackBotToken) return;
+  const fresh: [string, string][] = [];
+  const seen = new Set<string>();
   let cursor = '';
   do {
     const j = await bot('users.list', { limit: '200', ...(cursor ? { cursor } : {}) });
-    for (const m of j.members ?? []) names.set(m.id, m.profile?.display_name || m.real_name || m.name || m.id);
-    cursor = j.response_metadata?.next_cursor ?? '';
+    for (const m of j.members ?? []) fresh.push([m.id, m.profile?.display_name || m.real_name || m.name || m.id]);
+    cursor = nextCursor(j, seen, 'users.list');
   } while (cursor);
+  names.clear(); // a full directory replaces the cache, so departed users drop out
+  for (const [id, n] of fresh) remember(id, n);
   namesLoadedAt = Date.now();
 }
 async function resolveName(id: string): Promise<string> {
@@ -103,10 +142,10 @@ async function resolveName(id: string): Promise<string> {
   try {
     const j = await bot('users.info', { user: id });
     const n = j.user?.profile?.display_name || j.user?.real_name || j.user?.name || id;
-    names.set(id, n);
+    remember(id, n);
     return n;
   } catch {
-    names.set(id, id); // do not retry an unresolvable id every cycle
+    remember(id, id); // do not retry an unresolvable id every cycle
     return id;
   }
 }
@@ -142,10 +181,17 @@ const isDm = (k: SlackChannelKind) => k === 'im' || k === 'mpim';
 const windowStart = () => Date.now() / 1000 - config.slackInboxBackfillDays * 86_400;
 const tsStr = (sec: number) => sec.toFixed(6);
 
-async function writeTicket(
-  conv: Conv, threadTs: string | null, all: SlackInboxMessage[], baseReason: SlackInboxReason,
-  existing: SlackThreadDoc | null, extraCount = 0,
-) {
+// cut at a word boundary, never inside a <…> token, and say it was cut
+export function clip(s: string, n = 300): string {
+  if (s.length <= n) return s;
+  let cut = s.slice(0, n);
+  const open = cut.lastIndexOf('<');
+  if (open > cut.lastIndexOf('>')) cut = cut.slice(0, open);
+  return `${cut.replace(/\s+\S*$/, '').trimEnd() || cut}…`;
+}
+
+type WriteOpts = { count?: number; title?: string; checkedAt?: Date };
+async function writeTicket(conv: Conv, threadTs: string | null, all: SlackInboxMessage[], baseReason: SlackInboxReason, existing: SlackThreadDoc | null, opts: WriteOpts = {}) {
   if (!all.length) return;
   all.sort((a, b) => tsNum(a.ts) - tsNum(b.ts));
   const last = all[all.length - 1]!;
@@ -154,33 +200,38 @@ async function writeTicket(
   const fb = threadTs ? await feedbackBySlack(conv.id, threadTs) : null;
   const reason: SlackInboxReason = fb ? 'tracked' : baseReason;
   const now = new Date();
+  // project, projectSource, taskRef and done are never in this $set: a PATCH landing mid-sync keeps them
   const set: Partial<SlackThreadDoc> = {
     channel: conv.id, channelKind: conv.kind, channelName: conv.name, threadTs,
-    title: (threadTs ? all[0]! : messages[0]!).text.slice(0, 300),
-    messages, messageCount: Math.max(all.length + extraCount, messages.length),
+    title: clip(opts.title ?? existing?.title ?? (threadTs ? all[0]! : messages[0]!).text),
+    messages, messageCount: Math.max(opts.count ?? all.length, messages.length),
     lastTs: last.ts, reason, feedbackRef: fb?.shortId ?? existing?.feedbackRef ?? null,
-    checkedAt: now, updatedAt: now, ...summarise(messages),
+    checkedAt: opts.checkedAt ?? now, updatedAt: now, ...summarise(messages),
   };
-  if (fb?.projectPrefix && existing?.projectSource !== 'manual') { set.project = fb.projectPrefix; set.projectSource = 'feedback'; }
   const id = `${conv.id}:${threadTs ?? 'dm'}`;
-  if (existing) await SlackThreads.updateOne({ _id: id }, { $set: set });
-  else await SlackThreads.insertOne({
-    ...(set as Omit<SlackThreadDoc, '_id'>),
-    _id: id, closedAtTs: null, closedAt: null, taskRef: null, createdAt: now,
-    project: set.project ?? null, projectSource: set.projectSource ?? null,
-  });
+  await SlackThreads.updateOne(
+    { _id: id },
+    { $set: set, $unset: { gone: '' }, $setOnInsert: { closedAtTs: null, closedAt: null, taskRef: null, project: null, projectSource: null, createdAt: now } },
+    { upsert: true },
+  );
+  // feedback attribution only where nobody chose by hand; the filter decides, not the stale read above
+  if (fb?.projectPrefix) {
+    await SlackThreads.updateOne({ _id: id, projectSource: { $ne: 'manual' } }, { $set: { project: fb.projectPrefix, projectSource: 'feedback' } });
+  }
 }
 
-async function fetchReplies(channel: string, ts: string): Promise<SlackJson[]> {
-  const out: SlackJson[] = [];
+// replies after `after` (the whole thread when null), paged to the end or until the cycle budget runs out
+async function fetchReplies(channel: string, ts: string, after: string | null): Promise<{ msgs: SlackJson[]; complete: boolean }> {
+  const msgs: SlackJson[] = [];
+  const seen = new Set<string>();
   let cursor = '';
-  for (let page = 0; page < 3; page++) {
-    const j = await user('conversations.replies', { channel, ts, limit: '200', ...(cursor ? { cursor } : {}) });
-    out.push(...(j.messages ?? []));
-    cursor = j.response_metadata?.next_cursor ?? '';
-    if (!cursor || !j.has_more) break;
+  for (let page = 0; ; page++) {
+    if (page > 0 && cycleLeft() <= 0) return { msgs, complete: false };
+    const j = await user('conversations.replies', { channel, ts, limit: '200', ...(after ? { oldest: after } : {}), ...(cursor ? { cursor } : {}) });
+    msgs.push(...(j.messages ?? []));
+    cursor = nextCursor(j, seen, 'conversations.replies');
+    if (!cursor) return { msgs, complete: true };
   }
-  return out;
 }
 
 function channelReason(conv: Conv, msgs: SlackJson[]): SlackInboxReason | null {
@@ -193,54 +244,83 @@ function channelReason(conv: Conv, msgs: SlackJson[]): SlackInboxReason | null {
   return null;
 }
 
-const refreshedThisCycle = new Set<string>();
+// Slack errors that will not heal by retrying the same thread
+const GONE = /thread_not_found|message_not_found|channel_not_found|not_in_channel|is_archived|access_denied|missing_scope/;
+const goneIds = new Set<string>();
+
 async function refreshThread(conv: Conv, threadTs: string, existing: SlackThreadDoc | null, forced?: SlackInboxReason, fallback?: SlackInboxReason) {
   const id = `${conv.id}:${threadTs}`;
-  if (refreshedThisCycle.has(id)) return;
+  if (refreshedThisCycle.has(id) || goneIds.has(id)) return;
   refreshedThisCycle.add(id);
-  const raw = (await fetchReplies(conv.id, threadTs)).filter(keep);
-  if (!raw.length) { if (existing) await SlackThreads.updateOne({ _id: id }, { $set: { checkedAt: new Date() } }); return; }
-  const reason = forced ?? (isDm(conv.kind) ? 'dm' : channelReason(conv, raw)) ?? existing?.reason ?? fallback ?? null;
+  let got: Awaited<ReturnType<typeof fetchReplies>>;
+  try {
+    got = await fetchReplies(conv.id, threadTs, existing?.lastTs ?? null);
+  } catch (e) {
+    if (!GONE.test(errMsg(e))) throw e;
+    goneIds.add(id); // parked so the threads behind it keep refreshing
+    if (existing) await SlackThreads.updateOne({ _id: id }, { $set: { gone: true, checkedAt: new Date() } });
+    return;
+  }
+  const checkedAt = got.complete ? new Date() : new Date(0); // unfinished: first in the next rotation
+  const parent = got.msgs.find((m) => String(m.ts) === threadTs && keep(m)) ?? null;
+  const after = tsNum(existing?.lastTs);
+  const raw = got.msgs.filter((m) => keep(m) && (!existing || tsNum(m.ts) > after));
+  if (!raw.length) { if (existing) await SlackThreads.updateOne({ _id: id }, { $set: { checkedAt } }); return; }
+  const forReason = parent && !raw.includes(parent) ? [parent, ...raw] : raw;
+  const reason = forced ?? (isDm(conv.kind) ? 'dm' : channelReason(conv, forReason)) ?? existing?.reason ?? fallback ?? null;
   if (!reason) return;
-  const parentCount = Number(raw[0]?.reply_count ?? 0) + 1;
-  const msgs = await Promise.all(raw.map(shape));
-  await writeTicket(conv, threadTs, msgs, reason, existing, Math.max(0, parentCount - msgs.length));
+  const fresh = await Promise.all(raw.map(shape));
+  const known = new Set((existing?.messages ?? []).map((m) => m.ts));
+  const added = fresh.filter((m) => !known.has(m.ts));
+  const merged = [...(existing?.messages ?? []), ...added];
+  const count = parent?.reply_count !== undefined
+    ? Number(parent.reply_count) + 1
+    : (existing?.messageCount ?? 0) + added.length;
+  await writeTicket(conv, threadTs, merged, reason, existing, { count, title: parent ? String((await shape(parent)).text) : undefined, checkedAt });
 }
 
 // ---------- conversation polling ----------
+// A pass reads history newest-first from the floor. The top-level watermark (latestTs) moves only
+// when a pass finishes, and only to top-level timestamps it read; a capped pass resumes below the
+// oldest message it reached, so nothing between the old watermark and that point is skipped.
 const CHANNEL_LOOKBACK_DAYS = 3; // re-read recent parents so a later reply by the owner is noticed
 async function pollConversation(c: SlackInboxCursor) {
   const conv: Conv = { id: c._id, kind: c.kind, name: c.name };
   const ws = windowStart();
-  const oldest = isDm(c.kind)
+  const floor = isDm(c.kind)
     ? Math.max(ws, tsNum(c.latestTs))
     : c.scanned ? Math.max(ws, Date.now() / 1000 - CHANNEL_LOOKBACK_DAYS * 86_400) : ws;
   const raw: SlackJson[] = [];
+  const seen = new Set<string>();
   let cursor = '';
+  let done = false;
   for (let page = 0; page < (c.scanned ? 2 : 3); page++) {
-    const j = await user('conversations.history', { channel: c._id, oldest: tsStr(oldest), limit: '200', ...(cursor ? { cursor } : {}) });
+    if (page > 0 && cycleLeft() <= 0) break;
+    const j = await user('conversations.history', {
+      channel: c._id, oldest: tsStr(floor), limit: '200', ...(c.passFloor ? { latest: c.passFloor } : {}), ...(cursor ? { cursor } : {}),
+    });
     raw.push(...(j.messages ?? []));
-    cursor = j.response_metadata?.next_cursor ?? '';
-    if (!cursor || !j.has_more) break;
+    cursor = nextCursor(j, seen, 'conversations.history');
+    if (!cursor) { done = true; break; }
   }
+  const readTs = raw.map((m) => tsNum(m.ts)).filter((n) => n > 0);
+  const top = Math.max(tsNum(c.passTop), ...readTs, 0);
   const kept = raw.filter((m) => keep(m) && tsNum(m.ts) > (isDm(c.kind) ? tsNum(c.latestTs) : 0));
-  const newest = kept.reduce((mx, m) => Math.max(mx, tsNum(m.ts), tsNum(m.latest_reply)), tsNum(c.latestTs));
-  const existing = new Map((await SlackThreads.find({ channel: c._id }).toArray()).map((t) => [t._id, t]));
+  const parents = kept.filter((m) => !m.thread_ts || m.thread_ts === m.ts);
+  const ids = [`${c._id}:dm`, ...parents.map((m) => `${c._id}:${m.ts}`)];
+  const existing = new Map((await SlackThreads.find({ _id: { $in: ids } }).toArray()).map((t) => [t._id, t]));
 
-  if (isDm(c.kind)) {
-    const stream = kept.filter((m) => !m.thread_ts || m.thread_ts === m.ts);
-    if (stream.length) {
-      const prev = existing.get(`${c._id}:dm`) ?? null;
-      const fresh = await Promise.all(stream.map(shape));
-      const known = new Set((prev?.messages ?? []).map((m) => m.ts));
-      const added = fresh.filter((m) => !known.has(m.ts));
-      if (added.length) await writeTicket(conv, null, [...(prev?.messages ?? []), ...added], 'dm', prev, (prev?.messageCount ?? 0) - (prev?.messages.length ?? 0));
-    }
+  if (isDm(c.kind) && parents.length) {
+    const prev = existing.get(`${c._id}:dm`) ?? null;
+    const fresh = await Promise.all(parents.map(shape));
+    const known = new Set((prev?.messages ?? []).map((m) => m.ts));
+    const added = fresh.filter((m) => !known.has(m.ts));
+    const hidden = (prev?.messageCount ?? 0) - (prev?.messages.length ?? 0);
+    const all = [...(prev?.messages ?? []), ...added];
+    if (added.length) await writeTicket(conv, null, all, 'dm', prev, { count: all.length + hidden });
   }
-  for (const m of kept) {
-    if (m.thread_ts && m.thread_ts !== m.ts) continue; // only parents; replies come from conversations.replies
-    const id = `${c._id}:${m.ts}`;
-    const prev = existing.get(id) ?? null;
+  for (const m of parents) {
+    const prev = existing.get(`${c._id}:${m.ts}`) ?? null;
     const replies = Number(m.reply_count ?? 0);
     if (isDm(c.kind)) {
       if (replies && (!prev || tsNum(m.latest_reply) > tsNum(prev.lastTs))) await refreshThread(conv, m.ts, prev, 'dm');
@@ -250,9 +330,10 @@ async function pollConversation(c: SlackInboxCursor) {
     if (replies && (!prev || tsNum(m.latest_reply) > tsNum(prev.lastTs))) await refreshThread(conv, m.ts, prev);
     else if (!replies && !prev) await writeTicket(conv, m.ts, [await shape(m)], channelReason(conv, [m])!, null);
   }
-  await SlackInboxCursors.updateOne({ _id: c._id }, {
-    $set: { latestTs: newest ? tsStr(newest) : c.latestTs, lastPolledAt: new Date(), scanned: true },
-  });
+  const set: Partial<SlackInboxCursor> = done
+    ? { latestTs: Math.max(top, tsNum(c.latestTs)) ? tsStr(Math.max(top, tsNum(c.latestTs))) : c.latestTs, passFloor: null, passTop: null, scanned: true, lastPolledAt: new Date() }
+    : { passFloor: readTs.length ? tsStr(Math.min(...readTs)) : c.passFloor ?? null, passTop: top ? tsStr(top) : null, lastPolledAt: new Date() };
+  await SlackInboxCursors.updateOne({ _id: c._id }, { $set: set });
 }
 
 // ---------- conversation list ----------
@@ -268,6 +349,7 @@ function mpimName(raw: string) {
 async function refreshConversations() {
   const seen = new Set<string>();
   for (const type of Object.keys(KIND_OF)) {
+    const pageSeen = new Set<string>();
     let cursor = '';
     do {
       const j = await user('users.conversations', { types: type, limit: '200', exclude_archived: 'true', ...(cursor ? { cursor } : {}) });
@@ -282,7 +364,7 @@ async function refreshConversations() {
           { upsert: true },
         );
       }
-      cursor = j.response_metadata?.next_cursor ?? '';
+      cursor = nextCursor(j, pageSeen, 'users.conversations');
     } while (cursor);
   }
   await SlackInboxCursors.updateMany({ _id: { $nin: [...seen] } }, { $set: { member: false } });
@@ -290,9 +372,11 @@ async function refreshConversations() {
 }
 
 // ---------- search discovery (only when the token carries search:read) ----------
-// Per query: an ascending paged backfill over the window (page numbers stay stable as new messages
-// land at the end), then descending incremental passes that stop at the high-water ts.
-type SearchCursor = { page: number; backfilled: boolean; high: number };
+// Per query: an ascending paged walk (page numbers stay stable as new messages land at the end) over
+// the window, then descending incremental reads that stop at the high-water ts. When more is new
+// than those pages hold, the query drops back to an ascending walk from the watermark (`after`), so
+// the watermark only ever moves over hits that were handled.
+type SearchCursor = { page: number; backfilled: boolean; high: number; after?: number };
 type Hit = { channel: SlackJson; threadTs: string; tsRaw: string; ts: number; reason: SlackInboxReason };
 const SEARCH_PAGES_PER_CYCLE = 3;
 const searchDay = (sec: number) => new Date((sec - 86_400) * 1000).toISOString().slice(0, 10);
@@ -336,29 +420,38 @@ async function searchDiscover(budgetLeft: () => number, dmDue: Map<string, numbe
     const cur: SearchCursor = saved ? JSON.parse(saved.value) : { page: 1, backfilled: false, high: 0 };
     const save = () => SlackInboxMeta.updateOne({ _id: metaId }, { $set: { value: JSON.stringify(cur) } }, { upsert: true });
     if (!cur.backfilled) {
+      const from = cur.after ?? windowStart();
       for (let n = 0; n < SEARCH_PAGES_PER_CYCLE && budgetLeft() > 1; n++) {
-        const j = await user('search.messages', { query: `${q} after:${searchDay(windowStart())}`, count: '100', page: String(cur.page), sort: 'timestamp', sort_dir: 'asc' });
-        const hits = (j.messages?.matches ?? []).map((m: SlackJson) => toHit(m, reason)).filter(Boolean) as Hit[];
+        const j = await user('search.messages', { query: `${q} after:${searchDay(from)}`, count: '100', page: String(cur.page), sort: 'timestamp', sort_dir: 'asc' });
+        const hits = ((j.messages?.matches ?? []).map((m: SlackJson) => toHit(m, reason)).filter(Boolean) as Hit[])
+          .filter((h) => cur.after === undefined || h.ts > cur.after);
         if (!(await handleHits(hits, budgetLeft, dmDue))) break; // page repeats next cycle; handled hits dedupe on lastTs
         for (const h of hits) cur.high = Math.max(cur.high, h.ts);
-        if (cur.page >= (j.messages?.paging?.pages ?? 1)) { cur.backfilled = true; break; }
+        if (cur.page >= (j.messages?.paging?.pages ?? 1)) { cur.backfilled = true; cur.page = 1; delete cur.after; break; }
         cur.page++;
         await save();
       }
     } else {
       const fresh: Hit[] = [];
+      let reached = false;
+      let read = 0;
       for (let page = 1; page <= SEARCH_PAGES_PER_CYCLE && budgetLeft() > 1; page++) {
         const j = await user('search.messages', { query: `${q} after:${searchDay(cur.high)}`, count: '100', page: String(page), sort: 'timestamp', sort_dir: 'desc' });
+        read++;
         const hits = (j.messages?.matches ?? []).map((m: SlackJson) => toHit(m, reason)).filter(Boolean) as Hit[];
         const newer = hits.filter((h) => h.ts > cur.high);
         fresh.push(...newer);
-        if (newer.length < hits.length || page >= (j.messages?.paging?.pages ?? 1)) break;
+        if (newer.length < hits.length || page >= (j.messages?.paging?.pages ?? 1)) { reached = true; break; }
       }
-      fresh.sort((x, y) => x.ts - y.ts);
-      for (const h of fresh) {
-        if (!(await handleHits([h], budgetLeft, dmDue))) break;
-        cur.high = Math.max(cur.high, h.ts);
-      }
+      if (reached) {
+        fresh.sort((x, y) => x.ts - y.ts);
+        for (const h of fresh) {
+          if (!(await handleHits([h], budgetLeft, dmDue))) break;
+          cur.high = Math.max(cur.high, h.ts);
+        }
+      } else if (read === SEARCH_PAGES_PER_CYCLE) {
+        Object.assign(cur, { backfilled: false, page: 1, after: cur.high }); // more is new than the pages hold
+      } // else the budget ran out before the watermark: the same read repeats next cycle
     }
     await save();
     if (!cur.backfilled) allBackfilled = false;
@@ -369,13 +462,22 @@ async function searchDiscover(budgetLeft: () => number, dmDue: Map<string, numbe
 // ---------- the cycle ----------
 const COLD_PER_CYCLE = 4;
 const REFRESH_PER_CYCLE = 5;
+const NAMES_RETRY_MS = 10 * 60_000;
 export async function syncOnce() {
   const budget = Math.max(5, Math.floor((config.slackInboxCallsPerMin * config.slackInboxPollMs) / 60_000));
   const startCalls = callCount;
-  const left = () => budget - (callCount - startCalls);
-  refreshedThisCycle.clear();
+  beginCycle(budget);
+  const left = cycleLeft;
+  // room kept for the reply rotation, scaled down so a low ceiling still polls
+  const reserve = Math.min(REFRESH_PER_CYCLE, Math.floor(budget / 3));
 
-  if (!names.size || Date.now() - namesLoadedAt > 6 * 3600_000) await loadNames().catch((e) => console.error(`slack inbox: users.list failed (${String(e)})`));
+  if ((!names.size || Date.now() - namesLoadedAt > 6 * 3600_000) && Date.now() - namesTriedAt > NAMES_RETRY_MS) {
+    namesTriedAt = Date.now();
+    try { await loadNames(); stickyWarnings.delete('names'); } catch (e) {
+      stickyWarnings.set('names', `user names could not be loaded (${errMsg(e)}); ids show until the next try`);
+      console.error(`slack inbox: users.list failed (${errMsg(e)})`);
+    }
+  }
   if (Date.now() - listedAt > LIST_TTL_MS) await refreshConversations();
   const all = await SlackInboxCursors.find({ member: true }).toArray();
   const byId = new Map(all.map((c) => [c._id, c]));
@@ -397,7 +499,8 @@ export async function syncOnce() {
   const polled = (c: SlackInboxCursor) => c.lastPolledAt?.getTime() ?? 0;
   // with search on, channels come from search; DMs and the PR review channel are still read directly
   const eligible = all.filter((c) => !status.searchEnabled || isDm(c.kind) || c._id === config.gabbarPRReviewChannelId);
-  const due = eligible.filter((c) => (dmDue.get(c._id) ?? 0) > tsNum(c.latestTs));
+  // search saw something newer, or a capped pass is mid-way
+  const due = eligible.filter((c) => (dmDue.get(c._id) ?? 0) > tsNum(c.latestTs) || (c.scanned && c.passFloor));
   const rest = eligible.filter((c) => !due.includes(c));
   const hot = rest.filter((c) => c.scanned && tsNum(c.latestTs) >= ws).sort((a, b) => polled(a) - polled(b));
   const unscanned = rest.filter((c) => !c.scanned);
@@ -405,16 +508,18 @@ export async function syncOnce() {
   // search flags changed DMs (to:me/from:me), so with it on the hot set only needs a slow safety rotation
   const mixed: SlackInboxCursor[] = [];
   for (let i = 0; i < Math.max(hot.length, unscanned.length); i++) {
+    if (unscanned[i]) mixed.push(unscanned[i]!); // first, so the one guaranteed poll moves the backfill
     if (hot[i]) mixed.push(hot[i]!);
-    if (unscanned[i]) mixed.push(unscanned[i]!);
   }
   const queue = status.searchEnabled
     ? [...due, ...unscanned, ...hot.slice(0, 3), ...cold.slice(0, 2)]
     : [...due, ...mixed, ...cold.slice(0, COLD_PER_CYCLE)];
+  let polledN = 0;
   for (const c of queue) {
-    if (left() <= REFRESH_PER_CYCLE) break; // keep room for the reply rotation below
+    if (polledN && left() <= reserve) break; // the first always runs: a tiny ceiling still moves the backfill
+    polledN++;
     try { await pollConversation(c); } catch (e) {
-      const msg = String(e instanceof Error ? e.message : e);
+      const msg = errMsg(e);
       // a conversation we cannot read is marked scanned so it cannot starve the rest
       if (/not_in_channel|channel_not_found|missing_scope/.test(msg)) await SlackInboxCursors.updateOne({ _id: c._id }, { $set: { scanned: true, lastPolledAt: new Date() } });
       else throw e;
@@ -422,11 +527,15 @@ export async function syncOnce() {
   }
 
   // threads whose parent is older than the poll lookback only change through replies: rotate them
-  const stale = await SlackThreads.find({ threadTs: { $ne: null }, lastTs: { $gte: tsStr(ws) } }).sort({ checkedAt: 1 }).limit(REFRESH_PER_CYCLE).toArray();
+  const stale = await SlackThreads.find({ threadTs: { $ne: null }, lastTs: { $gte: tsStr(ws) }, gone: { $ne: true } }).sort({ checkedAt: 1 }).limit(REFRESH_PER_CYCLE).toArray();
   for (const t of stale) {
     if (left() <= 0) break;
     const cv = conv(t.channel) ?? { id: t.channel, kind: t.channelKind, name: t.channelName };
-    await refreshThread(cv, t.threadTs!, t, t.reason === 'tracked' ? 'tracked' : undefined);
+    try { await refreshThread(cv, t.threadTs!, t, t.reason === 'tracked' ? 'tracked' : undefined); } catch (e) {
+      // to the back of the rotation, so one failing thread cannot hold the front
+      await SlackThreads.updateOne({ _id: t._id }, { $set: { checkedAt: new Date() } });
+      throw e;
+    }
   }
 
   const counts = { im: zero(), mpim: zero(), channel: zero(), group: zero() };
@@ -488,7 +597,8 @@ export async function patchTicket(id: string, b: { done?: string; project?: stri
     }
   }
   if (b.project !== undefined) {
-    if (b.project === null || !b.project.trim()) { set.project = null; set.projectSource = 'manual'; }
+    // cleared: back to automatic attribution, so feedback can set it again
+    if (b.project === null || !b.project.trim()) { set.project = null; set.projectSource = null; }
     else {
       const p = await Projects.findOne({ prefix: b.project.trim().toUpperCase() }, { projection: { prefix: 1 } });
       if (!p) return { status: 404 as const, error: `project ${b.project} not found` };
@@ -519,14 +629,14 @@ export function startSlackInbox(log: (s: string) => void = console.log): () => v
       if (config.gabbarOwnerId && ownerId !== config.gabbarOwnerId) log('slack inbox: SLACK_USER_TOKEN belongs to a different user than GABBAR_OWNER_ID');
       if (config.slackBotToken) botUserId = (await bot('auth.test')).user_id ?? '';
     } catch (e) {
-      status.lastError = `auth.test failed: ${String(e instanceof Error ? e.message : e)}`;
+      status.lastError = `auth.test failed: ${errMsg(e)}`;
       log(`slack inbox: ${status.lastError}`);
       return;
     }
     log(`slack inbox on: ${status.searchEnabled ? 'workspace search' : 'conversation rotation (no search:read)'}, ${config.slackInboxCallsPerMin} calls/min ceiling`);
     while (!stopped) {
       try { await syncOnce(); } catch (e) {
-        status.lastError = String(e instanceof Error ? e.message : e);
+        status.lastError = errMsg(e);
         console.error(`slack inbox sync failed: ${status.lastError}`);
       }
       await sleep(config.slackInboxPollMs);
@@ -534,3 +644,10 @@ export function startSlackInbox(log: (s: string) => void = console.log): () => v
   })();
   return () => { stopped = true; };
 }
+
+// test seams: the sync internals, driven against a fake Slack and a scratch database
+export const __test = {
+  pollConversation, refreshThread, searchDiscover, writeTicket, beginCycle,
+  setIdentity(owner: string, botUser = '') { ownerId = owner; botUserId = botUser; },
+  reset() { callLog.length = 0; names.clear(); goneIds.clear(); refreshedThisCycle.clear(); listedAt = 0; namesLoadedAt = 0; namesTriedAt = 0; stickyWarnings.clear(); cycleWarnings.clear(); cycleBudget = Infinity; },
+};
