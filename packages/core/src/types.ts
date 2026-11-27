@@ -620,6 +620,7 @@ export type SlackThreadDoc = {
   projectSource: 'manual' | 'feedback' | null; // sync only fills project when not 'manual'
   taskRef: string | null;
   feedbackRef: string | null;
+  gone?: boolean; // Slack says the thread or channel is gone/unreadable; skipped by the refresh rotation
   checkedAt: Date;
   createdAt: Date;
   updatedAt: Date;
@@ -632,6 +633,8 @@ export type SlackInboxCursor = {
   dmUser: string | null;
   latestTs: string | null;
   lastPolledAt: Date | null;
-  scanned: boolean;
+  scanned: boolean; // a full history pass over the window has completed
   member: boolean; // still in the owner's users.conversations list
+  passFloor?: string | null; // a capped pass resumes below this ts (history reads newest-first)
+  passTop?: string | null; // newest top-level ts the unfinished pass has read
 };

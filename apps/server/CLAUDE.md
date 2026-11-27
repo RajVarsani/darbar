@@ -21,8 +21,14 @@ sliding-window ceiling (`SLACK_INBOX_CALLS_PER_MIN`, 429 honours Retry-After). W
 (exact scope; `search:read.private` is not it) channel threads come from `search.messages`
 (from:me, to:me, owner mention; cursors in `slack_inbox_meta`); DMs and the PR review channel
 are always read with `conversations.history` (cursors in `slack_inbox_cursors`). Without it,
-every conversation the owner is in rotates. State (`needs_reply|waiting|done`) is derived by
-`ticketState()`, never stored. `/inbox`, `GET /api/slack-inbox`, `PATCH /api/slack-inbox/:id`
-are local only (403 on `x-forwarded-host`).
+every conversation the owner is in rotates. Watermarks only move over what was read: history
+passes resume below the oldest message reached (`passFloor`), search falls back to an ascending walk
+from its watermark when the new hits outrun its pages, replies are fetched after the ticket's
+`lastTs` and an unfinished refresh rotates first next cycle. Gone/unreadable threads get `gone` and
+leave the rotation. The sync never writes `project`/`projectSource`/`taskRef`; feedback attribution is
+a separate update filtered on `projectSource != 'manual'`, and clearing a project resets the source to
+automatic. State (`needs_reply|waiting|done`) is derived by `ticketState()`, never stored.
+`/inbox`, `GET /api/slack-inbox`, `PATCH /api/slack-inbox/:id` are local only (403 on
+`x-forwarded-host`).
 
 Statuses and types come from `@darbar/core`; add new ones there first.
