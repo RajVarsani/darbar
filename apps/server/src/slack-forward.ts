@@ -96,7 +96,7 @@ const iso = (ts: string) => new Date(tsNum(ts) * 1000).toISOString().replace(/\.
 const where = (t: SlackThreadDoc) => t.channelKind === 'im' ? 'a DM' : t.channelKind === 'mpim' ? `a group DM (${t.channelName})` : `a ${t.channelName} thread`;
 const lines = (msgs: SlackInboxMessage[]) => msgs.map((m) => `${m.userName} (${iso(m.ts)}): ${m.text}`).join('\n');
 function deepLink(t: SlackThreadDoc, teamId: string | null): string | null {
-  const msg = t.threadTs || t.lastTs;
+  const msg = t.dmAnchor || t.threadTs || t.lastTs;
   if (!teamId || !/^T[A-Z0-9]+$/.test(teamId) || !/^[CDG][A-Z0-9]+$/.test(t.channel) || !/^\d+\.\d+$/.test(msg)) return null;
   return `slack://channel?team=${teamId}&id=${t.channel}&message=${msg}`;
 }
@@ -153,7 +153,7 @@ export async function forwardPass(id: Ident, windowStartTs: string) {
   if (!config.slackInboxForward || !fileFn) return;
   const cutoff = await ensureCutoff();
   const floor = tsNum(cutoff) > tsNum(windowStartTs) ? cutoff : windowStartTs;
-  const docs = await SlackThreads.find({ lastTs: { $gt: floor } }).sort({ lastTs: 1 }).limit(1000).toArray();
+  const docs = await SlackThreads.find({ lastTs: { $gt: floor }, dmAnchor: { $exists: false } }).sort({ lastTs: 1 }).limit(1000).toArray();
   const ctx = await routeCtx(id.botUserId, cutoff, docs.filter((t) => t.channelKind === 'im').map((t) => t.channel));
   const refs = docs.flatMap((t) => (t.forwarded ? [t.forwarded.feedbackRef] : []));
   const open = new Set((await Feedback.find({ shortId: { $in: refs }, status: { $nin: ['resolved', 'rejected'] } }, { projection: { shortId: 1 } }).toArray()).map((f) => f.shortId));

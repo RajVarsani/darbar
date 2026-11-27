@@ -1,10 +1,12 @@
 // DAR-436: private Slack inbox. Read-only against Slack: history/replies/list/info only, never a
 // post, a mark or a reaction. One sequential sync loop under a sliding-window call ceiling.
-import { config, SlackThreads, SlackInboxCursors, SlackInboxMeta, Projects, Tasks } from '@darbar/core';
-import type { SlackChannelKind, SlackInboxCursor, SlackInboxMessage, SlackInboxReaction, SlackInboxReason, SlackInboxState, SlackInboxTriage, SlackInboxVia, SlackThreadDoc } from '@darbar/core';
+import { randomUUID } from 'node:crypto';
+import { config, SlackThreads, SlackInboxCursors, SlackInboxMeta, Events, Projects, Tasks } from '@darbar/core';
+import type { SlackChannelKind, SlackInboxCursor, SlackInboxMessage, SlackInboxReaction, SlackInboxReason, SlackInboxState, SlackInboxTriage, SlackInboxVia, SlackThreadDoc, Task } from '@darbar/core';
 import { triagePass, triageStats, triageWarnings, validTriage } from './slack-triage';
-import { configureForward, ensureCutoff, forwardPass, forwardStats, forwardTicket, forwardWarnings, pickProject, routeCtx } from './slack-forward';
-import { workItemEvidence } from './slack-work-item';
+import { configureForward, ensureCutoff, feedbackBody, forwardPass, forwardStats, forwardTicket, forwardWarnings, pickProject, routeCtx } from './slack-forward';
+import { retainDmHistory } from './slack-dm-items';
+import { dmTaskEvidence, workItemEvidence } from './slack-work-item';
 
 // ---------- pure derived state (unit-tested) ----------
 const tsNum = (ts: string | null | undefined) => (ts ? Number(ts) : 0);
@@ -59,11 +61,13 @@ const errMsg = (e: unknown) => String(e instanceof Error ? e.message : e);
 // api.ts owns the by-slack feedback query; handed in so it is not duplicated here
 type FeedbackHit = { shortId: string; projectPrefix: string | null } | null;
 let feedbackBySlack: (channel: string, ts: string) => Promise<FeedbackHit> = async () => null;
+let fileInboxFeedback: Parameters<typeof configureForward>[0]['fileFeedback'];
 let trackedThreads: (since: Date) => Promise<{ channel: string; ts: string }[]> = async () => [];
 // partial: tests swap the lookups without unwiring the filing path api.ts hands in
 export function configureSlackInbox(hooks: { feedbackBySlack?: typeof feedbackBySlack; trackedThreads?: typeof trackedThreads } & Parameters<typeof configureForward>[0]) {
   if (hooks.feedbackBySlack) feedbackBySlack = hooks.feedbackBySlack;
   if (hooks.trackedThreads) trackedThreads = hooks.trackedThreads;
+  if (hooks.fileFeedback) fileInboxFeedback = hooks.fileFeedback;
   configureForward(hooks);
 }
 
@@ -232,7 +236,7 @@ export function clip(s: string, n = 300): string {
   return `${cut.replace(/\s+\S*$/, '').trimEnd() || cut}…`;
 }
 
-type WriteOpts = { count?: number; title?: string; checkedAt?: Date };
+type WriteOpts = { count?: number; title?: string; checkedAt?: Date; dmHistory?: SlackInboxMessage[]; dmHistoryBefore?: string | null };
 async function writeTicket(conv: Conv, threadTs: string | null, all: SlackInboxMessage[], baseReason: SlackInboxReason, existing: SlackThreadDoc | null, opts: WriteOpts = {}) {
   if (!all.length) return;
   all.sort((a, b) => tsNum(a.ts) - tsNum(b.ts));
@@ -249,6 +253,7 @@ async function writeTicket(conv: Conv, threadTs: string | null, all: SlackInboxM
     messages, messageCount: Math.max(opts.count ?? all.length, messages.length),
     lastTs: last.ts, reason, feedbackRef: fb?.shortId ?? existing?.feedbackRef ?? null,
     checkedAt: opts.checkedAt ?? now, updatedAt: now, ...summarise(messages),
+    ...(opts.dmHistory ? { dmHistory: opts.dmHistory, dmHistoryBefore: opts.dmHistoryBefore } : {}),
   };
   const id = `${conv.id}:${threadTs ?? 'dm'}`;
   await SlackThreads.updateOne(
@@ -365,8 +370,28 @@ async function pollConversation(c: SlackInboxCursor) {
     const added = fresh.filter((m) => !known.has(m.ts));
     const hidden = (prev?.messageCount ?? 0) - (prev?.messages.length ?? 0);
     const all = [...(prev?.messages ?? []), ...added];
-    if (added.length) await writeTicket(conv, null, all, 'dm', prev, { count: all.length + hidden });
-    else if (prev && rx) await saveReactions(prev, rx);
+    const history = new Map((prev?.dmHistory ?? []).map(m => [m.ts, m]));
+    for (const m of all) history.set(m.ts, { ...m, text: clip(m.text, 4000) });
+    let before = prev?.dmHistoryBefore;
+    if (before === undefined) before = hidden > 0 ? prev?.messages[0]?.ts ?? null : null;
+    // Recover the part of an older stored DM that was discarded by the 30-message preview.
+    if (before && done && cycleLeft() > 0) {
+      const j = await user('conversations.history', { channel: c._id, oldest: tsStr(ws), latest: before, limit: '200' });
+      const older: SlackJson[] = j.messages ?? [];
+      for (const m of await Promise.all(older.filter(m => keep(m) && (!m.thread_ts || m.thread_ts === m.ts)).map(shape))) {
+        history.set(m.ts, { ...m, text: clip(m.text, 4000) });
+      }
+      const oldest = Math.min(...older.map(m => tsNum(m.ts)).filter(n => n > 0));
+      before = j.response_metadata?.next_cursor && oldest > ws && oldest < Number(before) ? tsStr(oldest) : null;
+    }
+    const dmHistory = retainDmHistory([...history.values()], prev?.dmThrough ?? tsStr(ws), tsStr(ws));
+    if (added.length) await writeTicket(conv, null, all, 'dm', prev, { count: all.length + hidden, dmHistory, dmHistoryBefore: before });
+    else if (prev) {
+      if (rx) await saveReactions(prev, rx);
+      if (prev.dmHistoryBefore !== before || rx?.changed) {
+        await SlackThreads.updateOne({ _id: prev._id, lastTs: prev.lastTs }, { $set: { dmHistory, dmHistoryBefore: before } });
+      }
+    }
   }
   for (const m of parents) {
     const prev = existing.get(`${c._id}:${m.ts}`) ?? null;
@@ -613,22 +638,90 @@ export async function syncOnce() {
 // ---------- API helpers (routes live in api.ts) ----------
 const DONE_VISIBLE_DAYS = 7;
 type Ctx = Awaited<ReturnType<typeof routeCtx>>;
-const present = (t: SlackThreadDoc, ctx: Ctx) => ({
-  ...t, id: t._id, state: ticketState(t), untriaged: !validTriage(t),
-  ...workItemEvidence(t, ctx.active),
-  suggestedProject: pickProject(t, ctx)?.project ?? null,
-  override: t.closedAtTs && tsNum(t.closedAtTs) >= tsNum(t.lastTs) ? 'done' as const : t.reopenedAtTs && tsNum(t.reopenedAtTs) >= tsNum(t.lastTs) ? 'reopened' as const : null,
-});
+type LinkedTask = Pick<Task, '_id' | 'projectId' | 'shortId' | 'status'> & { completedAt?: Date };
+const present = (t: SlackThreadDoc, ctx: Ctx, task?: LinkedTask) => {
+  const { doneUndo, dmHistory, dmHistoryBefore, dmPlan, dmRetry, dmRoots, dmThrough, dmCheckedAt, ...view } = t;
+  const override = t.closedAtTs && tsNum(t.closedAtTs) >= tsNum(t.lastTs) ? 'done' as const
+    : t.reopenedAtTs && tsNum(t.reopenedAtTs) >= tsNum(t.lastTs) ? 'reopened' as const : null;
+  const lastAsk = Math.max(tsNum(t.dmAnchor), tsNum(t.lastInboundTs));
+  const taskDone = !override && task?.completedAt !== undefined && task.completedAt.getTime() >= lastAsk * 1000;
+  const anchorMessage = t.dmAnchor && (t.messages.find(m => m.ts === t.dmAnchor) ?? { ...t.messages[0]!, ts: t.dmAnchor, text: t.title });
+  const evidence = anchorMessage ? { messages: [anchorMessage], threadTs: t.dmAnchor!, taskRef: t.taskRef } : t;
+  return {
+    ...view, id: t._id, state: taskDone ? 'done' as const : ticketState(t), untriaged: !taskDone && !validTriage(t),
+    linkedTask: task?.shortId ?? null, taskDone,
+    ...workItemEvidence(evidence, ctx.active),
+    suggestedProject: pickProject(t, ctx)?.project ?? null,
+    override,
+  };
+};
+async function linkedTasks(tickets: SlackThreadDoc[]) {
+  const dm = tickets.filter(t => t.dmAnchor);
+  if (!dm.length) return new Map<string, LinkedTask>();
+  const projects = await Projects.find({}, { projection: { prefix: 1, capId: 1 } }).toArray();
+  const context = new Map(projects.map(p => [p.prefix, p]));
+  const byTicket = new Map(dm.map(t => [t._id, dmTaskEvidence({ taskRef: t.taskRef, title: t.messages.find(m => m.ts === t.dmAnchor)?.text ?? t.title }, context)]));
+  const refs = [...new Set([...byTicket.values()].flatMap(ref => ref ? [ref] : []))];
+  const tasks: LinkedTask[] = refs.length
+    ? await Tasks.find({ shortId: { $in: refs } }, { projection: { projectId: 1, shortId: 1, status: 1 } }).toArray() : [];
+  const completed = new Map(tasks.filter(task => task.status === 'done' && task._id).map(task => [task._id!.toString(), task]));
+  if (completed.size) {
+    const events = await Events.find({
+      projectId: { $in: [...completed.values()].map(task => task.projectId) },
+      taskId: { $in: [...completed.values()].map(task => task._id!) },
+      text: { $regex: '^[A-Z0-9]+-\\d+ (?:updated \\([^)]*\\)|auto-advanced) → ' },
+    }).sort({ at: 1, _id: 1 }).toArray();
+    for (const event of events) {
+      const task = completed.get(event.taskId!.toString())!;
+      const status = event.text.match(/ → (\w+)(?: |$)/)?.[1];
+      if (status === 'done') task.completedAt ??= event.at;
+      else delete task.completedAt;
+    }
+  }
+  const byRef = new Map(tasks.map(task => [task.shortId, task]));
+  const occurrences = new Map<string, number>();
+  for (const t of dm) {
+    const ref = byTicket.get(t._id);
+    if (ref) {
+      const key = `${t.channel}:${ref}`;
+      occurrences.set(key, (occurrences.get(key) ?? 0) + 1);
+    }
+  }
+  return new Map(dm.flatMap(t => {
+    const ref = byTicket.get(t._id);
+    const task = ref && (t.taskRef || occurrences.get(`${t.channel}:${ref}`) === 1) ? byRef.get(ref) : undefined;
+    return task ? [[t._id, task] as const] : [];
+  }));
+}
 export async function listTickets(project: string | null) {
   const ws = tsStr(windowStart());
-  const q: Record<string, unknown> = { lastTs: { $gte: ws } };
-  if (project) q.project = project;
-  const docs = await SlackThreads.find(q).sort({ lastTs: -1 }).limit(1000).toArray();
+  const docs = await SlackThreads.find({ lastTs: { $gte: ws } },
+    { projection: { dmHistory: 0, dmPlan: 0, dmRetry: 0, dmRoots: 0, doneUndo: 0, dmCheckedAt: 0 } })
+    .sort({ lastTs: -1 }).limit(2000).toArray();
+  const published = new Map(docs.filter(t => t.dmThrough).map(t => [t.channel, t.dmThrough!]));
+  const missing = [...new Set(docs.filter(t => t.dmAnchor && !published.has(t.channel)).map(t => `${t.channel}:dm`))];
+  if (missing.length) {
+    const parents = await SlackThreads.find({ _id: { $in: missing }, dmThrough: { $exists: true } },
+      { projection: { channel: 1, dmThrough: 1 } }).toArray();
+    for (const t of parents) published.set(t.channel, t.dmThrough!);
+  }
+  const current = docs.filter(t => !t.dmAnchor || tsNum(t.dmAnchor) <= tsNum(published.get(t.channel)));
+  const folded = new Set(current.flatMap(t => (t.dmSources ?? []).map(ts => `${t.channel}:${ts}`)));
+  const visible = current.flatMap(t => {
+    if (folded.has(t._id) || (project && t.project !== project)) return [];
+    if (!t.dmThrough) return [t];
+    const pending = t.messages.filter(message => tsNum(message.ts) > tsNum(t.dmThrough));
+    if (!pending.length) return [];
+    return [{ ...t, messages: pending, title: clip(pending[0]!.text), messageCount: pending.length,
+      lastInboundTs: pending.findLast(message => !message.via)?.ts ?? null,
+      lastOutboundTs: pending.findLast(message => message.via)?.ts ?? null, triage: null }];
+  });
   const doneCutoff = Date.now() - DONE_VISIBLE_DAYS * 86_400_000;
   const ctx = await routeCtx(botUserId, forwardStats.cutoff ?? '0');
-  const tickets = docs
-    .map((t) => present(t, ctx))
-    .filter((t) => t.state !== 'done' || (t.closedAt ? t.closedAt.getTime() >= doneCutoff : tsNum(t.lastTs) * 1000 >= doneCutoff));
+  const tasks = await linkedTasks(current);
+  const tickets = visible
+    .map(t => present(t, ctx, tasks.get(t._id)))
+    .filter(t => t.state !== 'done' || (t.override === 'done' ? (t.closedAt?.getTime() ?? tsNum(t.lastTs) * 1000) : Math.max(tsNum(t.lastTs) * 1000, t.taskDone ? tasks.get(t.id)!.completedAt!.getTime() : 0)) >= doneCutoff);
   const mentioned = new Set<string>();
   for (const t of tickets) for (const m of t.messages) for (const x of m.text.matchAll(/<@([UW][A-Z0-9]+)>/g)) mentioned.add(x[1]!);
   const nameMap: Record<string, string> = {};
@@ -637,15 +730,40 @@ export async function listTickets(project: string | null) {
   return { tickets, names: nameMap, projects: projects.map((p) => ({ prefix: p.prefix, name: p.name, capId: p.capId })) };
 }
 
-export const TICKET_ID = /^[CDG][A-Z0-9]{6,20}:(\d{6,12}\.\d{1,8}|dm)$/;
-export async function patchTicket(id: string, b: { done?: string; project?: string | null; taskRef?: string | null }) {
+export const TICKET_ID = /^[CDG][A-Z0-9]{6,20}:(?:\d{6,12}\.\d{1,8}|dm(?::\d{6,12}\.\d{1,8})?)$/;
+export async function patchTicket(id: string, b: { done?: string; project?: string | null; taskRef?: string | null; expectedLastTs?: string; undoToken?: string }) {
   const t = await SlackThreads.findOne({ _id: id });
   if (!t) return { status: 404 as const, error: 'ticket not found' };
-  const set: Partial<SlackThreadDoc> = { updatedAt: new Date() };
+  const now = new Date();
+  const set: Partial<SlackThreadDoc> = { updatedAt: now };
+  const unset: { doneUndo?: ''; reopenedAtTs?: '' } = {};
+  const stale = { status: 409 as const, error: 'This item changed. Refresh and try again.' };
+  if (t.dmThrough || t.dmPlan) return stale;
+  let undoToken: string | undefined;
+  if (b.undoToken !== undefined) {
+    if (b.done !== undefined || b.project !== undefined || b.taskRef !== undefined) return { status: 400 as const, error: 'Undo must be requested on its own' };
+    const undo = t.doneUndo;
+    if (!undo || undo.token !== b.undoToken || undo.expiresAt <= now || undo.lastTs !== t.lastTs) return stale;
+    set.closedAtTs = undo.closedAtTs;
+    set.closedAt = undo.closedAt;
+    if (undo.reopenedAtTs === undefined) unset.reopenedAtTs = '';
+    else set.reopenedAtTs = undo.reopenedAtTs;
+    unset.doneUndo = '';
+  }
   if (b.done !== undefined) {
+    if (b.expectedLastTs !== undefined && b.expectedLastTs !== t.lastTs) return stale;
     if (b.done !== 'true' && b.done !== 'false') return { status: 400 as const, error: 'done must be "true" or "false"' };
+    if (b.done === 'true' && b.expectedLastTs && tsNum(t.closedAtTs) >= tsNum(t.lastTs)) return stale;
     set.closedAtTs = b.done === 'true' ? t.lastTs : null;
-    set.closedAt = b.done === 'true' ? new Date() : null;
+    set.closedAt = b.done === 'true' ? now : null;
+    if (b.done === 'true') {
+      undoToken = randomUUID();
+      set.doneUndo = {
+        token: undoToken, expiresAt: new Date(now.getTime() + 12_000), lastTs: t.lastTs,
+        closedAt: t.closedAt, closedAtTs: t.closedAtTs,
+        ...(t.reopenedAtTs === undefined ? {} : { reopenedAtTs: t.reopenedAtTs }),
+      };
+    } else unset.doneUndo = '';
     set.reopenedAtTs = b.done === 'true' ? null : t.lastTs; // reopen beats triage until a newer message
   }
   if (b.taskRef !== undefined) {
@@ -670,9 +788,49 @@ export async function patchTicket(id: string, b: { done?: string; project?: stri
       set.projectSource = 'manual';
     }
   }
-  await SlackThreads.updateOne({ _id: id }, { $set: set });
-  const doc = (await SlackThreads.findOne({ _id: id }))!;
-  return { status: 200 as const, ticket: present(doc, await routeCtx(botUserId, forwardStats.cutoff ?? '0')) };
+  const checked = b.done !== undefined || b.undoToken !== undefined;
+  const doc = await SlackThreads.findOneAndUpdate({
+    _id: id, dmThrough: { $exists: false }, dmPlan: { $exists: false },
+    ...(checked ? {
+      lastTs: t.lastTs, closedAt: t.closedAt, closedAtTs: t.closedAtTs, reopenedAtTs: t.reopenedAtTs ?? null,
+      'doneUndo.token': t.doneUndo?.token ?? null,
+      ...(b.undoToken !== undefined ? { 'doneUndo.expiresAt': { $gt: new Date() } } : {}),
+    } : {}),
+  }, { $set: set, ...(Object.keys(unset).length ? { $unset: unset } : {}) }, { returnDocument: 'after' });
+  if (!doc) return stale;
+  return { status: 200 as const, ticket: { ...await presentUpdated(doc), ...(undoToken ? { undoToken } : {}) } };
+}
+
+async function presentUpdated(doc: SlackThreadDoc) {
+  const peers = doc.dmAnchor
+    ? await SlackThreads.find({ channel: doc.channel, dmAnchor: { $exists: true }, lastTs: { $gte: tsStr(windowStart()) } }).toArray()
+    : [];
+  const task = (await linkedTasks(peers)).get(doc._id);
+  return present(doc, await routeCtx(botUserId, forwardStats.cutoff ?? '0'), task);
+}
+
+async function forwardSplitDm(t: SlackThreadDoc, project: string) {
+  if (!fileInboxFeedback) return { ok: false as const, error: 'forwarding is not wired to the feedback path' };
+  const inbound = t.messages.findLast(message => !message.via);
+  const trigger = inbound ?? t.messages.at(-1);
+  const sourceId = `${t.channel}:${trigger?.sourceThreadTs ?? 'dm'}`;
+  const ts = trigger?.ts ?? t.lastTs;
+  const source = await SlackThreads.findOne({ _id: sourceId, 'forwarded.project': project });
+  const previous = source?.forwarded;
+  // The original may have appended this exact inbound message to an earlier feedback row.
+  const sourceMessages = previous ? source!.messages.filter(message => tsNum(message.ts) <= tsNum(previous.forTs)) : [];
+  const sourceTrigger = sourceMessages.findLast(message => !message.via) ?? sourceMessages.at(-1);
+  const result = previous && sourceTrigger?.ts === ts
+    ? { status: 200, body: { shortId: previous.feedbackRef, idempotent: true } }
+    : await fileInboxFeedback({
+      project, author: trigger?.userName.trim() || 'Slack', body: feedbackBody(t, status.teamId),
+      idempotencyKey: `slack-inbox:${sourceId}:${ts}`,
+    }, { source: 'slack-inbox', slackInboxTicket: t._id });
+  if (result.status !== 200) return { ok: false as const, error: String(result.body.error ?? `filing failed (${result.status})`) };
+  await SlackThreads.updateOne({ _id: t._id, lastTs: t.lastTs }, { $set: { forwarded: {
+    project, feedbackRef: String(result.body.shortId), at: new Date(), by: 'manual', rule: 'manual', forTs: t.lastTs,
+  } } });
+  return { ok: true as const, idempotent: result.body.idempotent === true };
 }
 
 // manual "Send to project": any ticket, old ones included, whatever the skip rules say
@@ -681,10 +839,10 @@ export async function forwardManually(id: string, project: string) {
   if (!t) return { status: 404 as const, error: 'ticket not found' };
   const p = await Projects.findOne({ prefix: project.trim().toUpperCase(), archivedAt: null }, { projection: { prefix: 1 } });
   if (!p) return { status: 404 as const, error: `no active project ${project}` };
-  const r = await forwardTicket(t, p.prefix, 'manual', 'manual', status.teamId);
+  const r = t.dmAnchor ? await forwardSplitDm(t, p.prefix) : await forwardTicket(t, p.prefix, 'manual', 'manual', status.teamId);
   if (!r.ok) return { status: 400 as const, error: r.error };
   const doc = (await SlackThreads.findOne({ _id: id }))!;
-  return { status: 200 as const, ticket: present(doc, await routeCtx(botUserId, forwardStats.cutoff ?? '0')), idempotent: r.idempotent };
+  return { status: 200 as const, ticket: await presentUpdated(doc), idempotent: r.idempotent };
 }
 
 // ---------- start ----------

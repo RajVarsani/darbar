@@ -111,3 +111,30 @@ export function workItemEvidence(ticket: Ticket, projects: ReadonlyMap<string, P
   }
   return { workItemKey: null, workItemPermalink: null, workItemInherited: false, workItemAmbiguous: ask.refs.size > 1 };
 }
+
+export function slackSourceTimestamps(text: string, channel: string): string[] {
+  const prefix = `slack:${channel}:`;
+  return [...new Set([...text.matchAll(/https:\/\/[^<>|\s]+/g)].flatMap(([url]) => {
+    const ref = linkRef(url.replace(/[.,!?;:)\]]+$/, ''), new Map());
+    return ref?.startsWith(prefix) ? [ref.slice(prefix.length)] : [];
+  }))];
+}
+
+// Resolve only a task in the request itself or a link saved for this ask.
+export function dmTaskEvidence(t: Pick<SlackThreadDoc, 'taskRef' | 'title'>, projects: ReadonlyMap<string, Project>): string | null {
+  if (t.taskRef) return t.taskRef;
+  if (/\b(?:unrelated|old context|earlier work|previous work|background|for reference|similar to|instead of)\b/i.test(t.title)) return null;
+  const ask = parseAsk(t.title, projects);
+  if (ask.refs.size !== 1) return null;
+  const [ref] = ask.refs;
+  if (!ref?.startsWith('darbar:')) return null;
+  const id = ref.slice('darbar:'.length);
+  const request = t.title.replace(
+    /<((?:https?:\/\/|\/p\/)[^>|\s]+)(?:\|[^>]*)?>|(?:https?:\/\/|\/p\/)[^<>\s|]+/gi,
+    (token: string, target: string | undefined) => linkRef(target ?? token.replace(/[.,!?;:)\]]+$/, ''), projects) === ref ? id : token,
+  ).replace(/^(?:\s*<@[^>]+>)+\s*/, '').trim().split(/[.!?](?:\s|$)/, 1)[0]!;
+  const target = `(?:the )?(?:ticket |task )?${id}\\b`;
+  const named = new RegExp(`^${target}|^(?:(?:please|can you|could you) )?(?:check|review|fix|update|close|reopen) ${target}`, 'i');
+  const scoped = new RegExp(`\\b(?:for|on|re) ${target}`, 'i');
+  return named.test(request) || scoped.test(request) ? id : null;
+}
