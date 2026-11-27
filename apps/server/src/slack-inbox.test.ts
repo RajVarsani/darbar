@@ -1,10 +1,11 @@
 // DAR-436: the inbox's derived ticket state, and the sync paths against a fake Slack + scratch db.
 import { afterAll, afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { reset, teardown } from './test-harness';
-import { config, SlackThreads, SlackInboxCursors, SlackInboxMeta } from '@darbar/core';
+import { api, req, reset, teardown } from './test-harness';
+import { config, Feedback, SlackThreads, SlackInboxCursors, SlackInboxMeta } from '@darbar/core';
 import type { SlackInboxCursor, SlackInboxMessage, SlackThreadDoc } from '@darbar/core';
 import { __test, clip, configureSlackInbox, listTickets, patchTicket, slackInboxStatus, syncOnce, ticketState } from './slack-inbox';
 import { __triageTest, parseAnswer, prLinks, triagePass } from './slack-triage';
+import { __forwardTest, forwardPass, forwardStats } from './slack-forward';
 
 const msg = (ts: string, via: SlackInboxMessage['via']): SlackInboxMessage => ({ ts, user: 'U1', userName: 'x', text: 't', via });
 
@@ -75,6 +76,7 @@ function serve(method: string, p: URLSearchParams): Response {
     const count = Number(p.get('count')), pg = Number(p.get('page'));
     return ok({ messages: { matches: all.slice((pg - 1) * count, pg * count), paging: { pages: Math.max(1, Math.ceil(all.length / count)) } } });
   }
+  if (method === 'chat.postMessage') return ok({ ts: '1.0' });
   if (method === 'users.conversations') return ok({ channels: p.get('types') === 'im' ? [...fake.history.keys()].map((id) => ({ id, user: OTHER })) : [] });
   throw new Error(`fake slack: unexpected ${method}`);
 }
@@ -444,14 +446,29 @@ describe('triage', () => {
     await triagePass(OWNER, WS);
     expect((await get()).triage ?? null).toBeNull();
     expect(slackInboxStatus().warnings.some((x) => x.startsWith('model triage failed'))).toBe(true);
-    model.answer = 'I think it needs a reply';
-    await triagePass(OWNER, WS);
-    expect((await get()).triage ?? null).toBeNull();
     expect(parseAnswer('{"verdict":"maybe","reason":"x"}')).toBeNull();
     expect(parseAnswer('{"verdict":"waiting","reason":"  "}')).toBeNull();
+    model.answer = 'I think it needs a reply';
+    for (let i = 0; i < 5; i++) await triagePass(OWNER, WS);
+    expect((await get()).triage ?? null).toBeNull();
+    expect(model.calls).toBe(4); // the failure above, then 3 unreadable attempts, then it stops asking
+    expect((await get()).triageFail).toEqual({ forTs: ts(1), n: 3 });
+    expect(slackInboxStatus().warnings.some((x) => x.includes('3 times'))).toBe(true);
+    await SlackThreads.updateOne({ _id: ID }, { $set: { messages: [m(1), m(2)], lastTs: ts(2) } });
     model.answer = '{"verdict":"waiting","reason":"x"}';
     await triagePass(OWNER, WS);
-    expect(model.calls).toBe(2); // the unreadable one is not re-asked for the same lastTs
+    expect((await get()).triage).toMatchObject({ verdict: 'waiting', forTs: ts(2) }); // a new message gets fresh attempts
+    expect((await get()).triageFail).toBeUndefined();
+  });
+
+  test('an unreadable answer is retried on a later cycle and can then succeed', async () => {
+    model.answer = '{"verdict":"needs_re';
+    await seed([m(1)]);
+    await triagePass(OWNER, WS);
+    expect((await get()).triage ?? null).toBeNull();
+    model.answer = '{"verdict":"no_action","reason":"FYI only"}';
+    await triagePass(OWNER, WS);
+    expect((await get()).triage).toMatchObject({ verdict: 'no_action' });
   });
 
   test('a reaction added later to the last reply is picked up on refresh and re-triages', async () => {
@@ -467,5 +484,188 @@ describe('triage', () => {
     expect(calls('conversations.replies').at(-1)!.p.get('inclusive')).toBe('true');
     await triagePass(OWNER, WS);
     expect((await SlackThreads.findOne({ _id: `${CH}:${P}` }))!.triage).toMatchObject({ verdict: 'no_action', source: 'reaction', reason: 'you reacted :eyes:' });
+  });
+});
+
+// ---------- DAR-440 routing ----------
+describe('forwarding to projects', () => {
+  const BOT = 'UGABBAR';
+  const TEAM = 'T0TEAM';
+  const ident = { ownerId: OWNER, botUserId: BOT, teamId: TEAM };
+  const saved440 = { user: config.slackUserToken, fwd: config.slackInboxForward, def: config.slackInboxDefaultProject };
+  beforeEach(async () => {
+    __forwardTest.reset();
+    __test.setIdentity(OWNER, BOT, TEAM);
+    Object.assign(config, { slackInboxForward: true, slackInboxDefaultProject: 'ONCALL', slackUserToken: 'xoxp-test-never-real' });
+    await SlackInboxMeta.insertOne({ _id: 'forward:cutoff', value: ts(5) });
+    for (const [prefix, extra] of [['ONCALL', {}], ['APP', { slackChannel: 'C0BOUND01' }], ['WEB', {}]] as const) {
+      const r = await req('POST', '/projects', { name: `${prefix} project`, prefix, stakeholders: [{ name: 'Raj' }], ...extra });
+      expect(r.status).toBe(200);
+    }
+  });
+  afterAll(() => Object.assign(config, { slackUserToken: saved440.user, slackInboxForward: saved440.fwd, slackInboxDefaultProject: saved440.def }));
+
+  let n = 0;
+  const tri = (over: Partial<NonNullable<SlackThreadDoc['triage']>> = {}) => ({ verdict: 'needs_reply' as const, reason: 'asks you', source: 'model' as const, at: new Date(), work: true, project: null, why: '', ...over });
+  async function ticket(over: Partial<SlackThreadDoc> & { msgs?: SlackInboxMessage[]; tr?: ReturnType<typeof tri> | null } = {}) {
+    const { msgs, tr, ...rest } = over;
+    const messages = msgs ?? [{ ts: ts(10), user: OTHER, userName: 'Ada', text: 'prod checkout is 500ing, can you look?', via: null }];
+    const channel = rest.channel ?? `C0TICK${String(++n).padStart(3, '0')}`;
+    const lastTs = messages.at(-1)!.ts;
+    const doc: SlackThreadDoc = {
+      _id: `${channel}:${ts(1)}`, channel, channelKind: 'channel', channelName: '#eng', threadTs: ts(1), title: messages[0]!.text,
+      participants: [{ id: OTHER, name: 'Ada' }], messages, messageCount: messages.length, lastTs, lastInboundTs: lastTs, lastOutboundTs: null,
+      reason: 'mention', closedAtTs: null, closedAt: null, project: null, projectSource: null, taskRef: null, feedbackRef: null,
+      checkedAt: new Date(), createdAt: new Date(), updatedAt: new Date(),
+      triage: tr === null ? null : { ...(tr ?? tri()), forTs: lastTs }, ...rest,
+    };
+    await SlackThreads.insertOne(doc);
+    return doc._id;
+  }
+  const rows = () => Feedback.find({ source: 'slack-inbox' }).toArray();
+  const fwd = async (id: string) => (await SlackThreads.findOne({ _id: id }))!.forwarded;
+
+  test('an actionable ticket that fits no project lands on the catch-all as a pending row with no slack ref', async () => {
+    const id = await ticket();
+    await forwardPass(ident, '0');
+    const [fb, ...more] = await rows();
+    expect(more).toHaveLength(0);
+    expect(fb).toMatchObject({ status: 'pending', slack: null, source: 'slack-inbox', slackInboxTicket: id, author: 'Ada' }); // not on the roster: internal path
+    expect(fb!.body).toContain('From the Slack inbox: Ada in a #eng thread');
+    expect(fb!.body).toContain('Ada (');
+    expect(fb!.body).toContain('prod checkout is 500ing, can you look?');
+    expect(fb!.body).toContain(`slack://channel?team=${TEAM}&id=${id.split(':')[0]}&message=${ts(1)}`);
+    expect(await fwd(id)).toMatchObject({ feedbackRef: fb!.shortId, project: 'ONCALL', by: 'auto', rule: 'catch_all', forTs: ts(10) });
+    expect(fb!.shortId.startsWith('ONCALL-FB-')).toBe(true);
+  });
+
+  test('each skip rule files nothing', async () => {
+    await ticket({ feedbackRef: 'X-FB-1' }); // tracked by Gabbar
+    await ticket({ msgs: [{ ts: ts(10), user: OTHER, userName: 'Ada', text: `<@${BOT}> file this`, via: null }] }); // addressed to Gabbar
+    await ticket({ channel: 'D0GABBAR1', channelKind: 'im' }); // the owner<->Gabbar DM
+    await SlackInboxCursors.insertOne({ _id: 'D0GABBAR1', kind: 'im', name: 'Gabbar', dmUser: BOT, latestTs: null, lastPolledAt: null, scanned: true, member: true });
+    await ticket({ msgs: [{ ts: ts(3), user: OTHER, userName: 'Ada', text: 'older still', via: null }] }); // never read: lastTs before the cutoff
+    await ticket({ msgs: [{ ts: ts(4), user: OTHER, userName: 'Ada', text: 'old ask', via: null }, { ts: ts(10), user: OWNER, userName: 'Raj', text: 'on it', via: 'raj' }] }); // triggering message before the cutoff
+    await ticket({ tr: tri({ verdict: 'waiting' }) });
+    await ticket({ tr: tri({ work: false }) });
+    await ticket({ tr: null }); // untriaged
+    await forwardPass(ident, '0');
+    expect(await rows()).toHaveLength(0);
+    expect(forwardStats.lastCycle).toEqual({ 'skip:tracked': 1, 'skip:to_gabbar': 2, 'skip:before_cutoff': 1, 'skip:not_actionable': 2, 'skip:untriaged': 1 });
+  });
+
+  test('a bound channel beats the model; a manual link beats both; an invalid model prefix falls to the catch-all', async () => {
+    const bound = await ticket({ channel: 'C0BOUND01', tr: tri({ project: 'WEB' }) });
+    const manual = await ticket({ channel: 'C0BOUND01', _id: 'C0BOUND01:9.0', project: 'WEB', projectSource: 'manual' } as Partial<SlackThreadDoc>);
+    const model = await ticket({ tr: tri({ project: 'WEB' }) });
+    const bogus = await ticket({ tr: tri({ project: 'NOPE' }) });
+    await forwardPass(ident, '0');
+    expect(await fwd(bound)).toMatchObject({ project: 'APP', rule: 'channel' });
+    expect(await fwd(manual)).toMatchObject({ project: 'WEB', rule: 'manual_link' });
+    expect(await fwd(model)).toMatchObject({ project: 'WEB', rule: 'model' });
+    expect(await fwd(bogus)).toMatchObject({ project: 'ONCALL', rule: 'catch_all' });
+  });
+
+  test('no catch-all project: a warning and no row', async () => {
+    config.slackInboxDefaultProject = 'NOSUCH';
+    await ticket();
+    await forwardPass(ident, '0');
+    expect(await rows()).toHaveLength(0);
+    expect(forwardStats.lastCycle['skip:no_catch_all']).toBe(1);
+    expect(slackInboxStatus().warnings.some((w) => w.includes('catch-all project NOSUCH does not exist'))).toBe(true);
+  });
+
+  test('refiling is idempotent: a second pass, a lost forwarded mark and a manual send all find the same row', async () => {
+    const id = await ticket();
+    await forwardPass(ident, '0');
+    await forwardPass(ident, '0');
+    expect(forwardStats.lastCycle).toEqual({ 'skip:already_forwarded': 1 });
+    await SlackThreads.updateOne({ _id: id }, { $unset: { forwarded: '' } }); // a crash between the insert and the mark
+    await forwardPass(ident, '0');
+    const r = await req('POST', `/slack-inbox/${encodeURIComponent(id)}/forward`, { project: 'ONCALL' });
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ idempotent: true, forwarded: { project: 'ONCALL', by: 'manual' } });
+    expect(await rows()).toHaveLength(1);
+  });
+
+  test('manual send works on an old ticket the auto path skips, and validates its input', async () => {
+    const id = await ticket({ msgs: [{ ts: ts(2), user: OTHER, userName: 'Ada', text: 'old ask', via: null }] });
+    await forwardPass(ident, '0');
+    expect(await rows()).toHaveLength(0);
+    expect((await req('POST', `/slack-inbox/${encodeURIComponent(id)}/forward`, { project: { $ne: 1 } })).status).toBe(400);
+    expect((await req('POST', `/slack-inbox/${encodeURIComponent(id)}/forward`, { project: 'NOPE' })).status).toBe(404);
+    const r = await req('POST', `/slack-inbox/${encodeURIComponent(id)}/forward`, { project: 'web' });
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ forwarded: { project: 'WEB', by: 'manual', rule: 'manual' } });
+    const viaTunnel = await api.request(`/slack-inbox/${encodeURIComponent(id)}/forward`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-host': 'x' }, body: '{"project":"WEB"}' });
+    expect(viaTunnel.status).toBe(403);
+  });
+
+  test('a later message appends to the open row, once; after the row is resolved a new ask files a new row', async () => {
+    const id = await ticket();
+    await forwardPass(ident, '0');
+    const later = { ts: ts(20), user: OTHER, userName: 'Ada', text: 'still broken', via: null };
+    await SlackThreads.updateOne({ _id: id }, { $push: { messages: later }, $set: { lastTs: ts(20), 'triage.forTs': ts(20) } });
+    await forwardPass(ident, '0');
+    await forwardPass(ident, '0');
+    let [fb] = await rows();
+    expect(fb!.additions).toHaveLength(1);
+    expect(fb!.additions![0]).toMatchObject({ author: 'Ada' });
+    expect(fb!.additions![0]!.note).toContain('still broken');
+    expect(await fwd(id)).toMatchObject({ forTs: ts(20) });
+    await req('PATCH', `/feedback/${fb!.shortId}`, { status: 'resolved', resolution: 'fixed' });
+    const again = { ts: ts(30), user: OTHER, userName: 'Ada', text: 'new problem: exports fail', via: null };
+    await SlackThreads.updateOne({ _id: id }, { $push: { messages: again }, $set: { lastTs: ts(30), 'triage.forTs': ts(30) } });
+    await forwardPass(ident, '0');
+    expect(await rows()).toHaveLength(2);
+    [fb] = await rows();
+    expect(fb!.additions).toHaveLength(1); // nothing landed on the resolved row
+  });
+
+  test('resolving or rejecting an inbox row posts nothing to Slack, and Gabbar\'s thread lookup cannot match it', async () => {
+    config.slackBotToken = 'xoxb-test-never-real';
+    try {
+      const id = await ticket();
+      await forwardPass(ident, '0');
+      const [fb] = await rows();
+      fake.calls = [];
+      expect((await req('PATCH', `/feedback/${fb!.shortId}`, { status: 'needs_clarification', resolution: 'which page?' })).status).toBe(200);
+      expect((await req('PATCH', `/feedback/${fb!.shortId}`, { status: 'resolved', resolution: 'fixed' })).status).toBe(200);
+      expect(calls('chat.postMessage')).toHaveLength(0);
+      const [channel, threadTs] = id.split(':');
+      expect((await req('GET', `/feedback/by-slack?channel=${channel}&ts=${threadTs}`)).status).toBe(404);
+      // control: the same PATCH on a row that carries a slack ref does post, so the assertion above can fail
+      const g = await req('POST', '/feedback', { project: 'ONCALL', author: 'Raj', body: 'via gabbar', slack: { channel, ts: threadTs } });
+      await req('PATCH', `/feedback/${g.body.shortId}`, { status: 'resolved', resolution: 'fixed' });
+      expect(calls('chat.postMessage')).toHaveLength(1);
+    } finally { config.slackBotToken = ''; }
+  });
+
+  test('the cutoff is stamped on the first run and nothing older is forwarded; the kill switch files nothing', async () => {
+    await SlackInboxMeta.deleteOne({ _id: 'forward:cutoff' });
+    await ticket();
+    await forwardPass(ident, '0');
+    expect(Number(forwardStats.cutoff)).toBeGreaterThan(Number(ts(10)));
+    expect(await rows()).toHaveLength(0);
+    await SlackInboxMeta.updateOne({ _id: 'forward:cutoff' }, { $set: { value: ts(5) } });
+    config.slackInboxForward = false;
+    await forwardPass(ident, '0');
+    expect(await rows()).toHaveLength(0);
+  });
+
+  test('one model call returns triage and routing; the projects go in as delimited data', async () => {
+    __triageTest.reset();
+    config.anthropicApiKey = 'test-key';
+    let system = '';
+    __triageTest.setModel(async (r) => { system = r.system; return { text: '{"verdict":"needs_reply","reason":"asks you to fix","work":true,"project":"web","why":"web checkout bug"}', inputTokens: 1, outputTokens: 1 }; });
+    try {
+      const id = await ticket({ tr: null });
+      await triagePass(OWNER, '0');
+      expect((await SlackThreads.findOne({ _id: id }))!.triage).toMatchObject({ verdict: 'needs_reply', work: true, project: 'WEB', why: 'web checkout bug' });
+      expect(system).toContain('<projects_json>');
+      expect(system).toContain('"prefix":"APP"');
+      await forwardPass(ident, '0');
+      expect(await fwd(id)).toMatchObject({ project: 'WEB', rule: 'model' });
+    } finally { __triageTest.restore(); config.anthropicApiKey = ''; }
   });
 });

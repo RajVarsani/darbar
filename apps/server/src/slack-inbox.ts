@@ -3,6 +3,7 @@
 import { config, SlackThreads, SlackInboxCursors, SlackInboxMeta, Projects, Tasks } from '@darbar/core';
 import type { SlackChannelKind, SlackInboxCursor, SlackInboxMessage, SlackInboxReaction, SlackInboxReason, SlackInboxState, SlackInboxTriage, SlackInboxVia, SlackThreadDoc } from '@darbar/core';
 import { triagePass, triageStats, triageWarnings, validTriage } from './slack-triage';
+import { configureForward, ensureCutoff, forwardPass, forwardStats, forwardTicket, forwardWarnings, pickProject, routeCtx } from './slack-forward';
 
 // ---------- pure derived state (unit-tested) ----------
 const tsNum = (ts: string | null | undefined) => (ts ? Number(ts) : 0);
@@ -33,6 +34,7 @@ export type SlackInboxStatus = {
   callsPerMin: number;
   warnings: string[];
   triage: typeof triageStats & { model: string; modelOn: boolean };
+  forwarding: typeof forwardStats & { enabled: boolean; defaultProject: string };
 };
 const zero = (): KindCount => ({ total: 0, scanned: 0, hot: 0 });
 const status: SlackInboxStatus = {
@@ -41,13 +43,15 @@ const status: SlackInboxStatus = {
   counts: { im: zero(), mpim: zero(), channel: zero(), group: zero() },
   backfillComplete: false, searchBackfilled: false, callsLastCycle: 0, callsPerMin: config.slackInboxCallsPerMin, warnings: [],
   triage: { ...triageStats, model: config.slackInboxTriageModel, modelOn: false },
+  forwarding: { ...forwardStats, enabled: config.slackInboxForward, defaultProject: config.slackInboxDefaultProject },
 };
 // sticky: stay until the thing that raised them succeeds; cycle: rebuilt every cycle
 const stickyWarnings = new Map<string, string>();
 const cycleWarnings = new Map<string, string>();
 export const slackInboxStatus = (): SlackInboxStatus => ({
-  ...status, enabled: !!config.slackUserToken, warnings: [...stickyWarnings.values(), ...cycleWarnings.values(), ...triageWarnings.values()],
+  ...status, enabled: !!config.slackUserToken, warnings: [...stickyWarnings.values(), ...cycleWarnings.values(), ...triageWarnings.values(), ...forwardWarnings.values()],
   triage: { ...structuredClone(triageStats), model: config.slackInboxTriageModel, modelOn: !!config.anthropicApiKey },
+  forwarding: { ...structuredClone(forwardStats), enabled: config.slackInboxForward, defaultProject: config.slackInboxDefaultProject },
 });
 const errMsg = (e: unknown) => String(e instanceof Error ? e.message : e);
 
@@ -55,9 +59,11 @@ const errMsg = (e: unknown) => String(e instanceof Error ? e.message : e);
 type FeedbackHit = { shortId: string; projectPrefix: string | null } | null;
 let feedbackBySlack: (channel: string, ts: string) => Promise<FeedbackHit> = async () => null;
 let trackedThreads: (since: Date) => Promise<{ channel: string; ts: string }[]> = async () => [];
-export function configureSlackInbox(hooks: { feedbackBySlack: typeof feedbackBySlack; trackedThreads: typeof trackedThreads }) {
-  feedbackBySlack = hooks.feedbackBySlack;
-  trackedThreads = hooks.trackedThreads;
+// partial: tests swap the lookups without unwiring the filing path api.ts hands in
+export function configureSlackInbox(hooks: { feedbackBySlack?: typeof feedbackBySlack; trackedThreads?: typeof trackedThreads } & Parameters<typeof configureForward>[0]) {
+  if (hooks.feedbackBySlack) feedbackBySlack = hooks.feedbackBySlack;
+  if (hooks.trackedThreads) trackedThreads = hooks.trackedThreads;
+  configureForward(hooks);
 }
 
 // ---------- Slack client: sliding-window ceiling, 429 Retry-After ----------
@@ -591,6 +597,9 @@ export async function syncOnce() {
   try { await triagePass(ownerId, tsStr(ws)); triageWarnings.delete('pass'); } catch (e) {
     triageWarnings.set('pass', `triage pass failed (${errMsg(e)}); retrying next cycle`);
   }
+  try { await forwardPass({ ownerId, botUserId, teamId: status.teamId }, tsStr(ws)); forwardWarnings.delete('pass'); } catch (e) {
+    forwardWarnings.set('pass', `forwarding pass failed (${errMsg(e)}); retrying next cycle`);
+  }
   status.searchBackfilled = searchCursorsState.backfilled;
   status.backfillComplete = status.searchEnabled
     ? searchCursorsState.backfilled && counts.im.scanned === counts.im.total && counts.mpim.scanned === counts.mpim.total
@@ -602,8 +611,10 @@ export async function syncOnce() {
 
 // ---------- API helpers (routes live in api.ts) ----------
 const DONE_VISIBLE_DAYS = 7;
-const present = (t: SlackThreadDoc) => ({
+type Ctx = Awaited<ReturnType<typeof routeCtx>>;
+const present = (t: SlackThreadDoc, ctx?: Ctx) => ({
   ...t, id: t._id, state: ticketState(t), untriaged: !validTriage(t),
+  suggestedProject: ctx ? pickProject(t, ctx)?.project ?? null : null,
   override: t.closedAtTs && tsNum(t.closedAtTs) >= tsNum(t.lastTs) ? 'done' as const : t.reopenedAtTs && tsNum(t.reopenedAtTs) >= tsNum(t.lastTs) ? 'reopened' as const : null,
 });
 export async function listTickets(project: string | null) {
@@ -612,8 +623,9 @@ export async function listTickets(project: string | null) {
   if (project) q.project = project;
   const docs = await SlackThreads.find(q).sort({ lastTs: -1 }).limit(1000).toArray();
   const doneCutoff = Date.now() - DONE_VISIBLE_DAYS * 86_400_000;
+  const ctx = await routeCtx(botUserId, forwardStats.cutoff ?? '0');
   const tickets = docs
-    .map(present)
+    .map((t) => present(t, ctx))
     .filter((t) => t.state !== 'done' || (t.closedAt ? t.closedAt.getTime() >= doneCutoff : tsNum(t.lastTs) * 1000 >= doneCutoff));
   const mentioned = new Set<string>();
   for (const t of tickets) for (const m of t.messages) for (const x of m.text.matchAll(/<@([UW][A-Z0-9]+)>/g)) mentioned.add(x[1]!);
@@ -658,7 +670,19 @@ export async function patchTicket(id: string, b: { done?: string; project?: stri
   }
   await SlackThreads.updateOne({ _id: id }, { $set: set });
   const doc = (await SlackThreads.findOne({ _id: id }))!;
-  return { status: 200 as const, ticket: present(doc) };
+  return { status: 200 as const, ticket: present(doc, await routeCtx(botUserId, forwardStats.cutoff ?? '0')) };
+}
+
+// manual "Send to project": any ticket, old ones included, whatever the skip rules say
+export async function forwardManually(id: string, project: string) {
+  const t = await SlackThreads.findOne({ _id: id });
+  if (!t) return { status: 404 as const, error: 'ticket not found' };
+  const p = await Projects.findOne({ prefix: project.trim().toUpperCase(), archivedAt: null }, { projection: { prefix: 1 } });
+  if (!p) return { status: 404 as const, error: `no active project ${project}` };
+  const r = await forwardTicket(t, p.prefix, 'manual', 'manual', status.teamId);
+  if (!r.ok) return { status: 400 as const, error: r.error };
+  const doc = (await SlackThreads.findOne({ _id: id }))!;
+  return { status: 200 as const, ticket: present(doc, await routeCtx(botUserId, forwardStats.cutoff ?? '0')), idempotent: r.idempotent };
 }
 
 // ---------- start ----------
@@ -684,6 +708,7 @@ export function startSlackInbox(log: (s: string) => void = console.log): () => v
       return;
     }
     log(`slack inbox on: ${status.searchEnabled ? 'workspace search' : 'conversation rotation (no search:read)'}, ${config.slackInboxCallsPerMin} calls/min ceiling`);
+    if (config.slackInboxForward) log(`slack inbox forwarding on: new actionable tickets after ${new Date(Number(await ensureCutoff()) * 1000).toISOString()} become pending feedback (catch-all ${config.slackInboxDefaultProject})`);
     while (!stopped) {
       try { await syncOnce(); } catch (e) {
         status.lastError = errMsg(e);
@@ -698,6 +723,6 @@ export function startSlackInbox(log: (s: string) => void = console.log): () => v
 // test seams: the sync internals, driven against a fake Slack and a scratch database
 export const __test = {
   pollConversation, refreshThread, searchDiscover, writeTicket, beginCycle,
-  setIdentity(owner: string, botUser = '') { ownerId = owner; botUserId = botUser; },
+  setIdentity(owner: string, botUser = '', team: string | null = null) { ownerId = owner; botUserId = botUser; status.teamId = team; },
   reset() { callLog.length = 0; names.clear(); goneIds.clear(); refreshedThisCycle.clear(); listedAt = 0; namesLoadedAt = 0; namesTriedAt = 0; stickyWarnings.clear(); cycleWarnings.clear(); cycleBudget = Infinity; },
 };

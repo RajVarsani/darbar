@@ -37,6 +37,9 @@ export const config = {
   slackInboxTriageModel: env.SLACK_INBOX_TRIAGE_MODEL || 'claude-haiku-5-5',
   slackInboxTriagePerCycle: Number(env.SLACK_INBOX_TRIAGE_PER_CYCLE || 20),
   ghCli: env.GH_CLI || 'gh', // PR state for inbox triage; runs on gh's default login
+  // DAR-440: new actionable tickets become pending feedback; anything that fits no project lands here
+  slackInboxForward: (env.SLACK_INBOX_FORWARD || 'on').toLowerCase() !== 'off',
+  slackInboxDefaultProject: (env.SLACK_INBOX_DEFAULT_PROJECT || 'ONCALL').toUpperCase(),
   anthropicApiKey: env.ANTHROPIC_API_KEY || '',
   gabbarModel: env.GABBAR_MODEL || 'claude-opus-5',
   gabbarTriageModel: env.GABBAR_TRIAGE_MODEL || 'claude-haiku-4-5',
