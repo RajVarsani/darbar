@@ -60,6 +60,8 @@ routes.json) and is gitignored.
   parent to done unless `pipeline.autoAdvance` is false (then it waits for an explicit
   push). Never hand-create `type=review` tasks. Review tasks render as pips on the
   parent's kanban card, not as columns cards.
+- **The Slack inbox files pending feedback only** (DAR-440): never tasks, never status changes,
+  and never a Slack post (its rows carry no slack ref).
 - **Orchestrator sessions run the standing drain loop** — triage verbs, dispatch,
   board audit, resume contract: `docs/orchestrator-loop.md`.
 

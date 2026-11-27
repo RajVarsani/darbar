@@ -357,6 +357,9 @@ export type FeedbackDoc = {
    */
   idempotencyKey?: string;
   slack: SlackRef | null;
+  /** DAR-440: filed by the Slack inbox (never carries a slack ref, so nothing ever replies in Slack) */
+  source?: 'slack-inbox';
+  slackInboxTicket?: string;
   /** DAR-398/323: the T3 thread this row was sent to (or is being worked in) and its link */
   t3ThreadId?: string | null;
   t3Link?: string | null;
@@ -612,6 +615,19 @@ export type SlackInboxTriage = {
   at: Date;
   openPrs?: string[]; // linked PRs still open: re-checked every cycle so the ticket closes on merge
   pendingModel?: boolean; // owner spoke last: the model may still call it finished
+  // DAR-440, from the same model call: is it real work, and which project it clearly belongs to
+  work?: boolean;
+  project?: string | null;
+  why?: string;
+};
+/** DAR-440: where a ticket was filed as pending feedback */
+export type SlackInboxForward = {
+  feedbackRef: string;
+  project: string;
+  at: Date;
+  by: 'auto' | 'manual';
+  rule: 'manual_link' | 'channel' | 'model' | 'catch_all' | 'manual';
+  forTs: string; // the ticket's lastTs when it was last filed or appended to
 };
 /** one ticket per conversation: `${channel}:${threadTs}`, or `${channel}:dm` for a DM's unthreaded stream */
 export type SlackThreadDoc = {
@@ -632,6 +648,8 @@ export type SlackThreadDoc = {
   closedAt: Date | null;
   reopenedAtTs?: string | null; // manual reopen: needs_reply until a newer message
   triage?: SlackInboxTriage | null;
+  triageFail?: { forTs: string; n: number }; // unreadable model answers for this lastTs; capped retries
+  forwarded?: SlackInboxForward | null;
   project: string | null;
   projectSource: 'manual' | 'feedback' | null; // sync only fills project when not 'manual'
   taskRef: string | null;

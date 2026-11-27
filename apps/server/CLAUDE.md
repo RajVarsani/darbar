@@ -41,7 +41,23 @@ cycle so a merge closes them. gh/model failures and unparsable answers leave the
 (last-speaker fallback, `untriaged: true` in the payload) with one status warning, never a guess.
 Manual Mark done (`closedAtTs`) and Reopen (`reopenedAtTs`, forces needs_reply) beat triage until
 a newer message. History/replies reads are `inclusive` so the last stored message's reactions refresh.
-`/inbox`, `GET /api/slack-inbox`, `PATCH /api/slack-inbox/:id` are local only (403 on
+Unreadable model answers are retried on later cycles, at most 3 times per `lastTs` (`triageFail`).
+The same model call also returns `work`, `project` (from the active projects it is shown) and `why`.
+
+Forwarding (DAR-440, `src/slack-forward.ts`): a ticket whose newest inbound message is after the
+go-live cutoff (`slack_inbox_meta` `forward:cutoff`, stamped on first run, never backfilled) and is
+triaged `needs_reply` + `work` is filed as PENDING feedback through `fileFeedback()` (the POST
+/feedback path; its `internal` arg marks `source: 'slack-inbox'` + `slackInboxTicket`, forces
+`slack: null` and skips the roster gate). Skips: Gabbar already tracks it, it is addressed to Gabbar
+(bot mention, the Gabbar DM, Gabbar the only other party), before the cutoff, not actionable,
+already filed for this `lastTs`. Project: manual link, then the channel's bound project, then the
+model's (if an active prefix), then `SLACK_INBOX_DEFAULT_PROJECT` (missing = warning, nothing filed).
+Idempotency key `slack-inbox:<ticket>:<trigger ts>`; later messages append to the row while it is
+open, a new ask after it closed files a new row. Inbox rows never post to Slack (no slack ref) and
+`/feedback/by-slack` cannot match them. `POST /api/slack-inbox/:id/forward {project}` is the manual
+send (local only, any ticket). `SLACK_INBOX_FORWARD=off` stops the auto path only. Feedback on a
+linear-native project is an ordinary darbar row; nothing inbox-specific happens there.
+`/inbox`, `GET /api/slack-inbox`, `PATCH /api/slack-inbox/:id`, `POST /api/slack-inbox/:id/forward` are local only (403 on
 `x-forwarded-host`).
 
 Statuses and types come from `@darbar/core`; add new ones there first.

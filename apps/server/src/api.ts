@@ -10,7 +10,7 @@ import * as linearSync from './linear-sync';
 import { kickT3, setT3Logger, t3LinkFor } from './t3';
 import { ctxGate } from './ctx-gate';
 import { systemStatus } from './system';
-import { configureSlackInbox, listTickets, patchTicket, slackInboxStatus, TICKET_ID } from './slack-inbox';
+import { configureSlackInbox, forwardManually, listTickets, patchTicket, slackInboxStatus, TICKET_ID } from './slack-inbox';
 import { config, pathPatternError, PATH_PATTERN_FORM, isParkId, MEMORY_NODE_TYPES, slugify } from '@darbar/core';
 import type { FeedbackDoc, ParkedRead, ParkedSummary, Pipeline, Project, ProjectAgent, ProjectProxy, PublishedRoute, Stakeholder, Task, TaskStatus, TaskType, FeedbackStatus, MemoryNode, MemoryEdge, MemoryEdgeSource, MemoryNodeType, MemoryObservation } from '@darbar/core';
 
@@ -1261,6 +1261,8 @@ api.get('/system', async (c) => {
 
 // DAR-436: the owner's private Slack inbox. Local only, like /system: never through a share link.
 configureSlackInbox({
+  fileFeedback: (b, internal) => fileFeedback(b, internal),
+  appendFeedback: (shortId, b) => appendFeedback(shortId, b),
   feedbackBySlack: async (channel, ts) => {
     const fb = await feedbackBySlack(channel, ts);
     if (!fb) return null;
@@ -1300,6 +1302,22 @@ api.patch('/slack-inbox/:id', async (c) => {
   const r = await patchTicket(id, { done, project, taskRef });
   if (r.status !== 200) return c.json({ error: r.error }, r.status);
   return c.json(r.ticket);
+});
+// DAR-440: manual "Send to project"; files pending feedback only, idempotent per ticket + message
+api.post('/slack-inbox/:id/forward', async (c) => {
+  if (c.req.header('x-forwarded-host')) return c.json({ error: SLACK_INBOX_LOCAL }, 403);
+  if (!slackInboxStatus().enabled) return c.json({ enabled: false, error: 'the Slack inbox is off: SLACK_USER_TOKEN is not set' }, 409);
+  const id = c.req.param('id');
+  if (!TICKET_ID.test(id)) return c.json({ error: 'malformed ticket id' }, 400);
+  const b = await readBody(c);
+  if (!b) return c.json({ error: 'body must be a JSON object' }, 400);
+  const errs = typeErrors(b, { project: 'string' });
+  if (errs.length) return c.json({ error: errs.join('; ') }, 400);
+  const project = str(b.project)?.trim();
+  if (!project) return c.json({ error: 'project (prefix) required' }, 400);
+  const r = await forwardManually(id, project);
+  if (r.status !== 200) return c.json({ error: r.error }, r.status);
+  return c.json({ ...r.ticket, idempotent: r.idempotent });
 });
 
 // ---------- the config write path ----------
@@ -2665,24 +2683,34 @@ api.patch('/tasks/:ref', async (c) => {
 api.post('/feedback', async (c) => {
   const b = await readBody(c);
   if (!b) return c.json({ error: 'invalid json body' }, 400);
+  const r = await fileFeedback(b);
+  return c.json(r.body, r.status);
+});
+
+type FeedbackOut = { status: 200 | 400 | 404; body: Record<string, unknown> };
+// DAR-440: the one filing path. `internal` is for server-side callers only (the Slack inbox): it
+// marks the row's origin, never takes a slack ref, and skips the roster gate, which guards the
+// HTTP door against probe litter
+export type FeedbackInternal = { source: 'slack-inbox'; slackInboxTicket: string };
+export async function fileFeedback(b: Record<string, unknown>, internal?: FeedbackInternal): Promise<FeedbackOut> {
   // DAR-208 sweep: a `status` or a `resolution` sent at filing time was dropped under a 200, so a
   // caller who thought they were filing something already triaged filed a pending row instead
   const badFields = notApplied(b, FEEDBACK_VOCAB, ['taskRef', 'project', 'type', 'body', 'author', 'authorType', 'attachments', 'slack', 'idempotencyKey', 't3ThreadId', 't3Link']);
-  if (badFields) return c.json({ error: badFields }, 400);
+  if (badFields) return { status: 400, body: { error: badFields } };
   const t3Ref = readT3Ref(b);
-  if ('error' in t3Ref) return c.json({ error: t3Ref.error }, 400);
+  if ('error' in t3Ref) return { status: 400, body: { error: t3Ref.error } };
   // author gets a type check here, not just the str()-and-refuse further down: str() collapses a
   // WRONG type and an ABSENT field into the same "nothing", so {author: 42} on a gated project fell
   // through to the "author required" sentence (wrong: the caller sent something, it was the wrong
   // shape) and on an ungated project fell all the way through to being stored as "unknown" under a
   // 200, the same probe-litter signature this route exists to stop.
   const badTypes = typeErrors(b, { idempotencyKey: 'string', author: 'string' });
-  if (badTypes.length) return c.json({ error: badTypes.join(' | ') }, 400);
+  if (badTypes.length) return { status: 400, body: { error: badTypes.join(' | ') } };
   const task = str(b.taskRef) ? await resolveTaskRef(str(b.taskRef)!) : null;
   const p = task
     ? await Projects.findOne({ _id: task.projectId })
     : await resolveProject(str(b.project) ?? '');
-  if (!p) return c.json({ error: 'need taskRef or project' }, 404);
+  if (!p) return { status: 404, body: { error: 'need taskRef or project' } };
   // ---------- DAR-229: file this row at most once ----------
   // A POST that never answered may have inserted anyway. Gabbar holds the report and retries it
   // later (a restart of this very process is the ordinary cause), and without a key the retry files
@@ -2729,7 +2757,7 @@ api.post('/feedback', async (c) => {
       // applied. That is the right way round here. The caller retrying is the one holding the LESS
       // authoritative copy: Gabbar's retry body is a provenance wrapper written after the fact,
       // while the row already carries the words the sender's own attempt put there.
-      return c.json({ ...already, boardUrl: `${config.baseUrl}/p/${p.capId}`, idempotent: true });
+      return { status: 200, body: { ...already, boardUrl: `${config.baseUrl}/p/${p.capId}`, idempotent: true } };
     }
   }
   // ---------- who is allowed to be the author of a row ----------
@@ -2758,17 +2786,17 @@ api.post('/feedback', async (c) => {
   const people = (p.stakeholders ?? []).map((s) => s.name);
   const bots = (p.agents ?? []).map((a) => a.name);
   const knownAuthors = [...people, ...bots];
-  if (knownAuthors.length) {
+  if (knownAuthors.length && !internal) {
     const roster = [
       people.length ? `stakeholders [${people.join(', ')}]` : '',
       bots.length ? `agents [${bots.join(', ')}]` : '',
     ].filter(Boolean).join(' and ');
     const author = str(b.author)?.trim();
     if (!author) {
-      return c.json({ error: `author (non-empty string) required: a filed row is only honest if the board says who reported it, and a row filed as "unknown" is what a probe looks like to everyone who reads the queue afterwards. Send whoever is reporting this. ${p.prefix} knows ${roster}` }, 400);
+      return { status: 400, body: { error: `author (non-empty string) required: a filed row is only honest if the board says who reported it, and a row filed as "unknown" is what a probe looks like to everyone who reads the queue afterwards. Send whoever is reporting this. ${p.prefix} knows ${roster}` } };
     }
     if (!knownAuthors.some((n) => keyOf(n) === keyOf(author))) {
-      return c.json({ error: `author ${JSON.stringify(author)} is not on ${p.prefix}: a feedback row is attributed to a person or an agent this project knows, so the trail leads to somebody who can be asked about it. ${p.prefix} knows ${roster}. If they belong here, add them first with POST /api/projects/${p.prefix}/stakeholders {"name": ${JSON.stringify(author)}} and file the row again` }, 400);
+      return { status: 400, body: { error: `author ${JSON.stringify(author)} is not on ${p.prefix}: a feedback row is attributed to a person or an agent this project knows, so the trail leads to somebody who can be asked about it. ${p.prefix} knows ${roster}. If they belong here, add them first with POST /api/projects/${p.prefix}/stakeholders {"name": ${JSON.stringify(author)}} and file the row again` } };
     }
   }
   const slack = b.slack && typeof b.slack === 'object' ? (b.slack as Record<string, unknown>) : null;
@@ -2784,8 +2812,9 @@ api.post('/feedback', async (c) => {
     body: str(b.body) ?? '',
     attachments: strArr(b.attachments),
     ...(idempotencyKey ? { idempotencyKey } : {}),
+    ...(internal ? { source: internal.source, slackInboxTicket: internal.slackInboxTicket } : {}),
     ...t3Ref.set,
-    slack: slack && str(slack.channel) && str(slack.ts)
+    slack: !internal && slack && str(slack.channel) && str(slack.ts)
       ? { channel: slack.channel as string, ts: slack.ts as string, user: str(slack.user) ?? '' }
       : null,
     status: 'pending',
@@ -2803,7 +2832,7 @@ api.post('/feedback', async (c) => {
   } catch (e) {
     if (idempotencyKey && (e as { code?: number }).code === 11000) {
       const already = await Feedback.findOne({ projectId: p._id!, idempotencyKey });
-      if (already) return c.json({ ...already, boardUrl: `${config.baseUrl}/p/${p.capId}`, idempotent: true });
+      if (already) return { status: 200, body: { ...already, boardUrl: `${config.baseUrl}/p/${p.capId}`, idempotent: true } };
     }
     throw e;
   }
@@ -2814,8 +2843,8 @@ api.post('/feedback', async (c) => {
   // landed, and ringing again would wake a session over a row it has possibly already triaged.
   nudge(p._id!.toHexString());
   kickT3(p._id!); // DAR-323: opted-in projects hand the row to their T3 thread (detached, never blocks the reply)
-  return c.json({ ...doc, boardUrl: `${config.baseUrl}/p/${p.capId}` });
-});
+  return { status: 200, body: { ...doc, boardUrl: `${config.baseUrl}/p/${p.capId}` } };
+}
 
 api.get('/feedback/pending', async (c) => {
   const q: Record<string, unknown> = { status: { $in: ['pending', 'needs_clarification'] } };
@@ -2970,32 +2999,35 @@ export function appendedBody(body: string, add: { author: string; at: Date; note
 }
 
 api.post('/feedback/:shortId/append', async (c) => {
-  const fb = await Feedback.findOne({ shortId: c.req.param('shortId').toUpperCase() });
-  if (!fb) return c.json({ error: 'feedback not found' }, 404);
-  const b = await readBody(c);
-  if (!b) return c.json({ error: 'invalid json body' }, 400);
+  const r = await appendFeedback(c.req.param('shortId'), await readBody(c));
+  return c.json(r.body, r.status);
+});
+export async function appendFeedback(shortId: string, b: Record<string, unknown> | null): Promise<FeedbackOut> {
+  const fb = await Feedback.findOne({ shortId: shortId.toUpperCase() });
+  if (!fb) return { status: 404, body: { error: 'feedback not found' } };
+  if (!b) return { status: 400, body: { error: 'invalid json body' } };
   const badTypes = typeErrors(b, { note: 'string', author: 'string', attachments: 'string[]', idempotencyKey: 'string' });
   if (b.authorType !== undefined && b.authorType !== 'human' && b.authorType !== 'agent') {
     badTypes.push(`authorType must be "human" or "agent" (got ${JSON.stringify(b.authorType)})`);
   }
-  if (badTypes.length) return c.json({ error: badTypes.join(' | ') }, 400);
+  if (badTypes.length) return { status: 400, body: { error: badTypes.join(' | ') } };
   // `body` is NOT on this list, and listing it was the whole of DAR-FB-120: this route reads `note`,
   // so a caller who sent {body} got a 200 with their sentence gone, which is the exact class the
   // vocabulary exists to end, inside the route that ends it. It is refused here, and FEEDBACK_VOCAB
   // now names `note` in the sentence that sent them here in the first place.
   const badFields = notApplied(b, FEEDBACK_VOCAB, ['attachments', 'author', 'authorType', 'idempotencyKey'], fb as unknown as Record<string, unknown>);
-  if (badFields) return c.json({ error: badFields }, 400);
+  if (badFields) return { status: 400, body: { error: badFields } };
   // Required, not defaulted to 'unknown' like the author of a filing. The entire point of this route
   // over a body rewrite is that the row records who added what, and an addition attributed to
   // "unknown" is the silent rewrite wearing a label.
   const author = str(b.author)?.trim();
   if (!author) {
-    return c.json({ error: 'author (non-empty string) required: an append is only honest if the row says who made it. Send whoever is adding this, not the person who filed the row' }, 400);
+    return { status: 400, body: { error: 'author (non-empty string) required: an append is only honest if the row says who made it. Send whoever is adding this, not the person who filed the row' } };
   }
   const note = (str(b.note) ?? '').trim();
   const sent = strArr(b.attachments).map((s) => s.trim()).filter(Boolean);
   if (!note && !sent.length) {
-    return c.json({ error: `nothing to append to ${fb.shortId}: send "note" (the words being added), "attachments" (urls), or both. To change its status or write a resolution use PATCH /api/feedback/${fb.shortId} instead` }, 400);
+    return { status: 400, body: { error: `nothing to append to ${fb.shortId}: send "note" (the words being added), "attachments" (urls), or both. To change its status or write a resolution use PATCH /api/feedback/${fb.shortId} instead` } };
   }
   const at = new Date();
   // ---------- DAR-229: add these words at most once ----------
@@ -3094,16 +3126,16 @@ api.post('/feedback/:shortId/append', async (c) => {
   // this exact write is already on it, so the row is checked before either is reported.
   if (!prior) {
     const still = idempotencyKey ? await Feedback.findOne({ _id: fb._id }) : null;
-    if (!still) return c.json({ error: `${fb.shortId} no longer exists; nothing was appended` }, 404);
+    if (!still) return { status: 404, body: { error: `${fb.shortId} no longer exists; nothing was appended` } };
     // appended:true because the words ARE on the row, which is what the caller was asking for and
     // what every caller of this route branches on. idempotent:true is how it learns nothing happened
     // just now, which matters to anyone about to tell a human their note was "just added".
-    return c.json({
+    return { status: 200, body: {
       appended: true,
       idempotent: true,
       feedback: still,
       warnings: [`this exact append (idempotencyKey ${idempotencyKey}) was already on ${fb.shortId}, so nothing was written and nothing was duplicated. it is on the row from the earlier call, not from this one`],
-    });
+    } };
   }
   const after = await Feedback.findOne({ _id: fb._id });
 
@@ -3127,8 +3159,8 @@ api.post('/feedback/:shortId/append', async (c) => {
   const what = [note ? 'a note' : '', sent.length ? `${sent.length} attachment(s)` : ''].filter(Boolean).join(' and ');
   await logEvent(fb.projectId, `${fb.shortId}: ${author} appended ${what}${note ? `: ${note.slice(0, 80)}` : ''}`, fb.taskId);
   if (fb.t3SentAt) kickT3(fb.projectId); // DAR-323: a follow-up on a row already in the T3 thread goes there too
-  return c.json({ appended: true, feedback: after, warnings });
-});
+  return { status: 200, body: { appended: true, feedback: after, warnings } };
+}
 
 // ---------- parked reports: held by Gabbar's gate, and NOT feedback ----------
 //
