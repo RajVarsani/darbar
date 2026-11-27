@@ -28,6 +28,19 @@ from its watermark when the new hits outrun its pages, replies are fetched after
 leave the rotation. The sync never writes `project`/`projectSource`/`taskRef`; feedback attribution is
 a separate update filtered on `projectSource != 'manual'`, and clearing a project resets the source to
 automatic. State (`needs_reply|waiting|done`) is derived by `ticketState()`, never stored.
+
+Triage (DAR-439, `src/slack-triage.ts`) decides whether anything is owed, once per `lastTs`
+(`triage.forTs`; a moved `lastTs` makes it stale = untriaged). Order, first hit wins: owner/Gabbar
+spoke last -> `waiting` (rule; the model may still call it finished); every linked GitHub PR merged
+or closed (`gh pr view` via `GH_CLI`, gh's default login with `GH_TOKEN`/`GITHUB_TOKEN` stripped,
+cached in `slack_inbox_meta` as `pr:<owner/repo#n>`: open re-checked after 10 min, merged/closed
+never) -> `no_action`; owner reacted to the last inbound message, or a bot sent it -> `no_action`;
+else one model call (`SLACK_INBOX_TRIAGE_MODEL`, at most `SLACK_INBOX_TRIAGE_PER_CYCLE` a cycle,
+newest first; text is passed as delimited JSON data). Tickets with open PRs are re-checked every
+cycle so a merge closes them. gh/model failures and unparsable answers leave the ticket untriaged
+(last-speaker fallback, `untriaged: true` in the payload) with one status warning, never a guess.
+Manual Mark done (`closedAtTs`) and Reopen (`reopenedAtTs`, forces needs_reply) beat triage until
+a newer message. History/replies reads are `inclusive` so the last stored message's reactions refresh.
 `/inbox`, `GET /api/slack-inbox`, `PATCH /api/slack-inbox/:id` are local only (403 on
 `x-forwarded-host`).
 

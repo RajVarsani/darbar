@@ -40,6 +40,7 @@
     "apps/server": {
       "name": "@darbar/server",
       "dependencies": {
+        "@anthropic-ai/sdk": "^0.116.0",
         "@darbar/core": "workspace:*",
         "hono": "^4.0.0",
       },

@@ -33,6 +33,10 @@ export const config = {
   slackInboxPollMs: Number(env.SLACK_INBOX_POLL_MS || 60_000),
   slackInboxBackfillDays: Number(env.SLACK_INBOX_BACKFILL_DAYS || 14),
   slackInboxCallsPerMin: Number(env.SLACK_INBOX_CALLS_PER_MIN || 30),
+  // DAR-439: inbox triage. No ANTHROPIC_API_KEY = model signal off, the hard signals still run
+  slackInboxTriageModel: env.SLACK_INBOX_TRIAGE_MODEL || 'claude-haiku-5-5',
+  slackInboxTriagePerCycle: Number(env.SLACK_INBOX_TRIAGE_PER_CYCLE || 20),
+  ghCli: env.GH_CLI || 'gh', // PR state for inbox triage; runs on gh's default login
   anthropicApiKey: env.ANTHROPIC_API_KEY || '',
   gabbarModel: env.GABBAR_MODEL || 'claude-opus-5',
   gabbarTriageModel: env.GABBAR_TRIAGE_MODEL || 'claude-haiku-4-5',
