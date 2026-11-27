@@ -1309,11 +1309,12 @@ api.patch('/slack-inbox/:id', async (c) => {
   if (!TICKET_ID.test(id)) return c.json({ error: 'malformed ticket id' }, 400);
   const b = await readBody(c);
   if (!b) return c.json({ error: 'body must be a JSON object' }, 400);
-  const errs = typeErrors(b, { done: 'string', project: 'string|null', taskRef: 'string|null' });
+  const errs = typeErrors(b, { done: 'string', project: 'string|null', taskRef: 'string|null', expectedLastTs: 'string', undoToken: 'string' });
   if (errs.length) return c.json({ error: errs.join('; ') }, 400);
   const done = str(b.done), project = strOrNull(b.project), taskRef = strOrNull(b.taskRef);
-  if (done === undefined && project === undefined && taskRef === undefined) return c.json({ error: 'nothing to update: send done, project or taskRef' }, 400);
-  const r = await patchTicket(id, { done, project, taskRef });
+  const undoToken = str(b.undoToken), expectedLastTs = str(b.expectedLastTs);
+  if (done === undefined && project === undefined && taskRef === undefined && undoToken === undefined) return c.json({ error: 'nothing to update: send done, project, taskRef or undoToken' }, 400);
+  const r = await patchTicket(id, { done, project, taskRef, undoToken, expectedLastTs });
   if (r.status !== 200) return c.json({ error: r.error }, r.status);
   return c.json(r.ticket);
 });

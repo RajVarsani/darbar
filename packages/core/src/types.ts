@@ -603,7 +603,7 @@ export type SlackInboxVia = 'raj' | 'gabbar' | null;
 export type SlackInboxState = 'needs_reply' | 'waiting' | 'done';
 export type SlackInboxReaction = { name: string; users: string[] };
 // bot: posted by a bot/app (bot_id or bot_message); older rows lack it and a null user means the same
-export type SlackInboxMessage = { ts: string; user: string | null; userName: string; text: string; via: SlackInboxVia; reactions?: SlackInboxReaction[]; bot?: boolean };
+export type SlackInboxMessage = { ts: string; user: string | null; userName: string; text: string; via: SlackInboxVia; reactions?: SlackInboxReaction[]; bot?: boolean; sourceThreadTs?: string };
 // DAR-439: whether anything is actually owed, computed for one lastTs (forTs)
 export type SlackInboxVerdict = 'needs_reply' | 'waiting' | 'no_action';
 export type SlackInboxTriageSource = 'pr_state' | 'reaction' | 'bot' | 'model' | 'rule';
@@ -646,6 +646,23 @@ export type SlackThreadDoc = {
   reason: SlackInboxReason;
   closedAtTs: string | null; // local done; a newer message reopens
   closedAt: Date | null;
+  doneUndo?: {
+    token: string;
+    expiresAt: Date;
+    lastTs: string;
+    closedAtTs: string | null;
+    closedAt: Date | null;
+    reopenedAtTs?: string | null;
+  };
+  dmAnchor?: string;
+  dmRoots?: string[];
+  dmSources?: string[];
+  dmHistory?: SlackInboxMessage[];
+  dmHistoryBefore?: string | null;
+  dmThrough?: string;
+  dmCheckedAt?: Date;
+  dmPlan?: { through: string; groups: { anchor: string; messages: SlackInboxMessage[] }[] };
+  dmRetry?: { through: string; count: number };
   reopenedAtTs?: string | null; // manual reopen: needs_reply until a newer message
   triage?: SlackInboxTriage | null;
   triageFail?: { forTs: string; n: number }; // unreadable model answers for this lastTs; capped retries

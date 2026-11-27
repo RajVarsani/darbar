@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { runInNewContext } from 'node:vm';
 import type { SlackInboxMessage, SlackInboxState } from '@darbar/core';
-import { workItemEvidence } from './slack-work-item';
+import { dmTaskEvidence, workItemEvidence } from './slack-work-item';
 
 const html = await Bun.file(new URL('../web/inbox.html', import.meta.url)).text();
 const script = html.match(/<script id="work-items">([\s\S]*?)<\/script>/)![1];
@@ -203,4 +203,15 @@ test('a DM source cannot use a link and overlap to bridge two distinct threads',
     [root, pointer, message('Monitoring the deploy', '1790000101.000001')]), channel: dm.channel };
   expect(group([older, dm, nearer])).toHaveLength(3);
   expect(group([nearer, older, dm])).toHaveLength(3);
+});
+
+test('DM completion evidence requires a task reference that scopes the request', () => {
+  const href = '/p/sample-cap#/t/DAR-17';
+  for (const title of [`Can you record a separate audio version? Earlier work: ${href}`, `Please send a recording. See ${href} for an example.`,
+    'Can you record a separate audio version? It is for DAR-17 only as context.']) {
+    expect(dmTaskEvidence({ title, taskRef: null }, projects)).toBeNull();
+  }
+  for (const title of [`Can you send a recording for <${href}|this task>?`, 'Can you send a recording for DAR-17?', href]) {
+    expect(dmTaskEvidence({ title, taskRef: null }, projects)).toBe('DAR-17');
+  }
 });
