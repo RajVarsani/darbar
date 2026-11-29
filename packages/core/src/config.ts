@@ -36,6 +36,12 @@ export const config = {
   // DAR-439: inbox triage. No ANTHROPIC_API_KEY = model signal off, the hard signals still run
   slackInboxTriageModel: env.SLACK_INBOX_TRIAGE_MODEL || 'claude-haiku-5-5',
   slackInboxTriagePerCycle: Number(env.SLACK_INBOX_TRIAGE_PER_CYCLE || 20),
+  githubReviewsEnabled: env.GITHUB_REVIEW_SUBSCRIPTIONS === 'on',
+  githubReviewPollMs: Number(env.GITHUB_REVIEW_POLL_MS || 60_000),
+  githubReviewDb: env.GITHUB_REVIEW_DB || '',
+  githubReviewOwner: env.GITHUB_REVIEW_OWNER || '',
+  githubReviewAccount: env.GITHUB_REVIEW_ACCOUNT || '',
+  githubReviewToken: env.GITHUB_REVIEW_TOKEN || '',
   ghCli: env.GH_CLI || 'gh', // PR state for inbox triage; runs on gh's default login
   // DAR-440: new actionable tickets become pending feedback; anything that fits no project lands here
   slackInboxForward: (env.SLACK_INBOX_FORWARD || 'on').toLowerCase() !== 'off',

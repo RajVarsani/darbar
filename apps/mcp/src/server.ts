@@ -31,6 +31,11 @@ const T3_REF = {
   t3Link: z.string().nullable().optional().describe('open-in-T3 URL; the server builds it from t3ThreadId, so you normally never send this'),
 };
 
+for (const [name,method] of [['subscribe_task_to_pr','POST'],['unsubscribe_task_from_pr','DELETE']] as const) {
+  server.tool(name, method === 'POST' ? 'Subscribe a task to reviews on a GitHub PR.' : 'Remove a task’s GitHub PR review subscription.',
+    {taskRef:z.string(),url:z.string()}, body => call('/github-review-subscriptions',method,body));
+}
+
 server.tool('get_project_context', 'Fetch a project charter: protocols, repos, stakeholders, the review pipeline (lanes + managers + autoAdvance), the agent registry (lane managers, helpers, orchestrator — each with its standing brief), and the shared-surface proxy (prefix, allowlist, enabled — the upstream target is redacted here, use get_proxy_route for that). Every agent should read this before working, and it is the read side of every config edit tool. `configured` says which surfaces exist at all, since the fields themselves normalise absent to []/null and cannot otherwise be told apart from a surface that was cleared.',
   { project: z.string().describe('project prefix, name, or capId') },
   ({ project }) => call(`/projects/${encodeURIComponent(project)}/context`));
