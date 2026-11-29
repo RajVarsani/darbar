@@ -177,3 +177,11 @@ export function startT3Outbox(): () => void {
   console.log(`t3 outbox on: sweeping every ${Math.round(config.t3SweepMs / 1000)}s`);
   return () => clearInterval(every);
 }
+
+/** Only send to the thread pinned and authorized by the private subscription worker. */
+export async function sendGithubReview(threadId: string, event: import('./subscription-events').SubscriptionEvent, deliveryKey: string) {
+  if (!config.t3Enabled) throw new Error('T3 delivery disabled');
+  const message = `GitHub review ${event.verdict} by ${event.actor.login}\n${event.sourceUrl}\nDelivery key: ${deliveryKey}`;
+  const result = await t3(['thread', 'send', '--json', threadId, '-'], message);
+  if (result.code !== 0) throw fail('thread send', result);
+}

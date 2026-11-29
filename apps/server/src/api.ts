@@ -1,3 +1,6 @@
+import { Database } from 'bun:sqlite';
+import { prUrl } from './github-review-events';
+import { writeReviewLink } from './github-subscriptions';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Hono } from 'hono';
@@ -1318,6 +1321,20 @@ api.patch('/slack-inbox/:id', async (c) => {
   if (r.status !== 200) return c.json({ error: r.error }, r.status);
   return c.json(r.ticket);
 });
+api.on(['POST','DELETE'], '/github-review-subscriptions', async c => {
+  if (c.req.header('x-forwarded-host')) return c.json({error:'Local only'},403);
+  const body = await readBody(c);
+  if (!body || typeof body.taskRef !== 'string' || typeof body.url !== 'string') return c.json({error:'Expected taskRef and url strings'},400);
+  const match = prUrl.exec(body.url);
+  if (!match || ['/..','/.'].some(end => match[1]!.endsWith(end))) return c.json({error:'Expected a GitHub pull request URL'},400);
+  const task = await Tasks.findOne({shortId:body.taskRef.trim().toUpperCase()});
+  if (!task || (c.req.method==='POST' && !await Projects.findOne({_id:task.projectId, archivedAt:null}))) return c.json({error:'Task or live project missing'},404);
+  if (!config.githubReviewDb || !config.githubReviewOwner || !/^[1-9]\d*$/.test(config.githubReviewAccount)) return c.json({error:'GitHub review storage is unconfigured'},409);
+  using db = new Database(config.githubReviewDb,{create:true});
+  writeReviewLink(db,config.githubReviewOwner,config.githubReviewAccount,task.shortId,body.url.toLowerCase().replace(/\/$/,''),c.req.method==='POST');
+  return c.json({ok:true});
+});
+
 // DAR-440: manual "Send to project"; files pending feedback only, idempotent per ticket + message
 api.post('/slack-inbox/:id/forward', async (c) => {
   if (c.req.header('x-forwarded-host')) return c.json({ error: SLACK_INBOX_LOCAL }, 403);

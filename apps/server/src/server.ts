@@ -1,3 +1,4 @@
+import { startGithubReviews } from './github-review-runtime';
 import { Hono } from 'hono';
 import { api, reconcileAllProxies } from './api';
 import { startMemoryInboxWatcher } from './memory-inbox';
@@ -104,10 +105,12 @@ startMemoryInboxWatcher();
 startLinearSync();
 startT3Outbox();
 startSlackInbox();
+const stopGithubReviews = startGithubReviews();
 
 // Bare SIGTERM with no handler kills immediately and drops in-flight requests (verified).
 // server.stop() drains: stops taking new connections, finishes what's in flight, then resolves.
 process.on('SIGTERM', () => {
   console.log(`darbar (pid ${process.pid}) draining on SIGTERM...`);
+  stopGithubReviews();
   server.stop().then(() => process.exit(0));
 });
