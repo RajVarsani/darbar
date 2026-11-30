@@ -1,6 +1,6 @@
 import { config, InboxItems } from '@darbar/core';
 import type { InboxItemDoc, InboxSlackSource, SlackInboxMessage } from '@darbar/core';
-import { finishInboxMoves, itemKey, slackMessageLink, writeInbox } from './inbox-items';
+import { finishInboxMoves, itemKey, releaseWaiting, slackMessageLink, writeInbox } from './inbox-items';
 
 type Report = {
   channel: string;
@@ -59,6 +59,7 @@ export function recordGabbarItem(report: Report) {
             closedAt: null, closedBy: null, closedAtTs: null } : {}),
         }, $unset: { undo: '' } } : {}),
       });
+      await releaseWaiting(id, [message]);
     } else {
       const summary = report.summary || text || 'Attachment via Gabbar';
       const doc: InboxItemDoc = {

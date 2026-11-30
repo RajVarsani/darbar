@@ -14,11 +14,12 @@ import { Projects, Tasks, Feedback, Events, MemoryNodes, MemoryEdges, MemoryEpis
 import { emit, subscribe } from './sse';
 import { nudge, waitForNudge } from './inbox';
 import * as linearSync from './linear-sync';
-import { kickT3, setT3Logger, t3LinkFor } from './t3';
+import { kickT3, setT3Logger, t3LinkFor, validThreadId } from './t3';
 import { ctxGate } from './ctx-gate';
 import { systemStatus } from './system';
 import { configureSlackInbox, inboxMentionNames, listTickets, patchTicket, slackInboxStatus, TICKET_ID } from './slack-inbox';
-import { ITEM_ID, getInboxItem, itemKey, listInboxItems, moveInboxItem, patchInboxItem } from './inbox-items';
+import { ITEM_ID, clearWaitingOn, getInboxItem, itemKey, listInboxItems, moveInboxItem, patchInboxItem, setWaitingOn } from './inbox-items';
+import { answerNote, askIsOpen, deliverAnswer, listOpenAsks } from './asks';
 import { configureItemHandoff, inboxTaskCopy, sendItemToOrchestrator, syncLinkedItems } from './inbox-handoff';
 import { gabbarThreadItem, recordGabbarItem } from './gabbar-inbox';
 import { ITEM_OUTCOMES, settleItem } from './inbox-replies';
@@ -237,6 +238,8 @@ const TASK_VOCAB: FieldVocab = {
   linear: 'the Linear link is server-owned: the mirror writes it when it creates or links the issue',
   createdAt: 'stamped by the server at create',
   updatedAt: 'stamped by the server on every write',
+  ask: 'an ask goes through POST /api/tasks/:ref/ask {"text", "options"?} (MCP ask_raj); only Raj answers it, from the Desk',
+  now: 'the now-line goes through PUT /api/tasks/:ref/now {"text"} (MCP set_now); null or blank clears it',
 };
 
 // The feedback document. body and attachments are the DAR-182 pair: both were dropped here under a
@@ -404,6 +407,9 @@ async function boardTick(capId: string, projectId: ObjectId, text: string) {
 }
 
 function sharedTask(task: Task) {
+  // DAR-483: asks and the now-line are Raj's private channel with the agent, never on a share link
+  const { ask: _ask, now: _now, ...rest } = task;
+  task = rest;
   const itemId = /^inbox-item:([a-f0-9]{32})$/.exec(task.origin ?? '')?.[1];
   return itemId ? { ...task, ...inboxTaskCopy(task.type, itemId) } : task;
 }
@@ -1301,13 +1307,80 @@ desk.use('/items/*', async (c, next) => {
   if (c.req.header('x-forwarded-host') !== undefined) return c.json({ error: SLACK_INBOX_LOCAL }, 403);
   await next();
 });
+desk.use('/asks', async (c, next) => {
+  if (c.req.header('x-forwarded-host') !== undefined) return c.json({ error: SLACK_INBOX_LOCAL }, 403);
+  await next();
+});
+desk.use('/asks/*', async (c, next) => {
+  if (c.req.header('x-forwarded-host') !== undefined) return c.json({ error: SLACK_INBOX_LOCAL }, 403);
+  await next();
+});
+desk.get('/asks', async c => {
+  const ref = c.req.query('project');
+  const project = ref ? await resolveProject(ref) : null;
+  if (ref && !project) return c.json({ error: 'project not found' }, 404);
+  return c.json({ asks: await listOpenAsks(project?.prefix ?? null) });
+});
+// Only Raj answers: the Desk panel is same-origin, an agent's curl or MCP call is not. The answer is
+// stored on the task, appended to its notes with attribution, and sent into the asking T3 thread.
+desk.post('/asks/:ref/answer', async c => {
+  if (c.req.header('sec-fetch-site') !== 'same-origin') return c.json({ error: 'Answer from the local Desk panel' }, 403);
+  const t = await resolveTaskRef(c.req.param('ref'));
+  if (!t) return c.json({ error: 'task not found' }, 404);
+  const body = await readBody(c);
+  if (!body) return c.json({ error: 'body must be a JSON object' }, 400);
+  const errs = typeErrors(body, { answer: 'string' });
+  const answer = (str(body.answer) ?? '').trim();
+  if (errs.length || !answer || answer.length > 4000) return c.json({ error: errs.join('; ') || 'answer must be 1 to 4000 characters' }, 400);
+  if (!t.ask) return c.json({ error: `${t.shortId} has no ask` }, 409);
+  if (t.ask.answeredAt) {
+    if (t.ask.answer !== answer) return c.json({ error: `${t.shortId} was already answered` }, 409);
+    const again = await deliverAnswer(t);
+    return c.json({ taskRef: t.shortId, answeredAt: t.ask.answeredAt, delivered: again.delivered, deliveryError: again.error ?? null });
+  }
+  const at = new Date();
+  const lit = (v: string) => ({ $literal: v });
+  const updated = await Tasks.findOneAndUpdate(
+    { _id: t._id, 'ask.askedAt': t.ask.askedAt, 'ask.answeredAt': null } as never,
+    [{ $set: {
+      'ask.answer': lit(answer), 'ask.answeredAt': at, 'ask.deliveredAt': null, 'ask.deliveryError': null, 'ask.deliveryAttempts': 0, updatedAt: at,
+      notes: { $concat: [{ $ifNull: ['$notes', ''] }, { $cond: [{ $eq: [{ $ifNull: ['$notes', ''] }, ''] }, '', '\n\n'] }, lit(answerNote(at))] },
+    } }] as never,
+    { returnDocument: 'after' });
+  if (!updated) return c.json({ error: `${t.shortId} changed, refresh and try again` }, 409);
+  await logEvent(t.projectId, `${t.shortId} ask answered by Raj`, t._id);
+  const sent = await deliverAnswer(updated);
+  return c.json({ taskRef: t.shortId, answeredAt: at, delivered: sent.delivered, deliveryError: sent.error ?? null });
+});
+desk.put('/items/:id/waiting-on', async c => {
+  const id = c.req.param('id');
+  if (!ITEM_ID.test(id)) return c.json({ error: 'malformed item id' }, 400);
+  const body = await readBody(c);
+  if (!body) return c.json({ error: 'body must be a JSON object' }, 400);
+  const errs = typeErrors(body, { who: 'string', userId: 'string|null' });
+  const who = (str(body.who) ?? '').trim();
+  const userId = strOrNull(body.userId) ?? null;
+  if (errs.length || !who || who.length > 120) return c.json({ error: errs.join('; ') || 'who must be 1 to 120 characters' }, 400);
+  if (userId !== null && !SLACK_USER_ID.test(userId)) return c.json({ error: 'userId must be a Slack user id' }, 400);
+  const result = await setWaitingOn(id, who, userId);
+  if (result.status !== 200) return c.json({ error: result.error }, result.status);
+  return c.json(await getInboxItem(id));
+});
+desk.delete('/items/:id/waiting-on', async c => {
+  const id = c.req.param('id');
+  if (!ITEM_ID.test(id)) return c.json({ error: 'malformed item id' }, 400);
+  const result = await clearWaitingOn(id);
+  if (result.status !== 200) return c.json({ error: result.error }, result.status);
+  return c.json(await getInboxItem(id));
+});
 desk.get('/items', async c => {
   const status = slackInboxStatus();
   const ref = c.req.query('project');
   const project = ref ? await resolveProject(ref) : null;
   if (ref && !project) return c.json({ error: 'project not found' }, 404);
   const result = await listInboxItems(project?.prefix ?? null, c.req.query('view') === 'panel');
-  return c.json({ ...result, status, names: inboxMentionNames(result.items.flatMap(i => i.messages)) });
+  const asks = await listOpenAsks(project?.prefix ?? null);
+  return c.json({ ...result, asks, status, names: inboxMentionNames(result.items.flatMap(i => i.messages)) });
 });
 desk.patch('/items/:id', async c => {
   const id = c.req.param('id');
@@ -2812,6 +2885,53 @@ api.patch('/tasks/:ref', async (c) => {
   // the previous commit after a failed step. POST /tasks re-reads for exactly this reason and this
   // route did not.
   return c.json(r.after);
+});
+
+// ---------- DAR-483: agent asks and the now-line ----------
+// Local only: the proxy exposes /api/p/ alone, and this refuses anything carrying x-forwarded-host.
+// The event log is on shared boards, so events here never carry the question or the answer.
+const ASK_LOCAL = 'asks and the now-line are local only';
+api.post('/tasks/:ref/ask', async (c) => {
+  if (c.req.header('x-forwarded-host') !== undefined) return c.json({ error: ASK_LOCAL }, 403);
+  const t = await resolveTaskRef(c.req.param('ref'));
+  if (!t) return c.json({ error: 'task not found' }, 404);
+  const b = await readBody(c);
+  if (!b) return c.json({ error: 'invalid json body' }, 400);
+  const bad = typeErrors(b, { text: 'string', options: 'string[]', t3ThreadId: 'string' });
+  const text = (str(b.text) ?? '').trim();
+  if (bad.length || !text || text.length > 2000) return c.json({ error: bad.join(' | ') || 'text must be 1 to 2000 characters: one question for Raj' }, 400);
+  const options = b.options === undefined ? undefined : (b.options as string[]).map(o => o.trim());
+  if (options && (options.length > 6 || options.some(o => !o || o.length > 200))) {
+    return c.json({ error: 'options must be at most 6 non-empty strings of up to 200 characters' }, 400);
+  }
+  const t3ThreadId = str(b.t3ThreadId)?.trim();
+  if (t3ThreadId !== undefined && !validThreadId(t3ThreadId)) return c.json({ error: 'malformed t3ThreadId' }, 400);
+  if (CLOSED.includes(t.status)) return c.json({ error: `${t.shortId} is ${t.status}; reopen it before asking` }, 409);
+  const same = (a?: string[]) => JSON.stringify(a ?? []) === JSON.stringify(options ?? []);
+  if (askIsOpen(t) && t.ask!.text === text && same(t.ask!.options)) return c.json({ ...t, replaced: false });
+  const replaced = askIsOpen(t);
+  await Tasks.updateOne({ _id: t._id }, { $set: { ask: {
+    text, ...(options?.length ? { options } : {}), askedAt: new Date(), t3ThreadId: t3ThreadId ?? null,
+    answeredAt: null, answer: null, deliveredAt: null, deliveryError: null,
+  } } });
+  await logEvent(t.projectId, `${t.shortId} asks Raj a question`, t._id);
+  return c.json({ ...(await Tasks.findOne({ _id: t._id })), replaced });
+});
+
+const NOW_MAX = 300;
+api.put('/tasks/:ref/now', async (c) => {
+  if (c.req.header('x-forwarded-host') !== undefined) return c.json({ error: ASK_LOCAL }, 403);
+  const t = await resolveTaskRef(c.req.param('ref'));
+  if (!t) return c.json({ error: 'task not found' }, 404);
+  const b = await readBody(c);
+  if (!b) return c.json({ error: 'invalid json body' }, 400);
+  const bad = typeErrors(b, { text: 'string|null' });
+  if (bad.length || b.text === undefined) return c.json({ error: bad.join(' | ') || 'send {"text": string|null}; null or blank clears the now-line' }, 400);
+  const text = (strOrNull(b.text) ?? '').trim();
+  if (text.length > NOW_MAX) return c.json({ error: `text is at most ${NOW_MAX} characters: one or two lines` }, 400);
+  // no updatedAt bump: the line changes often and must not churn shared boards or age the row
+  await Tasks.updateOne({ _id: t._id }, text ? { $set: { now: { text, at: new Date() } } } : { $unset: { now: '' } });
+  return c.json(await Tasks.findOne({ _id: t._id }));
 });
 
 // ---------- feedback ----------

@@ -1,9 +1,10 @@
 import type { Context } from 'hono';
 import { createHash, randomUUID } from 'node:crypto';
-import { InboxItems, Projects, SlackInboxMeta, SlackThreads, Tasks } from '@darbar/core';
+import { config, InboxItems, Projects, SlackInboxMeta, SlackThreads, Tasks } from '@darbar/core';
 import type { InboxItemDoc, InboxItemSource, InboxSlackSource, SlackInboxMessage, SlackInboxState, SlackThreadDoc, Task } from '@darbar/core';
 
 import { reviewPrs, validTriage } from './slack-triage';
+import { itemTurn, waitingReleased } from './desk-turn';
 
 const inboxPath = new URL('../web/inbox.html', import.meta.url);
 export async function inboxPage(c: Context) {
@@ -86,6 +87,14 @@ export function sourceContains(source: InboxSlackSource, ts: string) {
   return source.messageTs?.includes(ts) ?? (Number(ts) >= Number(source.fromTs) && Number(ts) <= Number(source.toTs));
 }
 
+async function openAskRefs(docs: InboxItemDoc[]) {
+  const refs = [...new Set(docs.flatMap(d => d.taskRef ? [d.taskRef] : []))];
+  if (!refs.length) return new Set<string>();
+  const tasks = await Tasks.find({ shortId: { $in: refs }, 'ask.askedAt': { $exists: true }, 'ask.answeredAt': null,
+    status: { $nin: ['done', 'cancelled'] } } as never, { projection: { shortId: 1 } }).toArray();
+  return new Set(tasks.map(t => t.shortId));
+}
+
 async function conversations(items: InboxItemDoc[]) {
   const ids = [...new Set(items.flatMap(t => t.sources.flatMap(s => s.kind === 'slack' ? [s.conversationId] : [])))];
   return new Map((await SlackThreads.find({ _id: { $in: ids } }, { projection: { messages: 1 } }).toArray()).map(t => [t._id, t.messages]));
@@ -96,8 +105,8 @@ export function slackMessageLink(source: InboxSlackSource, ts: string) {
   return 'https://app.slack.com/archives/' + source.channel + '/p' + ts.replace('.', '') + thread;
 }
 
-function presentItem(doc: InboxItemDoc, threads = new Map<string, SlackInboxMessage[]>(), includeDraft = false) {
-  const { _id, undo, move, mergedInto, splitFrom, manualRouting, replyDraft, ...item } = doc;
+function presentItem(doc: InboxItemDoc, threads = new Map<string, SlackInboxMessage[]>(), includeDraft = false, openAsks = new Set<string>()) {
+  const { _id, undo, move, mergedInto, splitFrom, manualRouting, replyDraft, waitingOn: _waitingOn, ...item } = doc;
   const messages = new Map<string, SlackInboxMessage & { sourceId: string }>();
   for (const s of doc.sources) {
     if (s.kind !== 'slack') continue;
@@ -108,11 +117,18 @@ function presentItem(doc: InboxItemDoc, threads = new Map<string, SlackInboxMess
       }
     }
   }
-  return { ...item, orchestrator: item.project, ...(includeDraft && replyDraft ? { replyDraft } : {}), sources: item.sources.map(source => {
+  const sorted = [...messages.values()].sort((a, b) => Number(a.ts) - Number(b.ts));
+  const intake = new Set(doc.sources.flatMap(s => s.kind === 'slack' && s.gabbarMessage ? [`${s.id}:${s.gabbarMessage.ts}`] : []));
+  const askOpen = !!doc.taskRef && openAsks.has(doc.taskRef);
+  const { turn, why: turnWhy, waitingOn } = itemTurn(doc, sorted.map(m => ({ ...m, intake: intake.has(`${m.sourceId}:${m.ts}`) })), config.gabbarOwnerId, askOpen);
+  return { ...item, orchestrator: item.project, turn, turnWhy, needsYou: turn === 'you',
+    waitingOn: waitingOn ? { who: waitingOn.who, userId: waitingOn.userId, since: waitingOn.since } : null,
+    ...(askOpen ? { openAsk: doc.taskRef } : {}),
+    ...(includeDraft && replyDraft ? { replyDraft } : {}), sources: item.sources.map(source => {
     if (source.kind !== 'slack') return source;
     const { gabbarMessage, sourceMessages, ...link } = source;
     return link;
-  }), id: _id, messages: [...messages.values()].sort((a, b) => Number(a.ts) - Number(b.ts)) };
+  }), id: _id, messages: sorted };
 }
 
 export async function listInboxItems(project: string | null, includeDraft = false) {
@@ -120,9 +136,9 @@ export async function listInboxItems(project: string | null, includeDraft = fals
     InboxItems.find({ ...activeItem, ...(project ? { project } : {}) }).sort({ lastActivityTs: -1 }).limit(2000).toArray(),
     Projects.find({ archivedAt: null }, { projection: { prefix: 1, name: 1, capId: 1 } }).sort({ rank: 1, createdAt: -1 }).toArray(),
   ]);
-  const threads = await conversations(docs);
+  const [threads, asks] = await Promise.all([conversations(docs), openAskRefs(docs)]);
   const orchestrators = projects.map(({ prefix, name, capId }) => ({ prefix, name, capId }));
-  return { items: docs.map(d => presentItem(d, threads, includeDraft)), projects: orchestrators, orchestrators };
+  return { items: docs.map(d => presentItem(d, threads, includeDraft, asks)), projects: orchestrators, orchestrators };
 }
 
 export function taskStateForItem(task: Task): Partial<InboxItemDoc> {
@@ -197,11 +213,11 @@ export async function patchInboxItem(id: string, body: ItemPatch) {
         }
       }
     }
-    if (!Object.keys(set).length) return { status: 200 as const, item: presentItem(doc, await conversations([doc])) };
+    if (!Object.keys(set).length) return { status: 200 as const, item: presentItem(doc, await conversations([doc]), false, await openAskRefs([doc])) };
     const updated = await InboxItems.findOneAndUpdate({ _id: id, ...activeItem }, {
       $set: set, ...(undoToken ? {} : { $unset: { undo: '' } }),
     }, { returnDocument: 'after' });
-    return updated ? { status: 200 as const, item: { ...presentItem(updated, await conversations([updated])), ...(undoToken ? { undoToken } : {}) } } : conflict;
+    return updated ? { status: 200 as const, item: { ...presentItem(updated, await conversations([updated]), false, await openAskRefs([updated])), ...(undoToken ? { undoToken } : {}) } } : conflict;
   });
 }
 
@@ -226,6 +242,7 @@ export async function finishInboxMoves() {
         $set: {
           sources, lastActivityTs: newestTs(into.lastActivityTs, from.lastActivityTs),
           ...(from.replyDraft && !into.replyDraft ? { replyDraft: from.replyDraft } : {}),
+          ...(from.waitingOn && !into.waitingOn ? { waitingOn: from.waitingOn } : {}),
           ...(reopen ? { state: from.state === 'waiting' ? 'waiting' : into.taskRef ? 'with_orchestrator' : into.project ? 'needs_you' : 'needs_routing',
             why: from.why, closedAt: null, closedAtTs: null, closedBy: null } : {}),
           ...(carryTask ? {
@@ -296,5 +313,32 @@ export async function findInboxItem(id: string) {
 
 export async function getInboxItem(id: string) {
   const doc = await findInboxItem(id);
-  return doc ? presentItem(doc, await conversations([doc])) : null;
+  return doc ? presentItem(doc, await conversations([doc]), false, await openAskRefs([doc])) : null;
+}
+
+// DAR-483: Raj waits on a named person. The stored state stays; `turn` reads 'them' until that person posts.
+export function setWaitingOn(id: string, who: string, userId: string | null) {
+  return writeInbox(async () => {
+    await finishInboxMoves();
+    const doc = await InboxItems.findOne({ _id: id, ...activeItem });
+    if (!doc) return missing;
+    if (doc.state === 'done') return { status: 409 as const, error: 'Reopen this item before waiting on someone' };
+    await InboxItems.updateOne({ _id: id, ...activeItem }, { $set: { waitingOn: { who, userId, since: new Date(), sinceTs: doc.lastActivityTs } } });
+    return { status: 200 as const, id };
+  });
+}
+
+export function clearWaitingOn(id: string) {
+  return writeInbox(async () => {
+    const res = await InboxItems.updateOne({ _id: id, ...activeItem }, { $unset: { waitingOn: '' } });
+    return res.matchedCount ? { status: 200 as const, id } : missing;
+  });
+}
+
+/** call with the messages just joined onto an item: a post from the awaited person releases the wait for good */
+export async function releaseWaiting(id: string, messages: Pick<SlackInboxMessage, 'ts' | 'user' | 'userName' | 'via'>[]) {
+  const item = await InboxItems.findOne({ _id: id, waitingOn: { $exists: true } }, { projection: { waitingOn: 1 } });
+  if (item?.waitingOn && waitingReleased(item.waitingOn, messages, config.gabbarOwnerId)) {
+    await InboxItems.updateOne({ _id: id }, { $unset: { waitingOn: '' } });
+  }
 }

@@ -238,9 +238,29 @@ export type Task = {
   dispatchedAt?: Date | null;
   /** DAR-266. Server-owned link to the Linear issue this row mirrors (linear-native projects only). */
   linear?: LinearLink;
+  /** DAR-483: the one open question an agent has for Raj; null/absent = none. Local only, never on shared boards. */
+  ask?: TaskAsk | null;
+  /** DAR-483: what the agent is doing right now, written by the agent and shown verbatim. Local only. */
+  now?: TaskNow | null;
   createdAt: Date;
   updatedAt: Date;
 };
+
+export type TaskAsk = {
+  text: string;
+  options?: string[];
+  askedAt: Date;
+  /** the T3 thread of the asking session; the answer is delivered there when set */
+  t3ThreadId?: string | null;
+  answeredAt?: Date | null;
+  answer?: string | null;
+  /** answer delivery into T3; null while undelivered, retried by the T3 sweep */
+  deliveredAt?: Date | null;
+  deliveryError?: string | null;
+  /** failed deliveries so far; the sweep stops at a cap, re-posting the same answer retries by hand */
+  deliveryAttempts?: number;
+};
+export type TaskNow = { text: string; at: Date };
 
 // ---------- DAR-266: the Linear mirror ----------
 // Resolved once from the project's linearUrl and cached; re-resolved when linearUrl changes.
@@ -738,6 +758,8 @@ export type InboxItemTriagePlan = {
   }[];
 };
 
+export type ItemWaitingOn = { who: string; userId: string | null; since: Date; sinceTs: string };
+
 export type InboxItemDoc = {
   _id: string;
   title: string;
@@ -754,6 +776,8 @@ export type InboxItemDoc = {
   reopenedAtTs?: string | null;
   manualRouting?: boolean;
   handoffNote?: { author: 'owner' | 'orchestrator'; text: string };
+  /** DAR-483: Raj is waiting on this person. Released when they post in the thread after sinceTs. */
+  waitingOn?: ItemWaitingOn;
   replyDraft?: { sourceId: string; outcome: 'resolved' | 'rejected' | 'needs_clarification'; text: string; sentAt?: Date; sendingAt?: Date };
   forwarded?: SlackInboxForward | null;
   undo?: { token: string; expiresAt: Date; state: InboxItemState; why: string; reopenedAtTs: string | null };

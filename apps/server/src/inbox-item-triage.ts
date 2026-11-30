@@ -1,6 +1,6 @@
 import { config, InboxItems, INBOX_ITEM_STATES, Projects, SlackInboxCursors, SlackThreads, Tasks } from '@darbar/core';
 import type { InboxItemDoc, InboxItemState, InboxItemTriagePlan, SlackInboxMessage, SlackThreadDoc } from '@darbar/core';
-import { finishInboxMoves, itemKey, retainInboxMessages, slackSource, writeInbox } from './inbox-items';
+import { finishInboxMoves, itemKey, releaseWaiting, retainInboxMessages, slackSource, writeInbox } from './inbox-items';
 import {
   handedOff, MODEL_ATTEMPTS, ownerClosed, prLinks, prReason, prState, reviewPrs, roleOf, schedule,
   triageCycle, triageStats, triageWarnings, validProse,
@@ -218,6 +218,7 @@ async function applyPlan(t: SlackThreadDoc, plan: InboxItemTriagePlan) {
         $push: { sources: source },
         ...(newer ? { $set: { ...set, lastActivityTs: source.toTs }, $unset: { undo: '' } } : {}),
       });
+      await releaseWaiting(id, source.sourceMessages ?? []);
     } else {
       const doc: InboxItemDoc = {
         _id: id, title: group.title ?? 'Slack item', summary: group.summary ?? group.why,
