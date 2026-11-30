@@ -54,6 +54,14 @@ task to the survivor and rejects items tied to different tasks. Original item ID
 | `POST /api/desk/items/:id/send-from-panel` | Send from the same-origin Desk panel with an optional note from Raj. |
 | `POST /api/desk/items/:id/settle` | Apply an outcome and optionally save a Slack reply draft. |
 | `GET /api/desk/gabbar` and `POST /api/desk/gabbar` | Find an item by thread and record a Slack message from Gabbar. |
+| `GET /api/desk/asks` | Open agent asks (also returned as `asks` by `GET /api/desk/items`). |
+| `POST /api/desk/asks/:taskRef/answer` | Same-origin Desk only. Stores the answer on the task (never in notes), appends a neutral note, sends it into the asking T3 thread (else the orchestrator's). |
+| `PUT` and `DELETE /api/desk/items/:id/waiting-on` | Wait on a named person. Released when they post in the thread. |
+| `POST /api/tasks/:ref/ask` and `PUT /api/tasks/:ref/now` | MCP `ask_raj` and `set_now`. Local only, never on shared boards. |
+
+Every item carries a computed `turn` (you, them, agent, none, done), `turnWhy` and `needsYou`:
+Raj spoke last, a wait on a person, and a Linear status echo with no ask all leave Needs you.
+`src/desk-turn.ts` is the pure rule; asks live in `src/asks.ts`.
 
 The Desk page and APIs refuse forwarded requests. The panel copies drafts and opens Slack
 for Raj to send. Feedback tools support historical rows and review-lane findings.

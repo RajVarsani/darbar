@@ -166,11 +166,16 @@ export function kickT3(projectId: ObjectId): void {
   chains.set(key, next);
 }
 
+const sweepHooks: (() => Promise<void>)[] = [];
+/** run something on every T3 sweep, so a send that failed while T3 was down is retried */
+export const onT3Sweep = (fn: () => Promise<void>) => { sweepHooks.push(fn); };
+
 /** boot: retry sweep for every opted-in project, so a down T3 or a restarted server loses nothing */
 export function startT3Outbox(): () => void {
   if (!config.t3Enabled) { console.log('t3 outbox off: DARBAR_T3=off'); return () => {}; }
   const tick = async () => {
     for (const p of await Projects.find({ 't3.enabled': true }, { projection: { _id: 1 } }).toArray()) kickT3(p._id!);
+    for (const hook of sweepHooks) await hook().catch((e) => console.error('t3 sweep hook', e));
   };
   const every = setInterval(() => { void tick().catch(() => {}); }, config.t3SweepMs);
   setTimeout(() => { void tick().catch(() => {}); }, 3_000);
@@ -184,4 +189,24 @@ export async function sendGithubReview(threadId: string, event: import('./subscr
   const message = `GitHub review ${event.verdict} by ${event.actor.login}\n${event.sourceUrl}\nDelivery key: ${deliveryKey}`;
   const result = await t3(['thread', 'send', '--json', threadId, '-'], message);
   if (result.code !== 0) throw fail('thread send', result);
+}
+
+// DAR-483: ask answers. A thread id reaches `t3 thread send` as an argument, so it must not start with a dash.
+const THREAD_ID = /^[A-Za-z0-9][A-Za-z0-9:_.-]{0,200}$/;
+export const validThreadId = (id: string) => THREAD_ID.test(id);
+
+export async function sendToThread(threadId: string, message: string) {
+  if (!config.t3Enabled) throw new Error('T3 delivery disabled');
+  if (!validThreadId(threadId)) throw new Error('malformed T3 thread id');
+  const result = await t3(['thread', 'send', '--json', threadId, '-'], message);
+  if (result.code !== 0) throw fail('thread send', result);
+}
+
+/** the orchestrator's own thread, started when it does not exist yet (same path as the feedback outbox) */
+export async function sendToOrchestrator(projectId: ObjectId, message: string) {
+  if (!config.t3Enabled) throw new Error('T3 delivery disabled');
+  const p = await Projects.findOne({ _id: projectId });
+  const dir = p ? dirOf(p) : '';
+  if (!p?.t3?.enabled || !dir.startsWith('/')) throw new Error('orchestrator has no T3 thread configured');
+  await deliver(p, dir, message);
 }

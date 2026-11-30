@@ -181,6 +181,21 @@ server.tool('update_task', 'Update a task row: status, blocker, notes, dispatche
   },
   async ({ taskRef, ...rest }) => call(`/tasks/${taskRef}`, 'PATCH', rest.status === 'in_progress' ? await stampIfEmpty(`/tasks/${taskRef}`, rest) : rest));
 
+tool('ask_raj', 'Ask Raj ONE question that blocks you. It becomes a row in his Desk feed and his answer is sent back into your T3 thread, so do not poll for it. Name the decision or the action you need (a login, a go, a choice), put the answer choices in `options` when there are a few, and ask once: calling again with different text replaces your open question, and the same text is a no-op. Not for status (use set_now) and not for work you can decide yourself. Refused on a done or cancelled task.',
+  {
+    taskRef: z.string().describe('the task this question blocks, like DAR-12'),
+    text: z.string().describe('the question, plain words, at most 2000 characters'),
+    options: z.array(z.string()).optional().describe('up to 6 suggested answers, each at most 200 characters'),
+  },
+  ({ taskRef, ...rest }) => call(`/tasks/${encodeURIComponent(taskRef)}/ask`, 'POST', T3_THREAD ? { ...rest, t3ThreadId: T3_THREAD } : rest));
+
+tool('set_now', 'Write the one-line "now" for a task: what you are doing this minute, in your own words, shown verbatim to Raj on the orchestrator view. Overwrite it on each dispatch or step; pass null or an empty string to clear it. At most 300 characters. It is not a log and not a place for questions (use ask_raj).',
+  {
+    taskRef: z.string().describe('the task you are working, like DAR-12'),
+    text: z.string().nullable().describe('the line, or null to clear'),
+  },
+  ({ taskRef, text }) => call(`/tasks/${encodeURIComponent(taskRef)}/now`, 'PUT', { text }));
+
 tool('my_tasks', 'Open tasks for an assignee (lane managers and builders start here). Optionally scope by orchestrator or lane. Returns a PAGE, not a bare list: {total, returned, offset, limit, truncated, tasks[]}. `total` is how many tasks match the filter in full; `truncated` is true when this page is not all of them, and the reply then carries nextOffset. Never treat the rows as the whole set without checking `truncated` — if it is true, repeat with offset=nextOffset until it is false, or read the whole orchestrator in one payload with get_board.',
   {
     assignee: z.string().describe('exact assignee name, e.g. qa-lead'),
