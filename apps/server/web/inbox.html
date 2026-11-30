@@ -224,11 +224,25 @@
       <button type="submit" class="btn" id="p-save">Save link</button>
     </form>
     <form class="send-form" id="p-send">
-      <label>Send to project<select class="field" id="p-send-project"></select></label>
+      <label>Send to orchestrator<select class="field" id="p-send-project"></select></label>
       <button type="submit" class="btn" id="p-send-btn">Send</button>
       <label class="send-note">Note<textarea class="field" id="p-send-note" rows="2" placeholder="Optional note"></textarea></label>
     </form>
     <p class="sent" id="p-sent" hidden></p>
+    <details id="p-reply">
+      <summary>Slack reply</summary>
+      <form class="send-form" id="p-draft">
+        <label>Outcome<select class="field" id="p-outcome">
+          <option value="resolved">Resolved</option>
+          <option value="rejected">Declined</option>
+          <option value="needs_clarification">Needs clarification</option>
+        </select></label>
+        <label>Slack source<select class="field" id="p-reply-source"></select></label>
+        <label class="send-note">Reply<textarea class="field" id="p-reply-text" rows="3" required maxlength="4000"></textarea></label>
+        <button type="submit" class="btn">Save draft</button>
+        <button type="button" class="btn" id="p-open-slack" hidden>Reply in Slack</button>
+      </form>
+    </details>
     <div class="chips" id="p-chips"></div>
     <p class="form-note" id="p-note" role="status" hidden></p>
   </div>
@@ -385,7 +399,7 @@ function drawStatus() {
 let inflight;
 async function load(force = false) {
   if (inflight && !force) return inflight;
-  const req = fetch('/api/inbox/items', { cache: 'no-store' });
+  const req = fetch('/api/inbox/items?view=panel', { cache: 'no-store' });
   inflight = req;
   try {
     const r = await req;
@@ -427,11 +441,22 @@ function drawPanel(reset) {
     $('p-task').value = i.taskRef || '';
   }
   if (reset || !$('p-send').dataset.dirty) {
-    options($('p-send-project'), '<option value="">Choose project</option>' + projectOptions(), i.forwarded?.project || i.project);
+    options($('p-send-project'), '<option value="">Choose orchestrator</option>' + projectOptions(), i.project);
   }
+  $('p-send').hidden = !!i.taskRef || i.state === 'done';
   const sent = $('p-sent');
-  sent.hidden = !i.forwarded;
-  sent.textContent = i.forwarded ? `Filed as ${i.forwarded.feedbackRef} on ${i.forwarded.project}` : '';
+  sent.hidden = !i.taskRef;
+  sent.textContent = i.taskRef ? `Linked to ${i.taskRef}` : '';
+  const draft = i.replyDraft;
+  const slackSources = i.sources.filter(source => source.kind === 'slack');
+  $('p-reply').hidden = !slackSources.length;
+  if (reset || !$('p-draft').dataset.dirty) {
+    options($('p-reply-source'), slackSources.map(source =>
+      `<option value="${esc(source.id)}">${esc(source.label)} · ${esc(absTime(source.fromTs))}</option>`).join(''), draft?.sourceId);
+    $('p-outcome').value = draft?.outcome || 'resolved';
+    $('p-reply-text').value = draft?.text || '';
+  }
+  $('p-open-slack').hidden = !draft || !!draft.sentAt || !slackSources.some(source => source.id === draft.sourceId) || !!$('p-draft').dataset.dirty;
   const targets = allItems().filter(other => other.id !== i.id);
   $('p-merge').hidden = !targets.length;
   $('p-split').hidden = i.sources.length < 2;
@@ -464,6 +489,8 @@ function openPanel(id) {
   $('p-grouping').open = false;
   delete $('p-send').dataset.dirty;
   delete $('p-form').dataset.dirty;
+  delete $('p-draft').dataset.dirty;
+  $('p-reply').open = !!item(id)?.replyDraft;
   panel.classList.add('on'); scrim.classList.add('on');
   document.documentElement.classList.add('locked');
   behind.forEach(el => el.inert = true);
@@ -505,7 +532,8 @@ async function action(event, body, route, success) {
     if (route === 'merge' || route === 'split-out') state.openId = data.id;
     delete $('p-form').dataset.dirty;
     delete $('p-send').dataset.dirty;
-    if (route === 'forward') $('p-send-note').value = '';
+    if (route === 'send-from-panel') $('p-send-note').value = '';
+    if (route === 'settle') delete $('p-draft').dataset.dirty;
     if (data.undoToken) {
       closePanel();
       showUndo(id, data.undoToken);
@@ -590,7 +618,37 @@ $('p-form').addEventListener('submit', e => {
 $('p-send').addEventListener('submit', e => {
   e.preventDefault();
   const project = $('p-send-project').value;
-  if (project) action(e, { project, note: $('p-send-note').value.trim() }, 'forward', d => `${d.idempotent ? 'Already filed as' : 'Filed as'} ${d.forwarded.feedbackRef}.`);
+  if (project) action(e, { project, note: $('p-send-note').value.trim() }, 'send-from-panel', d => `Linked to ${d.taskRef}.`);
+});
+$('p-draft').addEventListener('input', () => {
+  $('p-draft').dataset.dirty = '1';
+  $('p-open-slack').hidden = true;
+});
+$('p-draft').addEventListener('submit', e => {
+  e.preventDefault();
+  action(e, { outcome: $('p-outcome').value, sourceId: $('p-reply-source').value, text: $('p-reply-text').value.trim() }, 'settle', () => 'Reply draft saved.');
+});
+$('p-open-slack').addEventListener('click', async () => {
+  const current = item(state.openId);
+  const draft = current?.replyDraft;
+  const source = current?.sources.find(source => source.kind === 'slack' && source.id === draft?.sourceId);
+  if (!draft || !source || !/^https:\/\/app\.slack\.com\/archives\//.test(source.permalink)) return;
+  let tab;
+  try {
+    const copying = navigator.clipboard.writeText(draft.text);
+    tab = window.open('about:blank', '_blank');
+    if (tab) tab.opener = null;
+    await copying;
+    if (tab) {
+      tab.location.href = source.permalink;
+      note('Draft copied. Paste it into Slack to send.');
+    } else {
+      note('Draft copied. Open the source link to send it in Slack.');
+    }
+  } catch {
+    tab?.close();
+    note('Clipboard unavailable. Copy the draft manually and open the source link.', true);
+  }
 });
 $('p-merge').addEventListener('submit', e => {
   e.preventDefault();
@@ -603,7 +661,23 @@ $('p-split').addEventListener('submit', e => {
   if (sourceId) action(e, { sourceId }, 'split-out', () => 'Source split into its own item.');
 });
 
-load();
+load().then(async () => {
+  const id = params.get('item');
+  if (!id || !/^[a-f0-9]{32}$/.test(id) || !state.data) return;
+  if (item(id)) {
+    openPanel(id);
+    return;
+  }
+  try {
+    const response = await fetch('/api/inbox/items/' + id, { cache: 'no-store' });
+    if (!response.ok) throw new Error('Inbox item unavailable');
+    const linked = await response.json();
+    if (!item(linked.id)) state.data.items.push(linked);
+    openPanel(linked.id);
+  } catch (e) {
+    notice([e.message]);
+  }
+});
 setInterval(() => { if (!document.hidden) load(); }, 30000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
 </script>

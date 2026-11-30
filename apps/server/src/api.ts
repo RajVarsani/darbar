@@ -17,9 +17,11 @@ import * as linearSync from './linear-sync';
 import { kickT3, setT3Logger, t3LinkFor } from './t3';
 import { ctxGate } from './ctx-gate';
 import { systemStatus } from './system';
-import { configureSlackInbox, forwardManually, inboxMentionNames, listTickets, patchTicket, slackInboxStatus, TICKET_ID } from './slack-inbox';
-import { ITEM_ID, listInboxItems, moveInboxItem, patchInboxItem } from './inbox-items';
-import { forwardInboxItem } from './slack-forward';
+import { configureSlackInbox, inboxMentionNames, listTickets, patchTicket, slackInboxStatus, TICKET_ID } from './slack-inbox';
+import { ITEM_ID, getInboxItem, itemKey, listInboxItems, moveInboxItem, patchInboxItem } from './inbox-items';
+import { configureItemHandoff, inboxTaskCopy, sendItemToOrchestrator, syncLinkedItems } from './inbox-handoff';
+import { gabbarThreadItem, recordGabbarItem } from './gabbar-inbox';
+import { ITEM_OUTCOMES, settleItem } from './inbox-replies';
 import { config, pathPatternError, PATH_PATTERN_FORM, isParkId, MEMORY_NODE_TYPES, slugify } from '@darbar/core';
 import type { FeedbackDoc, ParkedRead, ParkedSummary, Pipeline, Project, ProjectAgent, ProjectProxy, PublishedRoute, Stakeholder, Task, TaskStatus, TaskType, FeedbackStatus, MemoryNode, MemoryEdge, MemoryEdgeSource, MemoryNodeType, MemoryObservation } from '@darbar/core';
 
@@ -289,6 +291,11 @@ async function logEvent(projectId: ObjectId, text: string, taskId?: ObjectId | n
   if (p) emit(p.capId, await boardTick(p.capId, projectId, text));
 }
 setT3Logger((projectId, text) => logEvent(projectId, text));
+configureItemHandoff(async task => {
+  await logEvent(task.projectId, `${task.shortId} created from inbox item`, task._id);
+  await linearSync.taskCreated(task._id!);
+  nudge(task.projectId.toHexString());
+});
 
 // DAR-398. t3ThreadId names the T3 Code thread working a row; t3Link is its open-in-T3 URL. Send the
 // id alone and the server builds the link (it knows T3's environment id, the caller does not).
@@ -383,6 +390,11 @@ async function boardTick(capId: string, projectId: ObjectId, text: string) {
   }
 }
 
+function sharedTask(task: Task) {
+  const itemId = /^inbox-item:([a-f0-9]{32})$/.exec(task.origin ?? '')?.[1];
+  return itemId ? { ...task, ...inboxTaskCopy(task.type, itemId) } : task;
+}
+
 const sharedFeedback = { source: { $ne: 'slack-inbox' as const } };
 
 async function sharedEvents(projectId: ObjectId) {
@@ -428,7 +440,7 @@ async function buildDelta(capId: string, projectId: ObjectId, text: string) {
     // tick" flag would have said nothing.
     projectSig: project ? projectSig(boardProject(project)) : null,
     resync: flood,
-    tasks: flood ? [] : changedTasks,
+    tasks: flood ? [] : changedTasks.map(sharedTask),
     feedback: flood ? [] : changedFb,
     events: events.filter((e) => e.at > since),
     eventsMax: config.eventsBoardLimit,
@@ -440,33 +452,7 @@ async function buildDelta(capId: string, projectId: ObjectId, text: string) {
   };
 }
 
-// The feedback statuses that make the server SPEAK TO A HUMAN in their own Slack thread. Every one
-// of them needs a resolution, because the resolution is the entire body of that message: there is no
-// fallback text worth sending, only a placeholder that reads as a system defect to the person who
-// reported something in good faith (DAR-189).
 const REPLYING: FeedbackStatus[] = ['resolved', 'rejected', 'needs_clarification'];
-const REPLY_ASKS: Record<string, string> = {
-  resolved: 'what actually changed for them',
-  rejected: 'why this is not being actioned',
-  needs_clarification: 'exactly what you need from them',
-};
-
-// resolution replies live in the SERVER, not the bot: Gabbar is intake-only.
-// A failed reply is logged as a project event so it is visible on the board.
-async function slackThreadReply(fb: FeedbackDoc, text: string) {
-  if (!fb.slack?.channel || !config.slackBotToken) return;
-  try {
-    const r = await fetch(`${config.slackApiBase}/chat.postMessage`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', authorization: `Bearer ${config.slackBotToken}` },
-      body: JSON.stringify({ channel: fb.slack.channel, thread_ts: fb.slack.ts, text }),
-    });
-    const res = (await r.json().catch(() => ({}))) as { ok?: boolean; error?: string };
-    if (!res.ok) await logEvent(fb.projectId, `slack reply FAILED for ${fb.shortId}: ${res.error ?? `http ${r.status}`}`, fb.taskId);
-  } catch (e) {
-    await logEvent(fb.projectId, `slack reply FAILED for ${fb.shortId}: ${String(e)}`, fb.taskId);
-  }
-}
 
 async function resolveTaskRef(ref: string) {
   return Tasks.findOne({ shortId: ref.toUpperCase() });
@@ -538,17 +524,8 @@ function readAgents(v: unknown): { agents: ProjectAgent[] } | { error: string } 
   return errs.length ? { error: errs.join(' | ') } : { agents };
 }
 
-// stakeholders from user JSON, rebuilt field-by-field like readAgents. slackUserId is NOT decoration:
-// Gabbar's feedback gate matches the verified slack sender id against this exact string
-// (stakeholderGate in apps/gabbar/src/agent.ts) and fails closed, so a typo here is completely silent
-// — the person keeps being refused, no error is raised anywhere, and the only symptom is a human
-// saying "I reported that". The shape is therefore enforced rather than trusted: a slack user id is
-// U or W followed by uppercase alphanumerics, which refuses the two plausible mistakes, a display
-// name (@grace) and a channel id (C09...). It cannot tell a well-formed WRONG id from a right one;
-// that is what the best-effort users.info lookup on the write routes is for.
-// Names must be unique because the name is how the granular routes address a person, and slack ids
-// must be unique because the id is what the gate matches.
-const SLACK_USER_ID = /^[UW][A-Z0-9]{6,20}$/;
+// Legacy stakeholder metadata, validated field by field.
+const SLACK_USER_ID = /^[UW][A-Z0-9]+$/;
 function readStakeholders(v: unknown): { stakeholders: Stakeholder[] } | { error: string } {
   if (!Array.isArray(v)) return { error: 'stakeholders must be an array of {name, slackUserId?, role?}' };
   const out: Stakeholder[] = [];
@@ -561,7 +538,7 @@ function readStakeholders(v: unknown): { stakeholders: Stakeholder[] } | { error
     const bad: string[] = [];
     if (typeof name !== 'string' || !name.trim()) bad.push('name (non-empty string) required');
     if (slackUserId !== undefined && (typeof slackUserId !== 'string' || !SLACK_USER_ID.test(slackUserId))) {
-      bad.push(`slackUserId must be a slack USER id when present: "U" or "W" then uppercase letters/digits, e.g. U0EXAMPLE123 (got ${JSON.stringify(slackUserId)}). Gabbar's feedback gate matches this exact string against the verified sender, so a wrong one silently refuses a real person`);
+      bad.push(`slackUserId must be a slack USER id when present: "U" or "W" then uppercase letters/digits, e.g. U0EXAMPLE123 (got ${JSON.stringify(slackUserId)})`);
     }
     if (role !== undefined && typeof role !== 'string') bad.push('role must be a string when present');
     if (bad.length) { errs.push(`stakeholders[${i}]: ${bad.join('; ')}`); return; }
@@ -569,7 +546,7 @@ function readStakeholders(v: unknown): { stakeholders: Stakeholder[] } | { error
     if (names.has(key)) { errs.push(`stakeholders[${i}]: duplicate name ${JSON.stringify(name)} (the name is how a stakeholder is addressed)`); return; }
     names.add(key);
     if (typeof slackUserId === 'string') {
-      if (ids.has(slackUserId)) { errs.push(`stakeholders[${i}]: duplicate slackUserId ${slackUserId} (the id is what the feedback gate matches)`); return; }
+      if (ids.has(slackUserId)) { errs.push(`stakeholders[${i}]: duplicate slackUserId ${slackUserId}`); return; }
       ids.add(slackUserId);
     }
     out.push({
@@ -583,8 +560,7 @@ function readStakeholders(v: unknown): { stakeholders: Stakeholder[] } | { error
 
 // Best effort, never blocking: a Mongo write must not depend on Slack being reachable or on the token
 // carrying users:read. When Slack does answer, the display name is the confirmation an operator
-// actually wants, and a user_not_found is the one warning that means "this person will still be
-// refused". Same posture as slackThreadReply.
+// actually wants.
 // The timeout is what makes "best effort" true rather than aspirational: this runs AFTER the mongo
 // write has committed, so a Slack API that accepts the connection and never answers would hang the
 // response on a change that is already saved, and the caller would have no idea which. Two seconds,
@@ -599,7 +575,7 @@ async function slackUserNote(id: string): Promise<string | null> {
     });
     const j = (await r.json().catch(() => ({}))) as { ok?: boolean; error?: string; user?: { name?: string; real_name?: string; deleted?: boolean } };
     if (j.ok && j.user) return `slack id ${id} resolves to ${j.user.real_name || j.user.name || '(unnamed)'}${j.user.deleted ? ' — WARNING: that account is deactivated' : ''}`;
-    return `slack could NOT confirm ${id} (${j.error ?? `http ${r.status}`}) — the id shape is valid but unverified, and if it is the wrong id the feedback gate will keep refusing this person with no error anywhere`;
+    return `slack could NOT confirm ${id} (${j.error ?? `http ${r.status}`}) — the id shape is valid but unverified`;
   } catch (e) {
     const why = e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError')
       ? `did not answer within ${SLACK_LOOKUP_MS}ms`
@@ -1040,7 +1016,10 @@ async function maybeAdvanceParent(parentId: ObjectId) {
   await logEvent(parent.projectId, `${parent.shortId} auto-advanced → done (all reviews closed)`, parent._id);
   await linearSync.taskUpdated(parentId, { fields: ['status'] });
   const shipped = await Tasks.findOne({ _id: parentId });
-  if (shipped) await resolvePromotedFeedback(shipped);
+  if (shipped) {
+    await syncLinkedItems(shipped.shortId);
+    await resolvePromotedFeedback(shipped);
+  }
 }
 
 // task shipped -> feedback PROMOTED to it (resolvedTaskId) auto-resolves and the thread hears the ending.
@@ -1081,7 +1060,6 @@ async function resolvePromotedFeedback(task: Task) {
     if (won.matchedCount === 0) continue; // a concurrent closer resolved this row and owns its reply
     claimed.push(fb);
     await logEvent(fb.projectId, `${fb.shortId} auto-resolved: ${task.shortId} shipped`, fb.taskId);
-    await slackThreadReply(fb, `*${fb.shortId} resolved.* ${resolution}`.trim());
   }
   // rows just resolved may have been the last hold on the task they were FILED ON. Only the rows
   // THIS call resolved: a row somebody else claimed is somebody else's cascade to run, and they run
@@ -1113,6 +1091,7 @@ async function cancelForArchive(p: Project, rows: Task[], at: Date, reason?: str
     // dispatchedAt goes with the status change, as everywhere else: a closed row has nothing
     // outstanding, and a stamp left behind would read as a live hand-off on the board
     await Tasks.updateOne({ _id: t._id }, { $set: { status: 'cancelled', notes, dispatchedAt: null, updatedAt: new Date() } });
+    await syncLinkedItems(t.shortId);
   }
   const ids = rows.map((t) => t.shortId);
   const named = ids.slice(0, 8).join(', ') + (ids.length > 8 ? `, and ${ids.length - 8} more` : '');
@@ -1311,7 +1290,7 @@ api.get('/inbox/items', async c => {
   const ref = c.req.query('project');
   const project = ref ? await resolveProject(ref) : null;
   if (ref && !project) return c.json({ error: 'project not found' }, 404);
-  const result = await listInboxItems(project?.prefix ?? null);
+  const result = await listInboxItems(project?.prefix ?? null, c.req.query('view') === 'panel');
   return c.json({ ...result, status, names: inboxMentionNames(result.items.flatMap(i => i.messages)) });
 });
 api.patch('/inbox/items/:id', async c => {
@@ -1338,18 +1317,73 @@ for (const [kind, route, key] of [['merge', 'merge', 'targetId'], ['split', 'spl
     return c.json({ id: result.id });
   });
 }
-api.post('/inbox/items/:id/forward', async c => {
+api.get('/inbox/items/:id', async c => {
   const id = c.req.param('id');
+  if (!ITEM_ID.test(id)) return c.json({ error: 'malformed item id' }, 400);
+  const item = await getInboxItem(id);
+  return item ? c.json(item) : c.json({ error: 'Item not found' }, 404);
+});
+async function sendInboxItem(c: Context, author: 'owner' | 'orchestrator') {
+  const id = c.req.param('id') ?? '';
   if (!ITEM_ID.test(id)) return c.json({ error: 'malformed item id' }, 400);
   const body = await readBody(c);
   if (!body) return c.json({ error: 'body must be a JSON object' }, 400);
   const errs = typeErrors(body, { project: 'string', note: 'string' });
   if (errs.length) return c.json({ error: errs.join('; ') }, 400);
-  const project = str(body.project)?.trim();
-  if (!project) return c.json({ error: 'Project required' }, 400);
-  const result = await forwardInboxItem(id, project, (str(body.note) ?? '').trim().slice(0, 4000));
+  const prefix = str(body.project)?.trim().toUpperCase();
+  if (!prefix) return c.json({ error: 'Orchestrator prefix required' }, 400);
+  const text = (str(body.note) ?? '').trim().slice(0, 4000);
+  const result = await sendItemToOrchestrator(id, prefix, text ? { author, text } : undefined);
   if (result.status !== 200) return c.json({ error: result.error }, result.status);
-  return c.json({ forwarded: result.forwarded, idempotent: result.idempotent });
+  return c.json({ taskRef: result.taskRef, idempotent: result.idempotent });
+}
+api.post('/inbox/items/:id/send', c => sendInboxItem(c, 'orchestrator'));
+api.post('/inbox/items/:id/send-from-panel', c => {
+  if (c.req.header('sec-fetch-site') !== 'same-origin') return c.json({ error: 'Use the local inbox panel' }, 403);
+  return sendInboxItem(c, 'owner');
+});
+api.post('/inbox/items/:id/settle', async c => {
+  const id = c.req.param('id');
+  const body = await readBody(c);
+  if (!ITEM_ID.test(id) || !body) return c.json({ error: 'Expected valid item id and JSON body' }, 400);
+  const errs = typeErrors(body, { outcome: 'string', text: 'string', sourceId: 'string' });
+  if (errs.length) return c.json({ error: errs.join('; ') }, 400);
+  const outcome = ITEM_OUTCOMES.find(value => value === body.outcome);
+  if (!outcome) return c.json({ error: 'Expected resolved, rejected or needs_clarification' }, 400);
+  const result = await settleItem(id, outcome, (str(body.text) ?? '').trim().slice(0, 4000), str(body.sourceId));
+  return result.status === 200 ? c.json({ id }) : c.json({ error: result.error }, result.status);
+});
+const slackChannelId = /^[CDG][A-Z0-9]+$/;
+const slackMessageTs = /^\d+\.\d{6}$/;
+api.get('/inbox/gabbar', async c => {
+  if (c.req.header('x-forwarded-host') !== undefined) return c.json({ error: SLACK_INBOX_LOCAL }, 403);
+  const channel = c.req.query('channel') ?? '';
+  const ts = c.req.query('ts') ?? '';
+  if (!slackChannelId.test(channel) || !slackMessageTs.test(ts)) return c.json({ error: 'Invalid Slack thread' }, 400);
+  const item = await gabbarThreadItem(channel, ts);
+  return item ? c.json({ id: item._id }) : c.json({ error: 'Item not found' }, 404);
+});
+api.post('/inbox/gabbar', async c => {
+  if (c.req.header('x-forwarded-host') !== undefined) return c.json({ error: SLACK_INBOX_LOCAL }, 403);
+  const body = await readBody(c);
+  if (!body) return c.json({ error: 'body must be a JSON object' }, 400);
+  const fields = typeErrors(body, {
+    channel: 'string', channelType: 'string', ts: 'string', threadTs: 'string', senderId: 'string',
+    senderName: 'string', text: 'string', summary: 'string',
+  });
+  const channel = str(body.channel) ?? '', ts = str(body.ts) ?? '', senderId = str(body.senderId) ?? '';
+  const threadTs = str(body.threadTs);
+  const attachments = strArr(body.attachments) ?? [];
+  const text = (str(body.text) ?? '').slice(0, 40000);
+  if (fields.length || !slackChannelId.test(channel) || !SLACK_USER_ID.test(senderId) || !slackMessageTs.test(ts) ||
+    (threadTs && !slackMessageTs.test(threadTs)) || (!text.trim() && !attachments.length)) {
+    return c.json({ error: 'Expected verified Slack message fields' }, 400);
+  }
+  return c.json(await recordGabbarItem({
+    channel, channelType: str(body.channelType), ts, threadTs, senderId,
+    senderName: (str(body.senderName)?.trim() || senderId).slice(0, 120),
+    text, attachments, summary: (str(body.summary)?.trim() ?? '').slice(0, 500),
+  }));
 });
 
 api.get('/slack-inbox', async (c) => {
@@ -1395,22 +1429,17 @@ api.on(['POST','DELETE'], '/github-review-subscriptions', async c => {
   return c.json({ok:true});
 });
 
-// DAR-440: manual "Send to project"; files pending feedback only, idempotent per ticket + message
-api.post('/slack-inbox/:id/forward', async (c) => {
-  if (c.req.header('x-forwarded-host')) return c.json({ error: SLACK_INBOX_LOCAL }, 403);
-  if (!slackInboxStatus().enabled) return c.json({ enabled: false, error: 'the Slack inbox is off: SLACK_USER_TOKEN is not set' }, 409);
+api.post('/slack-inbox/:id/forward', async c => {
+  if (c.req.header('x-forwarded-host') !== undefined) return c.json({ error: SLACK_INBOX_LOCAL }, 403);
   const id = c.req.param('id');
-  if (!TICKET_ID.test(id)) return c.json({ error: 'malformed ticket id' }, 400);
-  const b = await readBody(c);
-  if (!b) return c.json({ error: 'body must be a JSON object' }, 400);
-  const errs = typeErrors(b, { project: 'string', note: 'string' });
-  if (errs.length) return c.json({ error: errs.join('; ') }, 400);
-  const project = str(b.project)?.trim();
-  if (!project) return c.json({ error: 'project (prefix) required' }, 400);
-  const note = (str(b.note) ?? '').trim().slice(0, 4000);
-  const r = await forwardManually(id, project, note);
-  if (r.status !== 200) return c.json({ error: r.error }, r.status);
-  return c.json({ ...r.ticket, idempotent: r.idempotent });
+  const body = await readBody(c);
+  if (!TICKET_ID.test(id) || !body) return c.json({ error: 'Expected valid ticket id and JSON body' }, 400);
+  const errs = typeErrors(body, { project: 'string', note: 'string' });
+  const prefix = str(body.project)?.trim().toUpperCase();
+  if (errs.length || !prefix) return c.json({ error: errs.join('; ') || 'Orchestrator prefix required' }, 400);
+  const text = (str(body.note) ?? '').trim().slice(0, 4000);
+  const result = await sendItemToOrchestrator(itemKey('legacy', id), prefix, text ? { author: 'orchestrator', text } : undefined);
+  return result.status === 200 ? c.json({ taskRef: result.taskRef, idempotent: result.idempotent }) : c.json({ error: result.error }, result.status);
 });
 
 // ---------- the config write path ----------
@@ -1646,7 +1675,7 @@ async function applyConfig(p: Project, b: Record<string, unknown>): Promise<Conf
   }
   const laneNote = pipeline ? `: lanes [${pipeline.reviews.map((r) => r.lane).join(', ')}], autoAdvance ${pipeline.autoAdvance}` : '';
   const agentNote = agents ? `: agents [${agents.map((a) => a.name).join(', ')}]` : '';
-  // who may file feedback is an access-control fact, so the event log carries the resulting list
+  // Keep stakeholder metadata changes in the event log.
   const peopleNote = stakeholders ? `: stakeholders [${stakeholders.map((s) => s.name).join(', ') || 'nobody'}]` : '';
   // the archive is a lifecycle fact, not a field list, so it gets its own sentence in the log rather
   // than reading as "project updated (archivedAt)" next to a charter edit
@@ -1798,12 +1827,7 @@ const exposureLines = (px: ProjectProxy): string[] => [
     : 'paths served through the tunnel: NONE — proxy.public is empty, so every tunneled request 403s and the link looks like a broken dev server',
 ];
 
-// Stakeholders get the same treatment as the agent registry, and for a sharper reason: this list is
-// ACCESS CONTROL, not metadata. Gabbar's feedback gate matches the verified slack sender id against
-// it and fails closed, so adding a person is granting them the ability to file feedback on this
-// project, and removing one revokes it. Until now there was no route for this at all: PATCH
-// /projects/:ref did not accept `stakeholders`, so the only way to add somebody mid-project was a
-// hand-written Mongo update, which is how a real report from a real person went unfiled.
+// Legacy stakeholder metadata remains editable for existing callers.
 api.post('/projects/:ref/stakeholders', async (c) => {
   const p = await resolveProject(c.req.param('ref'));
   if (!p) return c.json({ error: 'project not found' }, 404);
@@ -1831,9 +1855,7 @@ api.post('/projects/:ref/stakeholders', async (c) => {
   return c.json({
     added: name,
     stakeholders: r.doc.stakeholders,
-    grants: id
-      ? `${name} can now file feedback on ${p.prefix} by DMing or mentioning Gabbar (the gate matches slack id ${id}), and can be assigned tasks as a human`
-      : `${name} has NO slackUserId, so they still cannot file feedback through Gabbar — the gate matches on the id, not the name. They can be assigned tasks as a human`,
+    grants: `${name} is listed as a human assignee`,
     warnings: [...(note ? [note] : []), ...r.warnings],
   });
 });
@@ -1872,12 +1894,6 @@ api.patch('/projects/:ref/stakeholders/:name', async (c) => {
   if (b.slackUserId !== undefined) { if (b.slackUserId === null) delete next.slackUserId; else next.slackUserId = b.slackUserId; }
   if (b.role !== undefined) { if (b.role === null) delete next.role; else next.role = b.role; }
   const pre: string[] = [];
-  const before = current[i]!.slackUserId;
-  if (b.slackUserId !== undefined) {
-    pre.push(b.slackUserId === null
-      ? `slack id removed: ${name} can no longer file feedback through Gabbar (the gate has nothing to match)`
-      : `feedback gate for ${name} now matches ${String(b.slackUserId)} only${before ? `; the previous id ${before} is refused from here on` : ''}`);
-  }
   // the agent route reports this and the MCP description promised it here too, while the route never
   // looked: a stakeholder rename leaves task assignees pointing at the old name exactly like an agent
   // rename does, since assignee is a plain string on the task
@@ -1901,7 +1917,7 @@ api.delete('/projects/:ref/stakeholders/:name', async (c) => {
   const current = p.stakeholders ?? [];
   const victim = current.find((s) => s.name === name);
   if (!victim) return c.json({ error: `stakeholder "${name}" is not on this project — listed: ${current.map((s) => s.name).join(', ') || '(nobody)'}` }, 404);
-  const pre = [`${name} can no longer file feedback on ${p.prefix} through Gabbar; feedback they already filed is untouched`];
+  const pre: string[] = [];
   const open = await tasksAssignedTo(p._id!, name);
   if (open.length) pre.push(`${open.length} open task(s) are still assigned to ${name} (${open.join(', ')}) — removing them from the list does not reassign anything`);
   if (victim.role === 'owner') pre.push('that was the OWNER row: nothing else in the system replaces it, so this project now has no owner listed');
@@ -2377,7 +2393,7 @@ api.get('/p/:capId', async (c) => {
   ]);
   // epoch/rev/projectSig are how the board knows whether a later SSE delta continues from THIS
   // snapshot or has left it behind; the project itself is never sent on a tick, only fingerprinted.
-  return c.json({ epoch: EPOCH, rev, projectSig: projectSig(project), project, tasks, feedback, events });
+  return c.json({ epoch: EPOCH, rev, projectSig: projectSig(project), project, tasks: tasks.map(sharedTask), feedback, events });
 });
 
 api.get('/p/:capId/stream', async (c) => {
@@ -2624,16 +2640,16 @@ export async function transitionTask(t: Task, set: Record<string, unknown>, opts
   // refuse every legitimate write to a row that is sitting in in_review: a note, a commit, an
   // assignee, a lanes echo, and the explicit `done` that leaves in_review when autoAdvance is off.
   // Uncontended patches are unchanged — same one filter on _id, same one write, no extra read.
-  const res = await Tasks.updateOne(
+  const before = await Tasks.findOneAndUpdate(
     { _id: t._id, ...opts.guard, ...(enteringReview ? { status: { $ne: 'in_review' as TaskStatus } } : {}) },
-    update,
+    update, { returnDocument: 'before' },
   );
   // The loser matched nothing, so NOTHING it sent landed: not the status, not the notes beside it,
   // not its addCommit. That is why this is a 409 and not a 200 naming the real state — the row does
   // end up in_review, so a 200 would be true about the status and false about the rest of the body,
   // which is the silent drop the rest of this route exists to stop. One re-read, on the contended
   // path only, so the sentence states what the row actually says rather than assuming.
-  if (res.matchedCount === 0 && (enteringReview || opts.guard)) {
+  if (!before && (enteringReview || opts.guard)) {
     if (!enteringReview) return { ok: false, kind: 'race', error: `${t.shortId} changed while this write was in flight; nothing was applied` };
     const now = await Tasks.findOne({ _id: t._id });
     return { ok: false, kind: 'race', error: `${t.shortId} is ${now ? now.status : 'no longer on the board'}: another patch crossed into in_review while this one was in flight, and that one owns the review round. So nothing in this patch was applied — not the status, and not the other fields it carried. Re-read the row and send whatever still applies.` };
@@ -2644,6 +2660,9 @@ export async function transitionTask(t: Task, set: Record<string, unknown>, opts
   const after = await Tasks.findOne({ _id: t._id });
   // pipeline hooks fire on the transition, not the state: entering review spawns lanes,
   // closing the last review lane advances (or announces) the parent
+  if (after && before && set.status !== undefined && set.status !== before.status) {
+    await syncLinkedItems(after.shortId);
+  }
   if (after && enteringReview) await spawnReviews(after);
   if (t.type === 'review' && CLOSED.includes(set.status as TaskStatus) && t.parentTaskId) await maybeAdvanceParent(t.parentTaskId);
   if (after && set.status === 'done') await resolvePromotedFeedback(after);
@@ -2853,44 +2872,12 @@ export async function fileFeedback(b: Record<string, unknown>, internal?: Feedba
       return { status: 200, body: { ...already, boardUrl: `${config.baseUrl}/p/${p.capId}`, idempotent: true } };
     }
   }
-  // ---------- who is allowed to be the author of a row ----------
-  // This route took ANY author and turned a missing one into the literal "unknown". That is the
-  // probe-litter signature: 43 rows attributed to nobody, on a live board, purged by hand. The
-  // APPEND route next door has required an author since it was written and 400s without one, so of
-  // the two doors onto a feedback row the CREATE door was the weak one, and it is the one the mess
-  // came through.
-  //
-  // Gated on the project having a ROSTER — stakeholders or agents — because between them they are
-  // the only statement of who this project's reports come from. With neither there is nothing to
-  // check a name against and refusing would just block bootstrapping; with either, an author outside
-  // it is either a typo or a probe. Agents count as reporters in their own right: the MCP
-  // file_feedback tool files under an agent's own name, and an agent-only project (REV on the live
-  // board: stakeholders [], agents [orchestrator, review-agent]) was the one shape the gate still
-  // let probes through, because it switched on off `people.length` while matching on both lists.
-  // DAR-257, Raj's call: agents should be able to file and others not. Accepted consequence — a
-  // human not on an agent-only roster is refused, and the error names the fix.
-  //
-  // Trimmed and case-folded through keyOf, the same normalisation the config uses for every other
-  // identity key, so " Raj" and "raj" address the person the roster already knows rather than
-  // being refused for their whitespace.
-  //
-  // Placed AFTER the idempotency return on purpose: that return is not a write, and re-judging a
-  // filing that already landed would turn a retry into a 400 about a row that exists.
-  const people = (p.stakeholders ?? []).map((s) => s.name);
-  const bots = (p.agents ?? []).map((a) => a.name);
-  const knownAuthors = [...people, ...bots];
-  if (knownAuthors.length && !internal) {
-    const roster = [
-      people.length ? `stakeholders [${people.join(', ')}]` : '',
-      bots.length ? `agents [${bots.join(', ')}]` : '',
-    ].filter(Boolean).join(' and ');
-    const author = str(b.author)?.trim();
-    if (!author) {
-      return { status: 400, body: { error: `author (non-empty string) required: a filed row is only honest if the board says who reported it, and a row filed as "unknown" is what a probe looks like to everyone who reads the queue afterwards. Send whoever is reporting this. ${p.prefix} knows ${roster}` } };
-    }
-    if (!knownAuthors.some((n) => keyOf(n) === keyOf(author))) {
-      return { status: 400, body: { error: `author ${JSON.stringify(author)} is not on ${p.prefix}: a feedback row is attributed to a person or an agent this project knows, so the trail leads to somebody who can be asked about it. ${p.prefix} knows ${roster}. If they belong here, add them first with POST /api/projects/${p.prefix}/stakeholders {"name": ${JSON.stringify(author)}} and file the row again` } };
-    }
+  const agents = (p.agents ?? []).map(agent => agent.name);
+  const people = (p.stakeholders ?? []).map(person => person.name);
+  const knownAuthors = [...agents, ...people];
+  if (knownAuthors.length && !internal && b.authorType === 'agent' &&
+      !knownAuthors.some(name => keyOf(name) === keyOf(str(b.author) ?? ''))) {
+    return { status: 400, body: { error: `author must name a known author on ${p.prefix}: agents [${agents.join(', ')}]${people.length ? ` and stakeholders [${people.join(', ')}]` : ''}` } };
   }
   const slack = b.slack && typeof b.slack === 'object' ? (b.slack as Record<string, unknown>) : null;
   const type = str(b.type) ?? 'bug';
@@ -3009,16 +2996,9 @@ api.patch('/feedback/:shortId', async (c) => {
     // promotion IS triage: a pending row promoted without an explicit status must not stay pending
     if (fb.status === 'pending' && !next) set.status = 'triaged';
   }
-  // Every status below REPLIES TO A HUMAN in their own Slack thread, and the reply text IS the
-  // resolution. Without one the server posted a developer placeholder ("no reason given (that is a
-  // bug, flag it)") or a bare header into a stakeholder's thread, with no orchestrator in the loop to
-  // catch it. A rejection with no reason is not something this system should be able to send, so the
-  // reason is required rather than substituted. The EFFECTIVE resolution is the one in this patch or
-  // the one already on the row, so writing the reason first and flipping the status after still works,
-  // and so does a re-send of the same status.
   const effective = ((resolution !== undefined ? resolution : fb.resolution) ?? '').trim();
   if (next && REPLYING.includes(next) && !effective) {
-    return c.json({ error: `${fb.shortId} → ${next} replies to ${fb.author} in their own thread and that reply IS the resolution text, so "resolution" is required: say ${REPLY_ASKS[next]}, in plain words that person will understand` }, 400);
+    return c.json({ error: `${fb.shortId} → ${next} requires a non-empty resolution` }, 400);
   }
   await Feedback.updateOne({ _id: fb._id }, { $set: set });
   if (set.resolvedTaskId && !(fb.resolvedTaskId && fb.resolvedTaskId.equals(set.resolvedTaskId as ObjectId))) {
@@ -3026,12 +3006,6 @@ api.patch('/feedback/:shortId', async (c) => {
   }
   const statusNote = next ?? (set.status === 'triaged' ? 'triaged (auto: promoted)' : 'updated');
   await logEvent(fb.projectId, `${fb.shortId} → ${statusNote}${resolution ? `: ${resolution}` : ''}`, fb.taskId);
-
-  // every terminal state (and clarification) replies in the original thread; nothing dies silently.
-  // `effective` is non-empty for all three by the gate above, so no placeholder can reach a human.
-  if (next === 'resolved') await slackThreadReply(fb, `*${fb.shortId} resolved.* ${effective}`);
-  if (next === 'rejected') await slackThreadReply(fb, `*${fb.shortId} not actioned:* ${effective}`);
-  if (next === 'needs_clarification') await slackThreadReply(fb, `*${fb.shortId}:* quick question, ${effective}`);
 
   // a parent held in_review only by this feedback closes itself once the last blocking row resolves
   if ((next === 'resolved' || next === 'rejected') && fb.taskId) await maybeAdvanceParent(fb.taskId);
@@ -3505,7 +3479,7 @@ const INBOX_SUMMARY_CAP = 240;
 // way: who is waiting on me and since when. What differs (a feedback row can be triaged, a held
 // report has to be promoted first) is carried by `kind` rather than by two payload shapes.
 type InboxItem = {
-  kind: 'feedback' | 'parked';
+  kind: 'feedback' | 'parked' | 'task';
   id: string;
   /** watermark: the moment this became, or became again, something waiting on the orchestrator */
   at: string;
@@ -3538,6 +3512,7 @@ type InboxRead = {
   nextCursor: string;
   pendingCount: number;
   heldCount: number;
+  handoffCount: number;
   /** a parked directory we could not read: "none held" and "cannot look" must never read the same */
   parkedError: string | null;
   parkedTruncated: boolean;
@@ -3571,7 +3546,10 @@ function readParkedPart(p: Project): ParkedPart {
 }
 
 async function readInbox(p: Project, cursor: string | null, park?: ParkedPart): Promise<InboxRead> {
-  const pending = await Feedback.find({ projectId: p._id!, status: 'pending' }).sort({ createdAt: 1 }).toArray();
+  const [pending, handoffs] = await Promise.all([
+    Feedback.find({ projectId: p._id!, status: 'pending' }).sort({ createdAt: 1 }).toArray(),
+    Tasks.find({ projectId: p._id!, status: 'todo', dispatchedAt: null, origin: /^inbox-item:/ }).toArray(),
+  ]);
   const items: InboxItem[] = pending.map((fb) => ({
     kind: 'feedback' as const,
     id: fb.shortId,
@@ -3582,7 +3560,10 @@ async function readInbox(p: Project, cursor: string | null, park?: ParkedPart): 
     summary: fb.body.slice(0, INBOX_SUMMARY_CAP),
   }));
   const held = park ?? readParkedPart(p);
-  items.push(...held.items);
+  items.push(...held.items, ...handoffs.map(task => ({
+    kind: 'task' as const, id: task.shortId, at: task.createdAt.toISOString(),
+    author: 'Inbox handoff', type: task.type, onTask: task.shortId, summary: task.title,
+  })));
   items.sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id));
   const cut = cursor ? Date.parse(cursor) : Number.NEGATIVE_INFINITY;
   const newSince = items.filter((i) => Date.parse(i.at) > cut).map((i) => i.id);
@@ -3595,6 +3576,7 @@ async function readInbox(p: Project, cursor: string | null, park?: ParkedPart): 
     nextCursor: maxAt || new Date(0).toISOString(),
     pendingCount: pending.length,
     heldCount: held.items.length,
+    handoffCount: handoffs.length,
     parkedError: held.error,
     parkedTruncated: held.truncated,
   };
@@ -3702,8 +3684,8 @@ api.get('/projects/:ref/inbox/wait', async (c) => {
       cursor,
       ...read,
       note: woke
-        ? `${read.newSince.length} new in the ${p.prefix} inbox (${read.pendingCount} pending feedback, ${read.heldCount} held). Triage them, then re-arm this wait with cursor=${read.nextCursor}.`
-        : `nothing new in ${waitMs}ms (${read.pendingCount} pending feedback, ${read.heldCount} held, none newer than your cursor). Re-arm with cursor=${read.nextCursor}.`,
+        ? `${read.newSince.length} new in the ${p.prefix} inbox (${read.handoffCount} task handoffs, ${read.pendingCount} pending feedback, ${read.heldCount} held). Triage them, then re-arm this wait with cursor=${read.nextCursor}.`
+        : `nothing new in ${waitMs}ms (${read.handoffCount} task handoffs, ${read.pendingCount} pending feedback, ${read.heldCount} held, none newer than your cursor). Re-arm with cursor=${read.nextCursor}.`,
     })}\n`);
   });
 });

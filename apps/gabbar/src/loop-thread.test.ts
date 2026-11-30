@@ -84,7 +84,7 @@ test('bot author of the reply files nothing', async () => {
   expect(posts()).toHaveLength(0);
 });
 
-test('roster-refused reply (400) is parked as a stakeholder gap and the owner is told once', async () => {
+test('roster-refused reply (400) is parked as a stakeholder gap without a Slack post', async () => {
   feedbackRes = () => new Response(JSON.stringify({ error: 'author "Grace" is not on FFERR' }), { status: 400 });
   const id = await fileLoopThreadReply(mkClient(SELF), reply, SELF);
   expect(id).toMatch(/^PARK-/);
@@ -98,8 +98,7 @@ test('roster-refused reply (400) is parked as a stakeholder gap and the owner is
   expect(held[0]!.body).toContain('added a comment on 1361');
   await fileLoopThreadReply(mkClient(SELF), reply, SELF); // redelivery
   const pings = slackCalls.filter((c) => c.method === 'chat.postMessage');
-  expect(pings).toHaveLength(1);
-  expect(pings[0]!.body.text).toContain(id!);
+  expect(pings).toHaveLength(0);
 });
 
 test('author is the roster name, not the slack name', async () => {

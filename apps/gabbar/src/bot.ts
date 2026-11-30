@@ -4,8 +4,8 @@
 import { App } from '@slack/bolt';
 import path from 'node:path';
 import { config } from '@darbar/core';
-import { escalateStaleParked, runAgent, runWithMessageBudget, type AgentContext } from './agent';
-import { existingFeedback, fileLoopThreadReply, prThreadFor, senderName } from './lookups';
+import { itemReceipt, recordInboxItem, runAgent, runWithMessageBudget, type AgentContext } from './agent';
+import { existingFeedback, existingInboxItem, loopThreadProject, slackSenderName } from './lookups';
 import { forwardPRFollowUp } from './pr-follow-up';
 import { NO_ATTACHMENTS, prepareAttachments, safeName, type Attachments, type Upload } from './media';
 
@@ -239,7 +239,7 @@ function eyesOff(client: any, channel: string, ts: string, finalEmoji?: string) 
 //    opening a second one, so a message pays one budget and the notice on the way out reflects
 //    everything spent, transport reads included. Any other caller of runAgent (there is none in
 //    this repo today, and a test is the obvious next one) still gets its own scope.
-//  · the escalation tick and the channel-filter lookup below stay OUTSIDE any scope on purpose.
+//  · the channel-filter lookup below stays outside this scope.
 //    Neither has a human waiting on a reply, and an unscoped call keeps the old behaviour exactly:
 //    unlimited message budget, 10s per request.
 //  · slack calls are not charged and never were. The budget measures time spent waiting on darbar,
@@ -248,36 +248,25 @@ async function handle(args: any) {
   return runWithMessageBudget(() => handleMessage(args));
 }
 
-async function handleMessage({ message, event, client, say }: any) {
+async function handleMessage({ message, event, client, say, loopProject }: any) {
   const m = message ?? event;
   if (m.subtype || m.user === SELF_USER || (!m.user && m.bot_id)) return; // edits, joins, our own replies
   const text: string = (m.text || '').replace(/<@[A-Z0-9]+>/g, '').trim();
   const threadTs: string | null = m.thread_ts && m.thread_ts !== m.ts ? m.thread_ts : null;
   if (!text && !m.files?.length) return;
 
-  if (event?.type === 'app_mention') {
-    const forwarded = await forwardPRFollowUp(client, m, SELF_USER);
-    if (forwarded) {
-      if (forwarded.reply) await say({ thread_ts: threadTs ?? m.ts, text: forwarded.reply });
-      return;
-    }
-  }
-
   eyesOn(client, m.channel, m.ts);
   const isIm = m.channel_type === 'im';
   void thinkingOn(client, m.channel, threadTs ?? m.ts, isIm)
     .then((shown) => { if (!shown && !isIm) hourglassOn(client, m.channel, m.ts); });
 
-  const [name, attach, history, fb, prThread] = await Promise.all([
-    senderName(client, m.user),
+  const [name, attach, history, tracked] = await Promise.all([
+    slackSenderName(client, m.user),
     pullFiles(m.files),
     buildHistory(client, m.channel, threadTs, m.ts),
-    existingFeedback(m.channel, threadTs),
-    prThreadFor(client, m.channel, threadTs, SELF_USER),
+    existingInboxItem(m.channel, threadTs),
   ]);
   if (!text && attach.items.length === 0) {
-    // files-only message whose downloads all failed: resolve the ack, don't vanish
-    await say({ thread_ts: threadTs ?? m.ts, text: "couldn't read those files, try re-uploading or add a line of text" }).catch(() => {});
     eyesOff(client, m.channel, m.ts, 'x');
     thinkingOff(client, m.channel, threadTs ?? m.ts, isIm);
     return;
@@ -293,20 +282,29 @@ async function handleMessage({ message, event, client, say }: any) {
     threadTs,
     attachments: attach.items.map((x) => x.url), // what a feedback row links to, unchanged
     attach, // the encoded blocks the model sees, plus the inventory generated from them
-    messageText: text, // the sender's own words, kept verbatim for a parked report
-    existingFeedback: fb,
-    prThread,
+    messageText: m.text || '',
+    existingFeedback: null,
+    existingItem: tracked,
   };
 
-  const reply = await runAgent(ctx, history, text);
-  await say({ thread_ts: threadTs ?? m.ts, text: reply });
-  eyesOff(client, m.channel, m.ts, 'white_check_mark');
+  if (loopProject) {
+    await recordInboxItem(ctx, text);
+  } else {
+    const handled = event?.type === 'app_mention' && await forwardPRFollowUp(client, m, SELF_USER, async summary => {
+      await recordInboxItem(ctx, summary);
+      return { reply: null };
+    });
+    if (!handled) await runAgent(ctx, history, text);
+  }
+  const receipt = itemReceipt(ctx.recordedItem);
+  if (receipt) await say({ thread_ts: threadTs ?? m.ts, text: receipt, unfurl_links: false, unfurl_media: false });
+  eyesOff(client, m.channel, m.ts, receipt ? 'white_check_mark' : undefined);
   // chained clear on every surface: drains pendingStatus, and on DMs (which auto-clear on
   // reply) it still catches a rate-limit-delayed set landing after the reply
   thinkingOff(client, m.channel, threadTs ?? m.ts, isIm);
 }
 
-// intake must never die silently: any unexpected failure still answers the human
+// Unexpected failures clear the intake reaction and status.
 async function safeHandle(args: any) {
   try {
     await handle(args);
@@ -317,11 +315,10 @@ async function safeHandle(args: any) {
       eyesOff(args.client, m.channel, m.ts, 'x');
       thinkingOff(args.client, m.channel, m.thread_ts ?? m.ts, m.channel_type === 'im');
     }
-    await args.say?.({ thread_ts: m?.thread_ts ?? m?.ts, text: `kuch toot gaya (${String(e).slice(0, 120)}). try again in a bit.` }).catch(() => {});
   }
 }
 
-// channels are noisy: only bare replies inside threads rooted at tracked feedback get through.
+// In channels, accept bare replies in tracked threads or beneath bound Gabbar posts.
 // Requires message.channels/message.groups events + channels:history/groups:history scopes on the app.
 app.message(async (args: any) => {
   const m = args.message;
@@ -329,31 +326,15 @@ app.message(async (args: any) => {
   if (m.subtype || m.user === SELF_USER || (!m.user && m.bot_id)) return;
   if (SELF_USER && (m.text || '').includes(`<@${SELF_USER}>`)) return; // app_mention owns mentions
   if (!(m.thread_ts && m.thread_ts !== m.ts)) return;
-  if (!(await existingFeedback(m.channel, m.thread_ts))) {
-    // DAR-411: not a feedback thread; a plain reply under Gabbar's own post in a project channel is filed directly
-    await fileLoopThreadReply(args.client, m, SELF_USER).catch((e) => console.error('gabbar: loop-thread filing failed:', e));
+  if (!(await existingInboxItem(m.channel, m.thread_ts)) && !(await existingFeedback(m.channel, m.thread_ts))) {
+    const loopProject = await loopThreadProject(args.client, m.channel, m.thread_ts, SELF_USER);
+    if (loopProject) await safeHandle({ ...args, loopProject });
     return;
   }
   await safeHandle(args);
 });
 app.event('app_mention', async (args: any) => { await safeHandle(args); });
 
-// Held reports must surface on a clock rather than on traffic: a report from someone who never
-// messages again, in a quiet workspace, would otherwise sit in data/parked forever. Runs shortly
-// after boot too, so a restart re-checks rather than resetting the wait.
-const ESCALATION_INTERVAL_MS = 60 * 60 * 1000;
-const ESCALATION_BOOT_DELAY_MS = 60 * 1000;
-async function escalationTick() {
-  try {
-    const n = await escalateStaleParked();
-    if (n) console.log(`gabbar: told the owner about ${n} held report(s)`);
-  } catch (e) {
-    console.error('gabbar: escalation tick failed:', e);
-  }
-}
-
 SELF_USER = ((await app.client.auth.test()) as { user_id?: string }).user_id ?? '';
 await app.start();
-setTimeout(escalationTick, ESCALATION_BOOT_DELAY_MS);
-setInterval(escalationTick, ESCALATION_INTERVAL_MS);
 console.log(`gabbar (agent) connected via socket mode as ${SELF_USER}, model ${config.gabbarModel}`);

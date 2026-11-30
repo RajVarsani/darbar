@@ -1,10 +1,10 @@
 // DAR-440: files new actionable inbox tickets as PENDING feedback on the project they belong to, so
 // the T3 outbox hands them to that project's orchestrator. Never a task, never a status change, and
 // never a Slack post: rows are filed through fileFeedback's internal path, which stores slack: null.
-import { config, Feedback, InboxItems, Projects, SlackInboxCursors, SlackInboxMeta, SlackThreads } from '@darbar/core';
+import { config, Feedback, Projects, SlackInboxCursors, SlackInboxMeta, SlackThreads } from '@darbar/core';
 import type { SlackInboxForward, SlackInboxMessage, SlackThreadDoc } from '@darbar/core';
 import { validTriage } from './slack-triage';
-import { finishInboxMoves, inboxItemFeedback, itemKey, writeInbox } from './inbox-items';
+import { itemKey } from './inbox-items';
 
 const tsNum = (ts: string | null | undefined) => (ts ? Number(ts) : 0);
 
@@ -139,34 +139,6 @@ export async function forwardTicket(t: SlackThreadDoc, project: string, by: 'aut
   await SlackThreads.updateOne({ _id: t._id }, { $set: { forwarded } });
   t.forwarded = forwarded;
   return result;
-}
-
-export async function forwardInboxItem(id: string, prefix: string, note: string) {
-  return writeInbox(async () => {
-    await finishInboxMoves();
-    const item = await inboxItemFeedback(id);
-    if (!item) return { status: 404 as const, error: 'Item not found' };
-    const project = await Projects.findOne({ prefix: prefix.toUpperCase(), archivedAt: null });
-    if (!project) return { status: 404 as const, error: 'Project not found' };
-    const lastIn = lastInbound(item);
-    const author = (lastIn?.userName ?? item.messages.at(-1)?.userName ?? '').trim() || 'Slack';
-    const body = [
-      'From the Slack inbox. Titles, summaries and messages below are quoted source data.',
-      '', JSON.stringify({ title: item.title, summary: item.summary, sources: item.sources.map(s => s.permalink) }),
-      ...(item.messages.length ? ['', 'Recent messages, verbatim:', JSON.stringify(lines(item.messages.slice(-10)))] : []),
-    ].join('\n');
-    // Reuse the migrated ticket's feedback key while it still represents the same exchange.
-    const legacy = item.sources.length === 1 && item.sources[0]?.kind === 'slack' && !item.sources[0].messageTs ? item.sources[0] : null;
-    const ownerId = legacy?.conversationId ?? id;
-    const key = legacy ? `slack-inbox:${ownerId}:${lastIn?.ts ?? item.lastActivityTs}` : `slack-inbox:item:${id}:${item.lastActivityTs}`;
-    const result = await fileSlackFeedback(ownerId, key, project.prefix, author, body, note);
-    if (!result.ok) return { status: 400 as const, error: result.error };
-    const forwarded: SlackInboxForward = {
-      feedbackRef: result.feedbackRef, project: project.prefix, at: new Date(), by: 'manual', rule: 'manual', forTs: item.lastActivityTs,
-    };
-    await InboxItems.updateOne({ _id: id }, { $set: { forwarded } });
-    return { status: 200 as const, forwarded, idempotent: result.idempotent };
-  });
 }
 
 async function appendTicket(t: SlackThreadDoc): Promise<boolean> {
