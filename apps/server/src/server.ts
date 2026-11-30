@@ -8,7 +8,7 @@ import { prepareSlackInbox, startSlackInbox } from './slack-inbox';
 import { inboxPage } from './inbox-items';
 import { webAppAsset, webAppShell } from './web-app';
 import { backfillMemoryTrust } from './memory-trust';
-import { initDb, config, db } from '@darbar/core';
+import { initDb, config, db, Projects } from '@darbar/core';
 
 const app = new Hono();
 
@@ -50,7 +50,16 @@ app.route('/api', api);
 
 // capability-URL board page (static shell; data comes from /api/p/:capId)
 const boardPath = new URL('../web/board.html', import.meta.url).pathname;
-app.get('/p/:capId', async (c) => c.html(await Bun.file(boardPath).text()));
+// local visitors get the new app; shared links (via the tunnel) and ?legacy keep the old board
+const isLocal = (c: { req: { header: (n: string) => string | undefined; query: (n: string) => string | undefined } }) =>
+  c.req.header('x-forwarded-host') === undefined && c.req.query('legacy') === undefined;
+app.get('/p/:capId', async (c) => {
+  if (isLocal(c)) {
+    const p = await Projects.findOne({ capId: c.req.param('capId') }, { projection: { prefix: 1 } });
+    if (p?.prefix) return c.redirect(`/app/o/${encodeURIComponent(p.prefix)}`);
+  }
+  return c.html(await Bun.file(boardPath).text());
+});
 
 // screenshots pulled from Slack live here. Only image types render inline; anything
 // else downloads, so an uploaded .html can never execute on the board origin.
@@ -73,9 +82,9 @@ app.get('/files/:name', async (c) => {
 // local-only projects index: '/' is not on the proxy's public allowlist,
 // so this page 403s through the tunnel by construction
 const homePath = new URL('../web/home.html', import.meta.url).pathname;
-app.get('/', async (c) => c.html(await Bun.file(homePath).text()));
+app.get('/', async (c) => (isLocal(c) ? c.redirect('/app/desk') : c.html(await Bun.file(homePath).text())));
 // DAR-436: the private Slack inbox page; 403 for anything the proxy marked as public
-app.get('/inbox', inboxPage);
+app.get('/inbox', (c) => (isLocal(c) ? c.redirect('/app/desk') : inboxPage(c)));
 app.get('/app/assets/:name', webAppAsset);
 app.get('/app', webAppShell);
 app.get('/app/*', webAppShell);
