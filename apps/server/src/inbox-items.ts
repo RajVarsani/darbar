@@ -1,0 +1,248 @@
+import type { Context } from 'hono';
+import { createHash, randomUUID } from 'node:crypto';
+import { InboxItems, Projects, SlackInboxMeta, SlackThreads, Tasks } from '@darbar/core';
+import type { InboxItemDoc, InboxItemSource, InboxSlackSource, SlackInboxMessage, SlackInboxState, SlackThreadDoc } from '@darbar/core';
+
+import { reviewPrs, validTriage } from './slack-triage';
+
+const inboxPath = new URL('../web/inbox.html', import.meta.url);
+export async function inboxPage(c: Context) {
+  if (c.req.header('x-forwarded-host') !== undefined) return c.text('the Slack inbox is local only', 403);
+  return c.html(await Bun.file(inboxPath).text());
+}
+
+export const ITEM_ID = /^[a-f0-9]{32}$/;
+export const itemKey = (...parts: string[]) => createHash('sha256').update(JSON.stringify(parts)).digest('hex').slice(0, 32);
+const newestTs = (a: string, b: string) => Number(a) >= Number(b) ? a : b;
+const conflict = { status: 409 as const, error: 'This item changed. Refresh and try again.' };
+const missing = { status: 404 as const, error: 'Item not found' };
+const activeItem = { mergedInto: { $exists: false } } as const;
+
+// Only hold this queue while applying changes, never while invoking the triage model.
+let writes: Promise<unknown> = Promise.resolve();
+export function writeInbox<T>(fn: () => Promise<T>): Promise<T> {
+  const next = writes.then(fn);
+  writes = next.catch(() => {});
+  return next;
+}
+
+export function slackSource(t: SlackThreadDoc, messages: SlackInboxMessage[] = t.messages, complete = true): InboxSlackSource {
+  const fromTs = messages[0]?.ts ?? t.threadTs ?? t.lastTs;
+  const toTs = messages.at(-1)?.ts ?? t.lastTs;
+  const messageTs = messages.map(m => m.ts);
+  const reviews = complete ? reviewPrs({ messages, messageCount: messages.length }, '') : [];
+  return {
+    kind: 'slack',
+    id: itemKey(t._id, ...messageTs),
+    conversationId: t._id, channel: t.channel, threadTs: t.threadTs,
+    fromTs, toTs, messageTs, ...(reviews.length ? { reviewPrs: reviews } : {}),
+    permalink: `https://app.slack.com/archives/${t.channel}/p${fromTs.replace('.', '')}${t.threadTs && t.threadTs !== fromTs ? `?thread_ts=${t.threadTs}` : ''}`,
+    label: t.channelName || (t.threadTs ? 'Slack thread' : 'Slack DM'),
+    participantIds: [...new Set([...t.participants.map(p => p.id), ...messages.flatMap(m => m.user && !m.via ? [m.user] : [])])],
+  };
+}
+
+export function retainInboxMessages(messages: SlackInboxMessage[], through: string | null) {
+  const firstUnread = messages.findIndex(m => Number(m.ts) > Number(through ?? 0));
+  const read = firstUnread === -1 ? messages.length : firstUnread;
+  return messages.slice(Math.min(Math.max(0, messages.length - 30), read));
+}
+
+type LegacyTicket = { ticket: SlackThreadDoc; state: SlackInboxState; closedAt: Date | null; taskDone: boolean };
+export async function migrateInboxItems(visibleTickets: () => Promise<LegacyTicket[]>) {
+  const marker = 'inbox-items:migrated';
+  if (await SlackInboxMeta.findOne({ _id: marker })) return;
+  for (const { ticket: t, state: legacyState, closedAt, taskDone } of await visibleTickets()) {
+    const verdict = validTriage(t);
+    const state = legacyState === 'needs_reply' ? 'needs_you' : legacyState;
+    const closedBy = state !== 'done' ? null
+      : taskDone ? 'orchestrator'
+      : Number(t.closedAtTs) >= Number(t.lastTs) || verdict?.source === 'reaction' ? 'owner'
+      : verdict?.source === 'pr_state' ? 'merge' : 'noise';
+    const id = itemKey('legacy', t._id);
+    const source = slackSource(t, t.messages, t.messages.length === t.messageCount);
+    if (t.channelKind === 'im' || t.channelKind === 'mpim') source.conversationId = t.channel + ':dm';
+    const doc: InboxItemDoc = {
+      _id: id, title: t.title || 'Slack conversation', summary: t.title || '',
+      state, why: taskDone ? 'Linked task completed' : Number(t.closedAtTs) >= Number(t.lastTs) ? 'You marked it done'
+        : Number(t.reopenedAtTs) >= Number(t.lastTs) ? 'You reopened it'
+        : verdict ? verdict.why || verdict.reason
+        : state === 'waiting' ? 'Waiting on the other participants' : 'You received the latest message',
+      project: t.project ?? null, taskRef: t.taskRef ?? null,
+      manualRouting: t.projectSource === 'manual', sources: [source],
+      lastActivityTs: t.lastTs, closedAt,
+      closedBy, closedAtTs: t.closedAtTs, reopenedAtTs: t.reopenedAtTs,
+      forwarded: t.forwarded ?? null,
+    };
+    await InboxItems.updateOne({ _id: id }, { $setOnInsert: doc }, { upsert: true });
+  }
+  for await (const t of SlackThreads.find({ itemTriage: { $exists: false } }, { projection: { lastTs: 1 } })) {
+    await SlackThreads.updateOne({ _id: t._id, itemTriage: { $exists: false } }, { $set: { itemTriage: { through: t.lastTs } } });
+  }
+  await SlackInboxMeta.updateOne({ _id: marker }, { $setOnInsert: { value: '1' } }, { upsert: true });
+}
+
+export function sourceContains(source: InboxSlackSource, ts: string) {
+  return source.messageTs?.includes(ts) ?? (Number(ts) >= Number(source.fromTs) && Number(ts) <= Number(source.toTs));
+}
+
+async function conversations(items: InboxItemDoc[]) {
+  const ids = [...new Set(items.flatMap(t => t.sources.flatMap(s => s.kind === 'slack' ? [s.conversationId] : [])))];
+  return new Map((await SlackThreads.find({ _id: { $in: ids } }, { projection: { messages: 1 } }).toArray()).map(t => [t._id, t.messages]));
+}
+
+function presentItem(doc: InboxItemDoc, threads = new Map<string, SlackInboxMessage[]>()) {
+  const { _id, undo, move, mergedInto, splitFrom, manualRouting, ...item } = doc;
+  const messages = new Map<string, SlackInboxMessage & { sourceId: string }>();
+  for (const s of doc.sources) {
+    if (s.kind !== 'slack') continue;
+    for (const m of threads.get(s.conversationId) ?? []) {
+      if (sourceContains(s, m.ts)) messages.set(`${s.channel}:${m.ts}`, { ...m, sourceId: s.id });
+    }
+  }
+  return { ...item, id: _id, messages: [...messages.values()].sort((a, b) => Number(a.ts) - Number(b.ts)) };
+}
+
+export async function listInboxItems(project: string | null) {
+  const [docs, projects] = await Promise.all([
+    InboxItems.find({ ...activeItem, ...(project ? { project } : {}) }).sort({ lastActivityTs: -1 }).limit(2000).toArray(),
+    Projects.find({ archivedAt: null }, { projection: { prefix: 1, name: 1, capId: 1 } }).sort({ rank: 1, createdAt: -1 }).toArray(),
+  ]);
+  const threads = await conversations(docs);
+  return { items: docs.map(d => presentItem(d, threads)), projects: projects.map(({ prefix, name, capId }) => ({ prefix, name, capId })) };
+}
+
+type ItemPatch = { done?: string; project?: string | null; taskRef?: string | null; expectedLastTs?: string; undoToken?: string };
+export async function patchInboxItem(id: string, body: ItemPatch) {
+  return writeInbox(async () => {
+    await finishInboxMoves();
+    const doc = await InboxItems.findOne({ _id: id, ...activeItem });
+    if (!doc) return missing;
+    if (body.expectedLastTs !== undefined && body.expectedLastTs !== doc.lastActivityTs) return conflict;
+    const now = new Date();
+    const set: Partial<InboxItemDoc> = {};
+    let undoToken: string | undefined;
+    if (body.undoToken !== undefined) {
+      if (body.done !== undefined || body.project !== undefined || body.taskRef !== undefined) {
+        return { status: 400 as const, error: 'Undo must be requested on its own' };
+      }
+      if (!doc.undo || doc.undo.token !== body.undoToken || doc.undo.expiresAt <= now) return conflict;
+      const { state, why, reopenedAtTs } = doc.undo;
+      Object.assign(set, { state, why, reopenedAtTs, closedAt: null, closedAtTs: null, closedBy: null });
+    } else if (body.done !== undefined) {
+      if (body.project !== undefined || body.taskRef !== undefined) {
+        return { status: 400 as const, error: 'Update state and routing separately' };
+      }
+      if (body.done !== 'true' && body.done !== 'false') return { status: 400 as const, error: 'done must be "true" or "false"' };
+      if (body.done === 'true' && doc.state !== 'done') {
+        undoToken = randomUUID();
+        Object.assign(set, {
+          state: 'done', why: 'You marked it done', closedAt: now, closedAtTs: doc.lastActivityTs, closedBy: 'owner',
+          undo: { token: undoToken, expiresAt: new Date(now.getTime() + 60_000), state: doc.state, why: doc.why, reopenedAtTs: doc.reopenedAtTs ?? null },
+        });
+      } else if (body.done === 'false') {
+        Object.assign(set, {
+          state: 'needs_you', why: 'You reopened it', closedAt: null, closedAtTs: null, closedBy: null, reopenedAtTs: doc.lastActivityTs,
+        });
+      }
+    }
+    if (body.project !== undefined || body.taskRef !== undefined) {
+      const project = body.project === undefined ? doc.project : body.project?.trim().toUpperCase() || null;
+      const taskRef = body.taskRef === undefined ? (project === doc.project ? doc.taskRef : null) : body.taskRef?.trim().toUpperCase() || null;
+      const linkedTask = taskRef ? await Tasks.findOne({ shortId: taskRef }) : null;
+      if (taskRef && !linkedTask) return { status: 404 as const, error: 'Task not found' };
+      const linkedProject = project || linkedTask
+        ? await Projects.findOne({ archivedAt: null, ...(project ? { prefix: project } : { _id: linkedTask!.projectId }) })
+        : null;
+      if ((project || linkedTask) && !linkedProject) return { status: 404 as const, error: 'Project not found' };
+      if (linkedTask && !linkedTask.projectId.equals(linkedProject?._id)) return { status: 400 as const, error: 'Task belongs to a different project' };
+      if (body.project === null && taskRef) return { status: 400 as const, error: 'A linked task requires its project' };
+      Object.assign(set, { project: linkedProject?.prefix ?? null, taskRef, manualRouting: true });
+      const state = set.state ?? doc.state;
+      if (set.state === undefined && state !== 'done') {
+        if (linkedTask && !['done', 'cancelled'].includes(linkedTask.status)) set.state = 'with_orchestrator';
+        else if (state === 'with_orchestrator' || state === 'needs_routing' || (state === 'needs_you' && !!doc.project && !linkedProject)) {
+          set.state = linkedProject ? 'needs_you' : 'needs_routing';
+        }
+      }
+    }
+    if (!Object.keys(set).length) return { status: 200 as const, item: presentItem(doc, await conversations([doc])) };
+    const updated = await InboxItems.findOneAndUpdate({ _id: id, ...activeItem }, {
+      $set: set, ...(undoToken ? {} : { $unset: { undo: '' } }),
+    }, { returnDocument: 'after' });
+    return updated ? { status: 200 as const, item: { ...presentItem(updated, await conversations([updated])), ...(undoToken ? { undoToken } : {}) } } : conflict;
+  });
+}
+
+function laterSourceTs(sources: InboxItemSource[], fallback: string) {
+  const slack = sources.filter(s => s.kind === 'slack');
+  return slack.length ? slack.reduce((last, s) => newestTs(last, s.toTs), slack[0]!.toTs) : fallback;
+}
+
+// Mongo can run standalone. Record each move on the origin before writing the destination so a
+// restart can finish a partial move, and use the same destination and source IDs on every retry.
+export async function finishInboxMoves() {
+  for await (const from of InboxItems.find({ 'move.targetId': { $exists: true } })) {
+    const move = from.move!;
+    if (move.kind === 'merge') {
+      const into = await InboxItems.findOne({ _id: move.targetId, ...activeItem });
+      if (!into) throw new Error('Inbox merge destination missing');
+      const sources = [...new Map([...into.sources, ...from.sources].map(s => [s.id, s])).values()];
+      const reopen = into.state === 'done' && from.state !== 'done';
+      await InboxItems.updateOne({ _id: into._id }, {
+        $set: {
+          sources, lastActivityTs: newestTs(into.lastActivityTs, from.lastActivityTs),
+          ...(reopen ? { state: from.state === 'waiting' ? 'waiting' : into.taskRef ? 'with_orchestrator' : into.project ? 'needs_you' : 'needs_routing',
+            why: from.why, closedAt: null, closedAtTs: null, closedBy: null } : {}),
+        },
+        $unset: { undo: '' },
+      });
+      await InboxItems.updateOne({ _id: from._id }, { $set: { sources: [], mergedInto: into._id }, $unset: { move: '', undo: '' } });
+      continue;
+    }
+    const source = from.sources.find(s => s.id === move.sourceId);
+    if (!source) throw new Error('Inbox split source missing');
+    const sourceText = (await conversations([from])).get(source.kind === 'slack' ? source.conversationId : '')?.find(m =>
+      source.kind === 'slack' && sourceContains(source, m.ts) && !m.via)?.text.trim();
+    const doc: InboxItemDoc = {
+      _id: move.targetId, title: sourceText?.slice(0, 120) || source.label, summary: sourceText?.slice(0, 500) || from.summary,
+      state: 'needs_routing', why: 'You split this source out', project: null, taskRef: null,
+      sources: [source], lastActivityTs: laterSourceTs([source], from.lastActivityTs), closedAt: null, closedBy: null, splitFrom: from._id,
+    };
+    await InboxItems.updateOne({ _id: doc._id }, { $setOnInsert: doc }, { upsert: true });
+    const sources = from.sources.filter(s => s.id !== source.id);
+    await InboxItems.updateOne({ _id: from._id }, {
+      $set: { sources, lastActivityTs: laterSourceTs(sources, from.lastActivityTs) }, $unset: { move: '', undo: '' },
+    });
+  }
+}
+
+export async function moveInboxItem(id: string, kind: 'merge' | 'split', ref: string) {
+  return writeInbox(async () => {
+    await finishInboxMoves();
+    const from = await InboxItems.findOne({ _id: id });
+    if (!from) return missing;
+    const targetId = kind === 'merge' ? ref : itemKey('split', id, ref, randomUUID());
+    if (kind === 'merge') {
+      if (from.mergedInto === targetId) return { status: 200 as const, id: targetId };
+      if (from.mergedInto) return missing;
+      if (id === targetId) return { status: 400 as const, error: 'Choose another item' };
+      if (!await InboxItems.findOne({ _id: targetId, ...activeItem })) return missing;
+    } else {
+      if (from.mergedInto) return missing;
+      if (!from.sources.some(s => s.id === ref)) {
+        const prior = await InboxItems.findOne({ ...activeItem, splitFrom: id, 'sources.id': ref }, { projection: { _id: 1 } });
+        return prior ? { status: 200 as const, id: prior._id } : { status: 404 as const, error: 'Source not found on this item' };
+      }
+      if (from.sources.length < 2) return { status: 400 as const, error: 'An item needs at least one source' };
+    }
+    await InboxItems.updateOne({ _id: id }, { $set: { move: { kind, targetId, ...(kind === 'split' ? { sourceId: ref } : {}) } } });
+    await finishInboxMoves();
+    return { status: 200 as const, id: targetId };
+  });
+}
+
+export async function inboxItemFeedback(id: string) {
+  const doc = await InboxItems.findOne({ _id: id, ...activeItem });
+  return doc ? presentItem(doc, await conversations([doc])) : null;
+}

@@ -50,6 +50,7 @@ const Events = scratch.collection('events');
 const MemoryNodes = scratch.collection('memory_nodes');
 const MemoryEdges = scratch.collection('memory_edges');
 const MemoryEpisodes = scratch.collection('memory_episodes');
+const InboxItems = scratch.collection('inbox_items');
 const SlackThreads = scratch.collection('slack_threads');
 const SlackInboxCursors = scratch.collection('slack_inbox_cursors');
 const SlackInboxMeta = scratch.collection('slack_inbox_meta');
@@ -68,7 +69,7 @@ async function nextShortId(projectId: unknown, kind: 'task' | 'feedback'): Promi
 
 mock.module('@darbar/core', () => ({
   ...core, db: scratch, Projects, Tasks, Feedback, Events, MemoryNodes, MemoryEdges, MemoryEpisodes, nextShortId,
-  SlackThreads, SlackInboxCursors, SlackInboxMeta,
+  InboxItems, SlackThreads, SlackInboxCursors, SlackInboxMeta,
 }));
 
 await client.connect();
@@ -93,14 +94,14 @@ export async function req<T = AnyDoc>(method: string, path: string, body?: unkno
 
 /** every collection emptied; call it in beforeEach so one test's rows can never explain another's */
 export async function reset() {
-  for (const coll of [Projects, Tasks, Feedback, Events, MemoryNodes, MemoryEdges, MemoryEpisodes, SlackThreads, SlackInboxCursors, SlackInboxMeta]) await coll.deleteMany({});
+  for (const coll of [Projects, Tasks, Feedback, Events, MemoryNodes, MemoryEdges, MemoryEpisodes, InboxItems, SlackThreads, SlackInboxCursors, SlackInboxMeta]) await coll.deleteMany({});
   // SCRATCH is one pid-scoped database SHARED by every test file in this bun run, and teardown()
   // (dropDatabase) from a file that finishes before this one starts drops EVERY index out from
   // under it, not just the memory text index a first cut of this patched back in alone. The real
   // fix (DAR-279 #8) is the same index-set initDb() runs, called here too, so whichever file's
   // teardown ran first leaves every collection re-indexed for the one still running — createIndex
   // is a no-op once it already matches, so this costs nothing on the common path.
-  await core.ensureIndexes({ Projects, Tasks, Feedback, Events, MemoryNodes, MemoryEdges } as never);
+  await core.ensureIndexes({ Projects, Tasks, Feedback, Events, MemoryNodes, MemoryEdges, InboxItems } as never);
 }
 
 let reverted = false;

@@ -4,7 +4,9 @@ import { api, reconcileAllProxies } from './api';
 import { startMemoryInboxWatcher } from './memory-inbox';
 import { startLinearSync } from './linear-sync';
 import { startT3Outbox } from './t3';
-import { startSlackInbox } from './slack-inbox';
+import { prepareSlackInbox, startSlackInbox } from './slack-inbox';
+import { inboxPage } from './inbox-items';
+import { backfillMemoryTrust } from './memory-trust';
 import { initDb, config, db } from '@darbar/core';
 
 const app = new Hono();
@@ -72,13 +74,11 @@ app.get('/files/:name', async (c) => {
 const homePath = new URL('../web/home.html', import.meta.url).pathname;
 app.get('/', async (c) => c.html(await Bun.file(homePath).text()));
 // DAR-436: the private Slack inbox page; 403 for anything the proxy marked as public
-const inboxPath = new URL('../web/inbox.html', import.meta.url).pathname;
-app.get('/inbox', async (c) => {
-  if (c.req.header('x-forwarded-host')) return c.text('the Slack inbox is local only', 403);
-  return c.html(await Bun.file(inboxPath).text());
-});
+app.get('/inbox', inboxPage);
 
 await initDb();
+await backfillMemoryTrust();
+await prepareSlackInbox();
 // converge the proxy route table against every project doc, in both directions. routes.json survives
 // a proxy restart, so this is not about a restart losing entries — it is the only thing that repairs a
 // push that failed (typically because the proxy was down when a share was changed or withdrawn).

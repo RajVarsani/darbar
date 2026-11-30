@@ -1,10 +1,11 @@
 // DAR-436: the inbox's derived ticket state, and the sync paths against a fake Slack + scratch db.
 import { afterAll, afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { api, req, reset, teardown } from './test-harness';
-import { config, Events, Feedback, SlackThreads, SlackInboxCursors, SlackInboxMeta } from '@darbar/core';
+import { config, Events, Feedback, InboxItems, SlackThreads, SlackInboxCursors, SlackInboxMeta } from '@darbar/core';
 import type { SlackInboxCursor, SlackInboxMessage, SlackInboxVerdict, SlackThreadDoc } from '@darbar/core';
 import { __test, clip, configureSlackInbox, listTickets, patchTicket, slackInboxStatus, syncOnce, ticketState } from './slack-inbox';
 import { TRIAGE_POLICY, __triageTest, parseAnswer, prLinks, triagePass, triageStats } from './slack-triage';
+import { itemTriagePass } from './inbox-item-triage';
 import { __forwardTest, forwardPass, forwardStats } from './slack-forward';
 
 const msg = (ts: string, via: SlackInboxMessage['via']): SlackInboxMessage => ({ ts, user: 'U1', userName: 'x', text: 't', via });
@@ -134,6 +135,33 @@ describe('DM history cursor (finding 2)', () => {
     const dm = (await SlackThreads.findOne({ _id: `${D}:dm` }))!;
     expect(dm.messages.map((m) => m.ts)).toEqual([ts(100), ts(150), ts(200)]);
     expect(c.latestTs).toBe(ts(150));
+  });
+
+  test('the 31st unread message survives polling until item triage checkpoints it', async () => {
+    const id = 'D0BURST01';
+    fake.historyPage = 200;
+    fake.history.set(id, Array.from({ length: 31 }, (_, i) => ({ ts: ts(i + 1), user: OTHER, text: 'Ask ' + (i + 1) })));
+    await SlackInboxCursors.insertOne(cursorDoc(id));
+    expect((await poll(id)).latestTs).toBe(ts(31));
+    const conversation = () => SlackThreads.findOne({ _id: id + ':dm' });
+    expect((await conversation())?.messages.map(m => m.ts)).toEqual(Array.from({ length: 31 }, (_, i) => ts(i + 1)));
+    const savedKey = config.anthropicApiKey;
+    try {
+      config.anthropicApiKey = 'synthetic-fixture';
+      __triageTest.setModel(async ({ user }) => {
+        const data = JSON.parse(user.split('\n')[1]!);
+        expect(data.newMessages[0].text).toBe('Ask 1');
+        return { inputTokens: 1, outputTokens: 1, text: JSON.stringify({ groups: [
+          { messages: data.newMessages.map((m: { index: number }) => m.index), action: 'noise', title: null, summary: null, itemId: null, state: null, why: '', project: null, taskRef: null },
+        ] }) };
+      });
+      await itemTriagePass(OWNER, '0');
+      expect((await conversation())?.itemTriage?.through).toBe(ts(31));
+      expect((await conversation())?.messages).toHaveLength(30);
+    } finally {
+      config.anthropicApiKey = savedKey;
+      __triageTest.restore();
+    }
   });
 
   test('a capped pass keeps the watermark and resumes below the oldest message it read', async () => {
@@ -290,27 +318,39 @@ describe('low rate ceiling (finding 6)', () => {
   test('five calls a minute still polls an unscanned DM and does not report the backfill done early', async () => {
     Object.assign(config, { slackInboxCallsPerMin: 5, slackInboxPollMs: 60_000 });
     for (const D of ['D0FAKE10', 'D0FAKE11']) fake.history.set(D, [{ ts: ts(1), user: OTHER, text: 'hi' }]);
-    if (config.anthropicApiKey && config.slackInboxTriagePerCycle > 0) {
-      __triageTest.setModel(async ({ system, user }) => ({
-        text: JSON.stringify(system.startsWith('Group the fresh')
-          ? { assignments: JSON.parse(user).fresh.map(({ ts }: { ts: string }) => ({ ts, anchor: ts })) }
-          : modelVerdict('needs_reply')),
-        inputTokens: 0, outputTokens: 0,
-      }));
-    }
-    try {
-      await syncOnce(); // 4 list calls leave 1 of 5
-      expect(calls('conversations.history')).toHaveLength(1);
-      expect(await SlackInboxCursors.countDocuments({ scanned: true })).toBe(1);
-      expect(slackInboxStatus().backfillComplete).toBe(false);
-      __test.reset(); // a minute later: the call window is empty again and the list is re-read
-      await syncOnce();
-      expect(await SlackInboxCursors.countDocuments({ scanned: true })).toBe(2);
-      expect(slackInboxStatus().backfillComplete).toBe(true);
-    } finally {
-      __triageTest.restore();
-    }
+    await syncOnce(); // 4 list calls leave 1 of 5
+    expect(calls('conversations.history')).toHaveLength(1);
+    expect(await SlackInboxCursors.countDocuments({ scanned: true })).toBe(1);
+    expect(slackInboxStatus().backfillComplete).toBe(false);
+    __test.reset();
+    await syncOnce();
+    expect(await SlackInboxCursors.countDocuments({ scanned: true })).toBe(2);
+    expect(slackInboxStatus().backfillComplete).toBe(true);
   });
+});
+
+test('Slack polling hands new messages to item triage and skips legacy auto-forwarding', async () => {
+  const saved = { anthropicApiKey: config.anthropicApiKey, slackInboxTriagePerCycle: config.slackInboxTriagePerCycle, slackInboxForward: config.slackInboxForward };
+  Object.assign(config, { anthropicApiKey: 'synthetic-fixture', slackInboxTriagePerCycle: 3, slackInboxForward: true });
+  const dm = 'D0FAKE12';
+  fake.history.set(dm, [{ ts: ts(1), user: OTHER, text: 'Please send the export' }]);
+  __triageTest.setModel(async () => ({
+    text: JSON.stringify({ groups: [{
+      messages: [1], action: 'new', itemId: null, title: 'Send export', summary: 'Export requested',
+      state: 'needs_you', why: 'You owe the export', project: null, taskRef: null,
+    }] }),
+    inputTokens: 1, outputTokens: 1,
+  }));
+  try {
+    await syncOnce();
+    expect(await InboxItems.findOne({ 'sources.conversationId': dm + ':dm' })).toMatchObject({ title: 'Send export' });
+    expect(await Feedback.countDocuments({ source: 'slack-inbox' })).toBe(0);
+    expect(await SlackInboxMeta.findOne({ _id: 'forward:cutoff' })).toBeNull();
+    expect(fake.calls.some(c => c.method.startsWith('chat.') || c.method === 'conversations.mark')).toBe(false);
+  } finally {
+    Object.assign(config, saved);
+    __triageTest.restore();
+  }
 });
 
 // ---------- DAR-439 triage ----------

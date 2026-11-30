@@ -639,6 +639,10 @@
   .medgerow{display:grid;grid-template-columns:14px minmax(0,1fr) auto;gap:7px;align-items:center;padding:5px 0}
   .medgerow a{font-weight:600;overflow-wrap:anywhere}
   .mobsrow,.mform{border:1px solid var(--line);border-radius:4px;background:var(--surface);padding:10px 12px;margin-bottom:8px}
+  .mobsrow.observed{border-inline-start:3px solid var(--amber,#a76400)}
+  .memreview{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px}
+  .memreview .badge{margin-right:2px}
+  .medgerow .memreview{grid-column:2/-1}
   .mobsrow .t{white-space:pre-wrap;overflow-wrap:anywhere}
   .mobsrow .meta{font:500 10px/1.4 var(--mono);color:var(--ink-soft);margin-top:6px}
   .mform{margin-top:8px}
@@ -2148,8 +2152,9 @@ async function loadMemNode(name){
     const j = await r.json().catch(()=>({}));
     if (!r.ok){ mn.error = j.error || `lookup failed (http ${r.status})`; mn.loading=false; return renderDrawer(); }
     const node = (j.nodes||[]).find(n=>n.name===name) || null;
-    if (!node){ mn.error = `${name} was not found (it may have been superseded and dropped out of recall)`; mn.loading=false; return renderDrawer(); }
+    if (!node){ mn.node = null; mn.error = `${name} was not found (it may have been superseded and dropped out of recall)`; mn.loading=false; return renderDrawer(); }
     mn.node = node;
+    mn.error = null;
     mn.out = (j.edges||[]).filter(e=>e.from===name);
     mn.in = (j.edges||[]).filter(e=>e.to===name && e.from!==name);
     mn.loading = false;
@@ -2183,6 +2188,37 @@ function memEdgeGroups(list){
   const by = new Map();
   for (const e of list){ if (!by.has(e.relation)) by.set(e.relation, []); by.get(e.relation).push(e); }
   return by;
+}
+function memoryReviewButtons(kind, id, busy){
+  return `<div class="memreview"><span class="badge">Observed</span>
+    <button type="button" class="pbtn" data-mem-review="verify" data-mem-fact="${esc(id)}" data-mem-kind="${kind}" ${busy?'disabled':''}>Verify</button>
+    <button type="button" class="pbtn" data-mem-review="dismiss" data-mem-fact="${esc(id)}" data-mem-kind="${kind}" ${busy?'disabled':''}>Dismiss</button></div>`;
+}
+async function reviewMemoryFact(button){
+  const mn = state.memNode;
+  if (!mn || mn.superBusy) return;
+  const {memReview, memKind, memFact} = button.dataset;
+  mn.superBusy = true;
+  renderDrawer();
+  try {
+    const r = await fetch(`/api/memory/${memReview}`, {
+      method:'POST', headers:{'content-type':'application/json'},
+      body:JSON.stringify({kind:memKind,id:memFact}),
+    });
+    if (!r.ok){
+      const problem = await r.json().catch(()=>({}));
+      toast(problem.error || `Could not update memory (HTTP ${r.status})`);
+      return;
+    }
+    toast(memReview==='verify'?'Fact verified':'Fact dismissed');
+    if (state.memNode===mn) loadMemNode(mn.name);
+    if (state.view==='memory') loadMemory();
+  } catch {
+    toast('Could not reach the memory API');
+  } finally {
+    mn.superBusy = false;
+    if (state.memNode===mn) renderDrawer();
+  }
 }
 async function addMemObservation(name, text){
   const t = text.trim(); if (!t) return;
@@ -2905,15 +2941,17 @@ function renderMemDrawer(dr, backBtn, closeBtn){
   const n = mn.node;
   const edgeRow = (e, otherName) => `<div class="medgerow"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
     <a href="#" data-mem-row="${esc(otherName)}">${esc(otherName)}</a>
-    <span class="time" title="valid since ${new Date(e.validAt).toLocaleString('en-GB')}">${relTime(e.validAt)}${e.confidence!=null?` · ${Math.round(e.confidence*100)}%`:''}</span></div>`;
+    <span class="time" title="valid since ${new Date(e.validAt).toLocaleString('en-GB')}">${relTime(e.validAt)}${e.confidence!=null?` · ${Math.round(e.confidence*100)}%`:''}</span>
+    ${e.hasObserved?memoryReviewButtons('edge',e.id,mn.superBusy):''}</div>`;
   const edgeSec = (title, list, otherOf) => {
     if (!list.length) return `<div class="dsec"><h3>${esc(title)} · 0</h3><div class="note">none</div></div>`;
     const groups = memEdgeGroups(list);
     return `<div class="dsec"><h3>${esc(title)} · ${list.length}</h3>
       ${[...groups.entries()].map(([rel, es])=>`<div class="medgegrp"><div class="rel">${esc(rel)}</div>${es.map(e=>edgeRow(e, otherOf(e))).join('')}</div>`).join('')}</div>`;
   };
-  const obsHtml = (n.observations||[]).slice().reverse().map(o=>`<div class="mobsrow"><div class="t">${esc(o.text)}</div>
-    <div class="meta">${new Date(o.at).toLocaleString('en-GB')} · source: ${esc(o.source||'unknown')}</div></div>`).join('') || '<div class="note">none recorded</div>';
+  const obsHtml = (n.observations||[]).slice().reverse().map(o=>`<div class="mobsrow${o.trust==='observed'?' observed':''}"><div class="t">${esc(o.text)}</div>
+    <div class="meta">${new Date(o.at).toLocaleString('en-GB')} · source: ${esc(o.source||'unknown')}</div>
+    ${o.trust==='observed'?memoryReviewButtons('observation',o.id,mn.superBusy):''}</div>`).join('') || '<div class="note">none recorded</div>';
   const addObsHtml = `<div class="mform"><label for="memobstext">Add observation</label>
     <textarea id="memobstext" placeholder="What did you learn?"></textarea>
     <div class="mformrow"><button class="pbtn" type="button" id="memobsadd" ${mn.superBusy?'disabled':''}>Add observation</button></div></div>`;
@@ -3462,6 +3500,8 @@ document.addEventListener('click', e=>{
   }
   if (e.target.closest('#memsup')){ state.mem.includeSuperseded = !state.mem.includeSuperseded; renderContent(); loadMemory(); return; }
   if (e.target.closest('#memexport')){ exportMemory(); return; }
+  const memReview = e.target.closest('[data-mem-review]');
+  if (memReview){ reviewMemoryFact(memReview); return; }
   if (e.target.closest('#memobsadd')){
     const ta = $('memobstext'); if (ta && state.memNode) addMemObservation(state.memNode.name, ta.value);
     return;

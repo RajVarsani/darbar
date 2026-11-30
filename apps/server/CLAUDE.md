@@ -12,54 +12,49 @@ Hono API + SSE + boards. The ONLY process that touches Mongo or posts Slack repl
 - `web/board.html` — single-file cypherpunk board (lime/ink/beige, JetBrains Mono).
   Every interpolation goes through `esc()`; attachment URLs through `safeUrl()`.
 
-## Slack inbox (DAR-436)
+## Slack inbox items (DAR-469)
 
-`src/slack-inbox.ts` + `web/inbox.html` at `/inbox`: the owner's Slack conversations as tickets
-(`slack_threads`, one per `${channel}:${threadTs}` or `${channel}:dm`). READ-ONLY against Slack:
-never post, react or mark read. Off without `SLACK_USER_TOKEN`. One sequential loop under a
-sliding-window ceiling (`SLACK_INBOX_CALLS_PER_MIN`, 429 honours Retry-After). With `search:read`
-(exact scope; `search:read.private` is not it) channel threads come from `search.messages`
-(from:me, to:me, owner mention; cursors in `slack_inbox_meta`); DMs and the PR review channel
-are always read with `conversations.history` (cursors in `slack_inbox_cursors`). Without it,
-every conversation the owner is in rotates. Watermarks only move over what was read: history
-passes resume below the oldest message reached (`passFloor`), search falls back to an ascending walk
-from its watermark when the new hits outrun its pages, replies are fetched after the ticket's
-`lastTs` and an unfinished refresh rotates first next cycle. Gone/unreadable threads get `gone` and
-leave the rotation. The sync never writes `project`/`projectSource`/`taskRef`; feedback attribution is
-a separate update filtered on `projectSource != 'manual'`, and clearing a project resets the source to
-automatic. State (`needs_reply|waiting|done`) is derived by `ticketState()`, never stored.
+`web/inbox.html` at `/inbox` shows one item per obligation across Needs you, Needs routing,
+With orchestrators, Waiting on others, and Done. Each item can link several source message
+groups. The panel merges retained messages chronologically, and source chips open them in Slack.
+`inbox_items` stores item state, project/task links and closure provenance. `slack_threads`
+stores source conversations, unread messages and recent history, and item-triage checkpoints.
+At startup the item migration snapshots the legacy inbox before DM consolidation. It preserves
+visible tickets, task completion, manual close/reopen marks, and separate DM obligations.
 
-DMs and group DMs keep one conversation ticket. Triage reads up to 30 recent messages in order, including replies and acknowledgements. Startup merges legacy split DM tickets and their messages before polling.
+Slack polling in `src/slack-inbox.ts` is read-only and needs `SLACK_USER_TOKEN`. One sequential
+loop respects `SLACK_INBOX_CALLS_PER_MIN` and Retry-After. With `search:read`, it discovers channel
+threads through `search.messages` and polls DMs and the PR review channel through
+`conversations.history`. Without that scope, the owner's conversations rotate. Watermarks
+advance only over messages read. History resumes below the last page reached, search falls back
+to an ascending walk when capped, and unfinished reply refreshes rotate first next cycle.
+Inclusive reads refresh reactions. Unreadable threads leave the refresh rotation.
 
-Triage checks linked GitHub PRs with up to 40 gh calls per cycle. Merged states are cached
-permanently. Open and closed states refresh after ten minutes. A complete conversation containing
-only PR shares, review asks and acknowledgements from the owner or participants closes when every
-linked PR is merged or closed. An owner reaction on the newest message closes the ticket (source
-`reaction`; eyes/hourglass/thinking do not), and any reaction change clears the cached verdict. The
-model sees which reactions are the owner's and treats the owner's own closing message or emoji as
-settling; a promise to act later does not. An owner message that tags other people can be at most
-`waiting`. App-only notifications close automatically. Other conversations
-go to the model with linked PR states so independent asks can remain open. Cached model verdicts
-are reconsidered when messages, policy or PR states change.
-Manual Mark done (`closedAtTs`) and Reopen (`reopenedAtTs`, forces needs_reply) beat triage until
-a newer message. History/replies reads are `inclusive` so the last stored message's reactions refresh.
-Unreadable model answers are retried on later cycles, at most 3 times per `lastTs` (`triageFail`).
-The same model call also returns `work`, `project` (from the active projects it is shown) and `why`.
+`src/inbox-item-triage.ts` batches new messages with recent context, relevant open items, and
+active projects and tasks as delimited JSON. Join is the default, new items require a distinct ask,
+and only an exact open task match can set `with_orchestrator` automatically. Validated groups
+partition the fresh messages. A saved plan resumes after a partial write. Invalid responses
+retry up to three times per newest timestamp. Owner close reactions and terminal PR-only
+exchanges settle items, tagged handoffs wait, and app-only notifications become noise. PR checks
+share the 40-call gh budget and cache from `src/slack-triage.ts`. Task status feedback and Gabbar
+item intake are phase 2.
 
-Forwarding (DAR-440, `src/slack-forward.ts`): a ticket whose newest inbound message is after the
-go-live cutoff (`slack_inbox_meta` `forward:cutoff`, stamped on first run, never backfilled) and is
-triaged `needs_reply` + `work` is filed as PENDING feedback through `fileFeedback()` (the POST
-/feedback path; its `internal` arg marks `source: 'slack-inbox'` + `slackInboxTicket`, forces
-`slack: null` and skips the roster gate). Skips: Gabbar already tracks it, it is addressed to Gabbar
-(bot mention, the Gabbar DM, Gabbar the only other party), before the cutoff, not actionable,
-already filed for this `lastTs`. Project: manual link, then the channel's bound project, then the
-model's (if an active prefix), then `SLACK_INBOX_DEFAULT_PROJECT` (missing = warning, nothing filed).
-Idempotency key `slack-inbox:<ticket>:<trigger ts>`; later messages append to the row while it is
-open, a new ask after it closed files a new row. Inbox rows never post to Slack (no slack ref) and
-`/feedback/by-slack` cannot match them. `POST /api/slack-inbox/:id/forward {project}` is the manual
-send (local only, any ticket). `SLACK_INBOX_FORWARD=off` stops the auto path only. Feedback on a
-linear-native project is an ordinary darbar row; nothing inbox-specific happens there.
-`/inbox`, `GET /api/slack-inbox`, `PATCH /api/slack-inbox/:id`, `POST /api/slack-inbox/:id/forward` are local only (403 on
-`x-forwarded-host`).
+`GET /api/inbox/items` lists items and merged messages. `PATCH /api/inbox/items/:id` supports manual
+done, reopen, undo, and project/task links. `POST /api/inbox/items/:id/merge` moves sources to
+`targetId`. `POST /api/inbox/items/:id/split-out` moves `sourceId` to a new item. A saved move
+resumes at startup. `POST /api/inbox/items/:id/forward` files pending feedback through
+`fileFeedback()` with the optional note and no Slack reply destination. Automatic ticket
+forwarding is disabled in P1. The legacy `/api/slack-inbox` routes remain available during the
+transition. The page and both API surfaces are local only and return 403 for forwarded requests.
 
-Statuses and types come from `@darbar/core`; add new ones there first.
+Statuses and types come from `@darbar/core`.
+
+## Memory trust
+
+Owner sessions and the auto-memory inbox write verified facts by default. Pass
+`source: "extracted"` when remembering material from Slack or GitHub. Each observation
+has its own ID and trust. Each edge retains evidence, and verified evidence determines
+the edge's verified confidence and sources. The local Memory drawer reviews an observed
+fact by ID through POST /memory/verify or /memory/dismiss with kind observation or edge.
+Recall, list and graph accept `trust=all|observed|verified` and default to all active facts.
+The startup index and Slack triage use verified observations.
