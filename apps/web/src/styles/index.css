@@ -1,0 +1,16 @@
+@import './tokens/primitive/scale.css';
+@import './tokens/semantic/roles.css';
+@import './tokens/primitive/palettes/neutral-blue.css';
+@import './tokens/primitive/palettes/ocean-zest.css';
+@import './tokens/primitive/palettes/electric-bloom.css';
+@import './tokens/primitive/palettes/sunset-pop.css';
+@import './tokens/primitive/palettes/teal-and-coral.css';
+@import './tokens/primitive/palettes/navy-teal-ochre.css';
+@import './tokens/primitive/palettes/forest-and-terracotta.css';
+@import './tokens/primitive/palettes/soft-teal.css';
+@import './tokens/primitive/palettes/pastel-teal.css';
+@import './tokens/primitive/palettes/quiet-wash.css';
+@import './tokens/primitive/palettes/classic.css';
+@import './tokens/semantic/app.css';
+@import './tokens/component/components.css';
+@import './base.css';

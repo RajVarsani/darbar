@@ -1,0 +1,5 @@
+.dot { display: inline-block; flex: none; border-radius: var(--radius-round); }
+.pill { display: inline-grid; grid-auto-flow: column; align-items: center; gap: var(--space-4); height: 28px; padding: 0 var(--space-6); border: 1px solid var(--chip-line); border-radius: var(--radius-round); background: var(--chip-bg); color: var(--text-secondary); font: var(--text-label); white-space: nowrap; }
+.type { display: inline-grid; align-items: center; height: 22px; padding: 0 var(--space-4); border: 1px solid var(--line-default); border-radius: var(--radius-round); font: var(--text-label); font-size: var(--size-12); color: var(--text-tertiary); }
+.type[data-type='bug'], .type[data-type='regression'] { color: var(--tone-bad); border-color: color-mix(in srgb, var(--tone-bad) 30%, var(--line)); }
+.source { display: inline-grid; place-items: center; flex: none; border: 1px solid var(--line-default); border-radius: var(--radius-round); background: var(--bg-surface); color: var(--text-secondary); }

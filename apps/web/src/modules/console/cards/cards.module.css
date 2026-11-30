@@ -1,0 +1,20 @@
+.hero { display: grid; gap: var(--space-4); padding: 0; border: 0; background: transparent; text-align: left; color: inherit; }
+.heroValue { font: var(--text-hero); font-size: 96px; letter-spacing: -0.05em; }
+.heroLabel { font: var(--text-label); font-size: var(--size-17); color: var(--text-tertiary); }
+.hero:hover .heroLabel { color: var(--text-primary); }
+.rule { height: 1px; background: var(--line-default); }
+.bars { display: grid; gap: var(--space-9); }
+.activity { display: grid; grid-template-columns: auto 1fr auto; align-items: end; gap: var(--space-10); min-height: 150px; }
+.big { font: var(--text-hero); letter-spacing: -0.05em; }
+.matrix { display: grid; justify-items: center; gap: var(--space-6); --dot-size: 10px; --dot-gap: 4px; }
+.side { display: grid; justify-items: end; gap: var(--space-4); }
+.sideLabel { font: var(--text-label); font-size: var(--size-17); color: var(--text-tertiary); }
+.sideValue { font: var(--text-metric); letter-spacing: var(--tracking-metric); }
+.threads { list-style: none; margin: 0; padding: 0; display: grid; }
+.threads li { display: grid; grid-template-columns: minmax(0, 1fr) 64px auto 40px 36px; align-items: center; gap: var(--space-6); height: 44px; border-bottom: 1px solid var(--row-line); }
+.threads li:last-child { border-bottom: 0; }
+.threadTitle { font-size: var(--size-15); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.threadProject { font: var(--text-id); color: var(--text-tertiary); }
+.threadPct { font: var(--text-label); font-size: var(--size-14); text-align: right; }
+.threadAge { font: var(--text-label); color: var(--text-tertiary); text-align: right; }
+.heroValue, .big, .sideValue, .threadPct, .bars { font-variant-numeric: tabular-nums; }

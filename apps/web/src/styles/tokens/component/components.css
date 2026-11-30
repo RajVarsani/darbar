@@ -1,0 +1,76 @@
+/* component tokens */
+:root {
+  --page-gutter: 40px;
+  --nav-height: 76px;
+
+  --card-bg: var(--bg-surface);
+  --card-border: color-mix(in srgb, var(--line) 85%, transparent);
+  --card-shadow: var(--shadow-2), inset 0 1px 0 var(--highlight-inner);
+  --card-radius: var(--radius-5);
+  --card-pad: 32px;
+
+  --nav-fg: var(--text-primary);
+  --nav-pill-bg: var(--ink);
+  --nav-pill-fg: var(--surface);
+  --nav-pill-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--neutral-white) 14%, transparent),
+    inset 0 -2px 3px color-mix(in srgb, var(--neutral-shadow) 35%, transparent),
+    0 2px 6px -1px color-mix(in srgb, var(--neutral-shadow) 22%, transparent);
+
+  --row-bg-hover: var(--bg-hover);
+  --row-bg-selected: var(--bg-selected);
+  --row-line: var(--line-subtle);
+  --row-marker-selected: var(--ink);
+
+  --pill-track: var(--bg-surface);
+  --pill-track-line: var(--card-border);
+  --pill-active-bg: var(--ink);
+  --pill-active-fg: var(--surface);
+  --pill-fg: var(--text-secondary);
+
+  --button-bg: var(--bg-surface);
+  --button-fg: var(--text-primary);
+  --button-line: var(--line-default);
+  --button-bg-hover: var(--bg-hover);
+  --button-primary-bg: var(--ink);
+  --button-primary-fg: var(--surface);
+  --button-height: 34px;
+
+  --input-bg: var(--bg-surface);
+  --input-line: var(--line-default);
+  --input-line-focus: var(--line-strong);
+
+  --chip-bg: var(--bg-surface);
+  --chip-fg: var(--text-secondary);
+  --chip-line: var(--line-default);
+
+  --kbd-bg: var(--bg-sunken);
+  --kbd-fg: var(--text-tertiary);
+  --kbd-line: var(--line-default);
+
+  --task-bg: var(--bg-surface);
+  --task-border: var(--line-default);
+  --column-bg: color-mix(in srgb, var(--surface-2) 70%, var(--canvas));
+  --column-border: color-mix(in srgb, var(--line) 80%, transparent);
+
+  --toast-bg: var(--ink);
+  --toast-fg: var(--surface);
+
+  --tooltip-bg: color-mix(in srgb, var(--surface) 92%, transparent);
+  --tooltip-border: var(--line-default);
+
+  --dot-size: 7px;
+  --dot-gap: 3px;
+
+  --status-backlog: var(--text-faint);
+  --status-todo: var(--text-tertiary);
+  --status-in_progress: var(--data-blue-2);
+  --status-in_review: var(--data-blue);
+  --status-qa: var(--data-pink);
+  --status-blocked: var(--tone-bad);
+  --status-done: var(--data-green);
+  --status-cancelled: var(--text-faint);
+
+  --health-ok: var(--data-green);
+  --health-bad: var(--tone-bad);
+}

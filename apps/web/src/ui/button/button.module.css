@@ -1,0 +1,44 @@
+.button {
+  display: inline-grid;
+  grid-auto-flow: column;
+  align-items: center;
+  gap: var(--space-4);
+  height: var(--button-height);
+  padding: 0 var(--space-7);
+  border: 1px solid var(--button-line);
+  border-radius: var(--radius-round);
+  background: var(--button-bg);
+  color: var(--button-fg);
+  box-shadow: var(--shadow-1), inset 0 1px 0 var(--highlight-inner);
+  font: var(--text-label);
+  font-size: var(--size-14);
+  white-space: nowrap;
+  transition: background-color var(--duration-fast) var(--ease-out), border-color var(--duration-fast) var(--ease-out), transform var(--duration-fast) var(--ease-out);
+}
+.button:hover:not(:disabled) { background: var(--button-bg-hover); border-color: var(--line-strong); }
+.button:active:not(:disabled) { transform: translateY(1px); }
+.sm { height: 28px; padding: 0 var(--space-6); font-size: var(--size-13); }
+.md {}
+.default {}
+.primary { background: var(--button-primary-bg); border-color: transparent; color: var(--button-primary-fg); box-shadow: var(--nav-pill-shadow); }
+.primary:hover:not(:disabled) { background: var(--button-primary-bg); border-color: transparent; opacity: 0.88; }
+.ghost { border-color: transparent; background: transparent; box-shadow: none; color: var(--text-secondary); }
+.ghost:hover:not(:disabled) { background: var(--bg-hover); border-color: transparent; color: var(--text-primary); }
+.danger { color: var(--tone-bad); }
+.button[aria-pressed='true'] { background: var(--bg-selected); border-color: var(--line-strong); box-shadow: none; }
+.icon { display: grid; place-items: center; font-size: 15px; }
+.hint { display: grid; place-items: center; min-width: 18px; height: 18px; padding: 0 var(--space-2); margin-right: calc(var(--space-3) * -1); border-radius: 5px; border: 1px solid color-mix(in srgb, currentColor 18%, transparent); font: var(--text-id); font-size: 10px; color: inherit; opacity: 0.6; }
+.round {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  padding: 0;
+  border: 1px solid var(--button-line);
+  border-radius: var(--radius-round);
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 17px;
+  transition: background-color var(--duration-fast) var(--ease-out), border-color var(--duration-fast) var(--ease-out);
+}
+.round > span { display: grid; place-items: center; }
+.round:hover { background: var(--bg-hover); border-color: var(--line-strong); text-decoration: none; }

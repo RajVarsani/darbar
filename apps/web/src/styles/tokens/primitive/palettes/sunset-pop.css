@@ -1,0 +1,47 @@
+/* primitive palette: sunset-pop */
+:root:where([data-palette="sunset-pop"]) {
+  --p1: #c026d3;
+  --p2: #b45309;
+  --p3: #0e7490;
+  --p-ok: #059669;
+  --p-warn: #d97706;
+  --canvas-base: #fdf8f4;
+  --b1: #f0abfc;
+  --b2: #fcd34d;
+  --b3: #67e8f9;
+  --grad-a1: radial-gradient(60% 70% at 15% 20%, #f0abfc 0%, transparent 70%),
+    radial-gradient(55% 60% at 85% 25%, #fb7185 0%, transparent 70%),
+    radial-gradient(70% 80% at 30% 100%, #701a75 0%, transparent 70%),
+    radial-gradient(50% 60% at 95% 95%, #db2777 0%, transparent 70%),
+    #c026d3;
+  --grad-a1-fg: #080b10;
+  --grad-a1-glow: rgba(192, 38, 211, 0.45);
+  --grad-a1-hot: #a5f3fc;
+  --grad-a2: radial-gradient(60% 70% at 20% 25%, #fbbf24 0%, transparent 70%),
+    radial-gradient(60% 70% at 85% 90%, #fef3c7 0%, transparent 70%),
+    radial-gradient(50% 60% at 90% 10%, #fcd34d 0%, transparent 70%),
+    #f59e0b;
+  --grad-a2-fg: #3d2300;
+  --grad-a2-glow: rgba(245, 158, 11, 0.38);
+  --grad-a3: radial-gradient(55% 65% at 20% 75%, #06b6d4 0%, transparent 70%),
+    radial-gradient(60% 70% at 80% 20%, #a5f3fc 0%, transparent 70%),
+    radial-gradient(60% 70% at 90% 90%, #67e8f9 0%, transparent 70%),
+    #22d3ee;
+  --grad-a3-fg: #062c33;
+  --grad-a3-glow: rgba(6, 182, 212, 0.38);
+  --surface: #ffffff;
+  --surface-2: #f5f5f6;
+  --ink: #141416;
+  --ink-2: #3c3c42;
+  --muted: #666670;
+  --line: #e4e4e8;
+  --dot-idle: #d4d4da;
+  --bloom: 40%;
+  --p-bad: #0e7490;
+  --p-info: #c026d3;
+  --grad-a1-veil: rgb(255 255 255 / 35%);
+
+  &[data-theme="dark"] {
+    --bloom: 22%;
+  }
+}

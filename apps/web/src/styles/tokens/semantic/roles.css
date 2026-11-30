@@ -1,0 +1,74 @@
+/* semantic, palette contract: every palette file fills these primitives, some override a role. */
+:root {
+  color-scheme: light;
+  --canvas: var(--canvas-base);
+  --text: var(--ink);
+  --border: var(--line);
+  --clear: transparent;
+  --shadow-ink: var(--ink);
+  --overlay-ink: var(--ink);
+  --shadow-color: color-mix(in srgb, var(--shadow-ink) 10%, var(--clear));
+  --scrim: color-mix(in srgb, var(--overlay-ink) 40%, var(--clear));
+
+  --accent: color-mix(in srgb, var(--p1) 82%, var(--ink));
+  --highlight: var(--b2);
+  --highlight-ink: var(--neutral-highlight-ink);
+  --on-accent: var(--surface);
+  --ok: color-mix(in srgb, var(--p-ok) 65%, var(--ink));
+  --warn: color-mix(in srgb, var(--p-warn) 65%, var(--ink));
+  --bad: color-mix(in srgb, var(--p-bad) 65%, var(--ink));
+  --info: color-mix(in srgb, var(--p-info) 75%, var(--ink));
+  --on-ok: var(--surface);
+  --on-bad: var(--surface);
+  --ok-soft: color-mix(in srgb, var(--ok) 10%, var(--surface));
+  --warn-bg: color-mix(in srgb, var(--warn) 12%, var(--surface));
+  --danger-bg: color-mix(in srgb, var(--bad) 10%, var(--surface));
+  --highlight-soft: color-mix(in srgb, var(--highlight) 20%, var(--surface));
+  --hover-surface: color-mix(in srgb, var(--ink) 4%, var(--surface));
+  --hover-line: color-mix(in srgb, var(--muted) 20%, var(--line));
+  --strong-line: color-mix(in srgb, var(--muted) 30%, var(--line));
+  --scroll-thumb: color-mix(in srgb, var(--muted) 45%, var(--line));
+  --meter-track: var(--line);
+  --meter-done: var(--ok);
+  --dark: color-mix(in srgb, var(--p1) 29%, var(--neutral-nav));
+  --dark-text: var(--neutral-nav-text);
+
+  --grad-a1-veil: var(--clear);
+  --hero-gradient: linear-gradient(in srgb, var(--grad-a1-veil), var(--grad-a1-veil)), var(--grad-a1);
+  --hero-text: var(--grad-a1-fg);
+
+  --graph-decision: var(--accent);
+  --graph-gotcha: var(--bad);
+  --graph-person: var(--p2);
+  --graph-service: var(--ok);
+  --graph-repo: var(--info);
+  --graph-project: var(--warn);
+  --graph-preference: var(--p3);
+  --graph-reference: var(--p-ok);
+  --graph-other: var(--muted);
+  --accent-strong: var(--accent);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --canvas: var(--neutral-night-canvas);
+  --surface: var(--neutral-night-surface);
+  --surface-2: var(--neutral-night-surface-2);
+  --ink: var(--neutral-night-ink);
+  --ink-2: var(--neutral-night-ink-2);
+  --muted: var(--neutral-night-muted);
+  --line: var(--neutral-night-line);
+  --dot-idle: var(--neutral-night-dot);
+  --accent: color-mix(in srgb, var(--p1) 45%, var(--ink));
+  --ok: color-mix(in srgb, var(--p-ok) 55%, var(--ink));
+  --warn: color-mix(in srgb, var(--p-warn) 55%, var(--ink));
+  --bad: color-mix(in srgb, var(--p-bad) 55%, var(--ink));
+  --info: color-mix(in srgb, var(--p-info) 55%, var(--ink));
+  --on-accent: var(--canvas);
+  --on-ok: var(--canvas);
+  --on-bad: var(--canvas);
+  --shadow-ink: var(--neutral-shadow);
+  --shadow-color: color-mix(in srgb, var(--shadow-ink) 50%, var(--clear));
+  --scrim: color-mix(in srgb, var(--shadow-ink) 60%, var(--clear));
+  --hover-surface: color-mix(in srgb, var(--ink) 5%, var(--surface));
+}

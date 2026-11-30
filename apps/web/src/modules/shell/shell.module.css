@@ -1,0 +1,6 @@
+.shell { display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100dvh; }
+.main { display: grid; min-width: 0; min-height: 0; padding: 0 var(--page-gutter) var(--page-gutter); overflow: hidden; }
+.main:focus { outline: none; }
+.skip { position: absolute; left: var(--space-7); top: -48px; z-index: 50; padding: var(--space-4) var(--space-7); border-radius: var(--radius-round); background: var(--card-bg); box-shadow: var(--shadow-3); }
+.skip:focus { top: var(--space-4); }
+@media (max-width: 760px) { .main { padding: 0 var(--space-5) var(--space-5); } }

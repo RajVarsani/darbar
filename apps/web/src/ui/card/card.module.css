@@ -1,0 +1,18 @@
+.card {
+  display: grid;
+  align-content: start;
+  gap: var(--space-9);
+  min-width: 0;
+  padding: var(--card-pad);
+  border: 1px solid var(--card-border);
+  border-radius: var(--card-radius);
+  corner-shape: squircle;
+  border-radius: 40px;
+  background: var(--card-bg);
+  box-shadow: var(--card-shadow);
+}
+.card[data-flush] { padding: 0; gap: 0; }
+.head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-7); min-height: 44px; }
+.card[data-flush] .head { padding: var(--card-pad) var(--card-pad) var(--space-7); }
+.title { font: var(--text-card-title); letter-spacing: var(--tracking-title); color: var(--text-primary); }
+.actions { display: grid; grid-auto-flow: column; align-items: center; gap: var(--space-4); }

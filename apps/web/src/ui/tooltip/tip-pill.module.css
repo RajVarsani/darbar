@@ -1,0 +1,19 @@
+.pill {
+  display: inline-grid;
+  grid-auto-flow: column;
+  align-items: center;
+  gap: var(--space-5);
+  height: 34px;
+  padding: 0 var(--space-8);
+  border: 1px solid var(--tooltip-border);
+  border-radius: var(--radius-round);
+  background: var(--tooltip-bg);
+  backdrop-filter: blur(10px);
+  box-shadow: var(--shadow-2), inset 0 1px 0 var(--highlight-inner);
+  font: var(--text-label);
+  font-size: var(--size-13);
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+.sep { width: 1px; height: 14px; background: var(--line-strong); }
+.strong { font-weight: var(--weight-regular); color: var(--text-primary); }

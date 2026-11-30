@@ -1,0 +1,49 @@
+/* primitive palette: forest-and-terracotta */
+:root:where([data-palette="forest-and-terracotta"]) {
+  --p1: #2e6648;
+  --p2: #4f6889;
+  --p3: #b05a37;
+  --p-ok: #2e7d5b;
+  --p-warn: #b8862b;
+  --canvas-base: #f8f7f4;
+  --b1: #7cb393;
+  --b2: #93a8c4;
+  --b3: #e3a07c;
+  --grad-a1: radial-gradient(60% 70% at 15% 20%, #4f8f6c 0%, transparent 70%),
+    radial-gradient(55% 60% at 85% 25%, #7cb393 0%, transparent 70%),
+    radial-gradient(70% 80% at 30% 100%, #173626 0%, transparent 70%),
+    radial-gradient(50% 60% at 95% 95%, #2e6648 0%, transparent 70%),
+    #2b5f43;
+  --grad-a1-fg: #ffffff;
+  --grad-a1-glow: rgba(46, 102, 72, 0.4);
+  --grad-a1-hot: #f2c48d;
+  --grad-a2: radial-gradient(60% 70% at 20% 25%, #4f6889 0%, transparent 70%),
+    radial-gradient(60% 70% at 85% 90%, #93a8c4 0%, transparent 70%),
+    radial-gradient(50% 60% at 90% 10%, #7088aa 0%, transparent 70%),
+    #5f7898;
+  --grad-a2-fg: #080b10;
+  --grad-a2-glow: rgba(79, 104, 137, 0.32);
+  --grad-a3: radial-gradient(60% 70% at 20% 25%, #b85a35 0%, transparent 70%),
+    radial-gradient(60% 70% at 85% 90%, #e3a07c 0%, transparent 70%),
+    radial-gradient(50% 60% at 90% 10%, #d07c56 0%, transparent 70%),
+    #c46c47;
+  --grad-a3-fg: #080b10;
+  --grad-a3-glow: rgba(184, 90, 53, 0.32);
+  --surface: #ffffff;
+  --surface-2: #f5f5f6;
+  --ink: #141416;
+  --ink-2: #3c3c42;
+  --muted: #666670;
+  --line: #e4e4e8;
+  --dot-idle: #d4d4da;
+  --bloom: 30%;
+  --p-bad: #b05a37;
+  --p-info: #2e6648;
+  --grad-a1-veil: rgb(0 0 0 / 30%);
+  --grad-a2-veil: rgb(255 255 255 / 15%);
+  --grad-a3-veil: rgb(255 255 255 / 5%);
+
+  &[data-theme="dark"] {
+    --bloom: 18%;
+  }
+}

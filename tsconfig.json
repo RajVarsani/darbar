@@ -25,5 +25,7 @@
     "noUnusedLocals": false,
     "noUnusedParameters": false,
     "noPropertyAccessFromIndexSignature": false
-  }
+  },
+  // apps/web has its own DOM + JSX config; the root script checks it separately
+  "exclude": ["node_modules", "apps/web"]
 }

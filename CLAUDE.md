@@ -12,6 +12,7 @@ Mission control for Darbar orchestrators: live boards + human feedback pipe
 | `apps/proxy` | Dynamic front door on `127.0.0.1:4800`; the tunnel fronts ONLY this | `src/server.ts` |
 | `apps/ctxwatch` | T3 context meter: `NN% ·` title prefix, handoff + fresh resume at the threshold | `src/watcher.ts` |
 | `apps/mcp` | stdio MCP tools wrapping the API (spawned by Claude sessions) | `src/server.ts` |
+| `apps/web` | React + Vite app (Desk, Overview, boards, Memory) served at `/app`, local only | `src/main.tsx` |
 | `packages/core` | Shared config + Mongo collections + types (`@darbar/core`) | `src/index.ts` |
 
 Each workspace has its own CLAUDE.md with specifics. Read the one for whatever you touch.
@@ -23,6 +24,8 @@ Runtime is Bun everywhere: `bun install`, `bun run`, `bunx`, `Bun.file`, `bun te
 bun dev              # EVERYTHING: mongo check -> server + gabbar + proxy + zrok tunnel
 bun run server|gabbar|proxy|tunnel   # individual pieces
 bun run mcp          # stdio; normally spawned via MCP registration (README)
+bun run web:build    # build apps/web; the server serves it at /app
+bun run web          # Vite dev for apps/web against the live API
 bun run typecheck    # tsc --noEmit; run before committing
 ```
 

@@ -1,0 +1,55 @@
+/* primitive palette: pastel-teal */
+:root:where([data-palette="pastel-teal"]) {
+  --p1: #3a827b;
+  --p2: #567f7a;
+  --p3: #b9694f;
+  --p-ok: #3f8f76;
+  --p-warn: #b8893a;
+  --canvas-base: #fbf9f5;
+  --b1: #b2d8d1;
+  --b2: #edf6f4;
+  --b3: #fbe6de;
+  --grad-a1: radial-gradient(65% 75% at 18% 22%, #a3d0c9 0%, transparent 72%),
+    radial-gradient(60% 70% at 85% 85%, #cde7e2 0%, transparent 72%),
+    radial-gradient(55% 60% at 88% 12%, #b4dad3 0%, transparent 72%),
+    #b2d8d1;
+  --grad-a1-fg: #123a35;
+  --grad-a1-glow: rgba(90, 160, 150, 0.16);
+  --grad-a1-hot: #c98d45;
+  --grad-a2: radial-gradient(65% 75% at 18% 22%, #e3f1ee 0%, transparent 72%),
+    radial-gradient(60% 70% at 85% 85%, #f7fbfa 0%, transparent 72%),
+    radial-gradient(55% 60% at 88% 12%, #ecf6f3 0%, transparent 72%),
+    #edf6f4;
+  --grad-a2-fg: #1d3d39;
+  --grad-a2-glow: rgba(90, 150, 140, 0.10);
+  --grad-a3: radial-gradient(65% 75% at 18% 22%, #f4c6b6 0%, transparent 72%),
+    radial-gradient(60% 70% at 85% 85%, #fbe6de 0%, transparent 72%),
+    radial-gradient(55% 60% at 88% 12%, #f7d4c8 0%, transparent 72%),
+    #f6d3c6;
+  --grad-a3-fg: #4a2214;
+  --grad-a3-glow: rgba(214, 120, 90, 0.12);
+  --surface: #ffffff;
+  --surface-2: #f5f5f6;
+  --ink: #141416;
+  --ink-2: #3c3c42;
+  --muted: #666670;
+  --line: #e4e4e8;
+  --dot-idle: #d4d4da;
+  --bloom: 22%;
+  --p-bad: #b9694f;
+  --p-info: #3a827b;
+
+  &[data-theme="dark"] {
+    --bloom: 14%;
+    --grad-a1: radial-gradient(65% 75% at 18% 22%, #3c6f68 0%, transparent 72%), radial-gradient(60% 70% at 85% 85%, #2c524d 0%, transparent 72%), #2a4c47;
+    --grad-a1-fg: #e8f3f0;
+    --grad-a1-hot: #d9a35c;
+    --grad-a2: radial-gradient(65% 75% at 18% 22%, #2a3a38 0%, transparent 72%), #202b2a;
+    --grad-a2-fg: #e3eeeb;
+    --grad-a3: radial-gradient(65% 75% at 18% 22%, #5a3c32 0%, transparent 72%), #43302a;
+    --grad-a3-fg: #f6e3db;
+    --grad-a1-veil: var(--clear);
+    --grad-a2-veil: var(--clear);
+    --grad-a3-veil: var(--clear);
+  }
+}
