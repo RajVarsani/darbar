@@ -108,7 +108,7 @@ function presentItem(doc: InboxItemDoc, threads = new Map<string, SlackInboxMess
       }
     }
   }
-  return { ...item, ...(includeDraft && replyDraft ? { replyDraft } : {}), sources: item.sources.map(source => {
+  return { ...item, orchestrator: item.project, ...(includeDraft && replyDraft ? { replyDraft } : {}), sources: item.sources.map(source => {
     if (source.kind !== 'slack') return source;
     const { gabbarMessage, sourceMessages, ...link } = source;
     return link;
@@ -121,7 +121,8 @@ export async function listInboxItems(project: string | null, includeDraft = fals
     Projects.find({ archivedAt: null }, { projection: { prefix: 1, name: 1, capId: 1 } }).sort({ rank: 1, createdAt: -1 }).toArray(),
   ]);
   const threads = await conversations(docs);
-  return { items: docs.map(d => presentItem(d, threads, includeDraft)), projects: projects.map(({ prefix, name, capId }) => ({ prefix, name, capId })) };
+  const orchestrators = projects.map(({ prefix, name, capId }) => ({ prefix, name, capId }));
+  return { items: docs.map(d => presentItem(d, threads, includeDraft)), projects: orchestrators, orchestrators };
 }
 
 export function taskStateForItem(task: Task): Partial<InboxItemDoc> {

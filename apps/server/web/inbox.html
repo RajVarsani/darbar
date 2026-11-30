@@ -172,7 +172,7 @@
 <body>
 <header class="masthead">
   <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">D</span>Darbar</a>
-  <nav class="nav" aria-label="Console"><a href="/">Projects</a><span class="dot" aria-hidden="true">·</span><a href="/inbox" aria-current="page">Inbox</a></nav>
+  <nav class="nav" aria-label="Console"><a href="/">Orchestrators</a><span class="dot" aria-hidden="true">·</span><a href="/inbox" aria-current="page">Inbox</a></nav>
   <span class="local" title="The console and full API are accessible only on this machine.">Local console</span>
 </header>
 <div class="shell">
@@ -188,7 +188,7 @@
       <div id="notice" class="notice" role="alert" hidden></div>
       <div class="filters">
         <div class="seg" role="group" aria-label="Filter by kind" id="seg"></div>
-        <select class="field" id="project" aria-label="Project"><option value="">All projects</option></select>
+        <select class="field" id="project" aria-label="Orchestrator"><option value="">All orchestrators</option></select>
         <input class="field" id="q" type="search" placeholder="Filter by person, channel or text" aria-label="Text filter" autocomplete="off">
       </div>
       <nav class="jump" id="jump" aria-label="Jump to column"></nav>
@@ -219,7 +219,7 @@
       </form>
     </details>
     <form class="link-form" id="p-form">
-      <label>Project<select class="field" id="p-project"></select></label>
+      <label>Orchestrator<select class="field" id="p-project"></select></label>
       <label>Task<input class="field" id="p-task" placeholder="e.g. DAR-12" autocomplete="off" spellcheck="false"></label>
       <button type="submit" class="btn" id="p-save">Save link</button>
     </form>
@@ -411,7 +411,7 @@ async function load(force = false) {
       state.project = '';
       setProjectParam();
     }
-    options($('project'), '<option value="">All projects</option>' + projectOptions(), state.project);
+    options($('project'), '<option value="">All orchestrators</option>' + projectOptions(), state.project);
     drawStatus();
     drawBoard();
     if (state.openId) drawPanel(false);
@@ -437,7 +437,7 @@ function drawPanel(reset) {
   $('p-done').textContent = i.state === 'done' ? 'Reopen' : 'Mark done';
   $('p-chips').innerHTML = chips(i);
   if (reset || !$('p-form').dataset.dirty) {
-    options($('p-project'), '<option value="">No project</option>' + projectOptions(), i.project);
+    options($('p-project'), '<option value="">No orchestrator</option>' + projectOptions(), i.project);
     $('p-task').value = i.taskRef || '';
   }
   if (reset || !$('p-send').dataset.dirty) {

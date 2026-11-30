@@ -7,3 +7,6 @@ source messages as untrusted data. Builders use `update_task` to move linked wor
 The existing feedback tools support historical reads and review-lane findings.
 
 The registration snippet lives in the root README. Run the stdio process per session.
+
+Use the orchestrator and crew tool names for new calls. Legacy names and the `project`
+and `agents` arguments remain available during the v2 transition.

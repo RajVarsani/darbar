@@ -1,6 +1,6 @@
 # Darbar — Claude instructions
 
-Mission control for agent-orchestrated projects: live boards + human feedback pipe
+Mission control for Darbar orchestrators: live boards + human feedback pipe
 (Slack via Gabbar) + MCP tools for orchestrator/builder sessions.
 
 ## Monorepo map (Bun workspaces)
@@ -75,8 +75,8 @@ for historical rows and review-lane findings.
 ## Test fixtures
 
 Raj↔Gabbar DM channel `D0EXAMPLE01`. Slack app "Gabbar Singh" `A0EXAMPLEAP`,
-Socket Mode on, bot user `U0BOTUSER01`. (Old TST/TODO test projects were wiped
-2026-08-08; the live dogfood project is DAR "Darbar Platform".)
+Socket Mode on, bot user `U0BOTUSER01`. (Old TST/TODO test orchestrators were wiped
+2026-08-08; the live dogfood orchestrator is DAR "Darbar Platform".)
 
 ## Conventions
 
@@ -96,7 +96,7 @@ which is the only thing compaction cannot reach. AFTER compaction the `SessionSt
 reprints live board state automatically, and then `/darbar-resume` re-loads the doctrine —
 state survives a compaction, the operating manual does not.
 
-When compacting this project, keep, in this order of priority:
+When compacting a Darbar session, keep, in this order of priority:
 
 1. **Anything not yet on the board** — work discussed but unfiled, decisions and the
    options rejected, what a blocked thing waits on. Say the shortId if it has one.
@@ -108,3 +108,5 @@ When compacting this project, keep, in this order of priority:
 
 Drop freely: tool output already acted on, superseded plans, file contents still on disk,
 narration of work whose result is committed, and any status the board can be re-asked for.
+
+See the [v2 transition table](docs/architecture-v2.md#transition-aliases) for route, tool and type aliases.

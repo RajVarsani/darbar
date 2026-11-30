@@ -1,7 +1,7 @@
 # Orchestrator loop, wire reference
 
 The executable half of the orchestrator job: exact routes, bodies, field allowlists,
-error strings, and the cold-start sequence. All examples use `DAR` as the project
+error strings, and the cold-start sequence. All examples use `DAR` as the orchestrator
 prefix; swap in yours. API base: `http://localhost:4899/api`. The MCP tools wrap the
 same routes, so either is fine.
 
@@ -32,7 +32,7 @@ Standing constraints in one block, so no command below is available without them
 
 ## 1. The round
 
-Poll pending feedback for your project; the route returns oldest-first already, and
+Poll pending feedback for your orchestrator; the route returns oldest-first already, and
 includes `needs_clarification`. A thread reply reopens such a row to `pending` with its
 body unchanged: the answer is in Slack, not on the row, so open the thread from
 `slack.channel` / `slack.ts` before re-triaging. A follow-up may also arrive as a separate
@@ -80,8 +80,8 @@ The sweep underneath it is one read-only call that prints only findings:
 PROJ=DAR LIVE=DAR,SHOP,ONCALL python3 ~/fafo/skills/darbar-tick/sweep.py
 ```
 
-`LIVE` names the real projects, so anything else on the server is reported as throwaway
-litter; unset, it falls back to matching probe-ish project names. `STATE` (default
+`LIVE` names the real orchestrators, so anything else on the server is reported as throwaway
+litter; unset, it falls back to matching probe-ish orchestrator names. `STATE` (default
 `~/.darbar-tick.state`) holds the clean streak and a fingerprint of the last findings.
 
 | Exit | Means | Do |
@@ -172,7 +172,7 @@ One builder subagent per task, one scoped task each. The builder owns its row:
 stuck. The orchestrator never moves a dispatched task's status by hand.
 
 The prompt is the agent's registry `brief` verbatim
-(`GET /api/projects/DAR/context` → `agents: [{name, kind, brief, trigger?}]`) plus that
+(`GET /api/orchestrators/DAR/context` → `crew: [{name, kind, brief, trigger?}]`) plus that
 task's context. Do not improvise a charter for an agent that has one.
 
 ```bash
@@ -209,8 +209,8 @@ question (live data migration), add `design-qa` only for a UI surface a human wi
 at, `[]` for helper and bookkeeping rows, the full set only for the public front door or
 anything touching exposure.
 
-Lane keys are on `GET /api/projects/:ref/context` (→ `pipeline.reviews[].lane`, alongside a
-`configured` map), on `GET /api/projects` and on the board payload
+Lane keys are on `GET /api/orchestrators/:ref/context` (→ `pipeline.reviews[].lane`, alongside a
+`configured` map), on `GET /api/orchestrators` and on the board payload
 (`/api/p/:capId` → `project.pipeline`); a wrong key also 400s with the valid list.
 
 Manager queue, finding, close:
@@ -242,16 +242,16 @@ gated.
 | `lanes: [123]` | 400 `lanes must be null or an array of lane-key strings` |
 | `dispatched: "yes"` | 400 `dispatched must be true (stamp now) or false (clear)` |
 | `origin`, `commits`, `shortId`, `parentTaskRef`/`parentTaskId`, `project`/`projectId` on `PATCH /tasks` | 400 `not settable on an existing task: origin — set at create only (POST /tasks {"origin": …})`, one clause per field sent |
-| prefix with a digit on `POST /projects` | 400 `name (string) and prefix (2-6 letters) required` |
-| duplicate project prefix | 409 |
-| malformed `stakeholders[].slackUserId` on `POST`/`PATCH /projects` | 400 naming the index and the `U`/`W` shape; on a POST nothing is created. Through a granular route the same 400 names the person instead: `stakeholder "Teammate": slackUserId must be a slack USER id when present ...` |
+| prefix with a digit on `POST /orchestrators` | 400 `name (string) and prefix (2-6 letters) required` |
+| duplicate orchestrator prefix | 409 |
+| malformed `stakeholders[].slackUserId` on `POST`/`PATCH /orchestrators` | 400 naming the index and the `U`/`W` shape; on a POST nothing is created. Through a granular route the same 400 names the person instead: `stakeholder "Teammate": slackUserId must be a slack USER id when present ...` |
 | a granular config PATCH/DELETE naming an agent, lane or stakeholder that is not there | 404 `agent "staff-enginer" is not registered — registry holds: staff-engineer, qa-lead, orchestrator`, and the same shape for `lane "x" is not configured — pipeline holds: ...` and `stakeholder "X" is not on this project — listed: ...`. Never an upsert |
 | a granular POST of a name already taken, case and spacing folded | 409 naming the existing entry and the PATCH that edits it: `agent "staff-engineer" is already registered (you sent "Staff-Engineer", ...)` |
 | granular PATCH with no editable field | 400 `nothing to update (kind, brief, trigger, rename)`, `(label, manager, rename)`, `(slackUserId, role, rename)`, `(autoAdvance) — lanes are edited one at a time under /pipeline/lanes`, `(prefix, target, public)` |
 | removing or renaming a lane open tasks select | 409 `removing lane "qa" is invisible to open work: 1 task(s) select it explicitly (DAR-7) and would be left with no configured lane, so at in_review they skip review entirely and (with autoAdvance on) go straight to DONE UNREVIEWED` — or, for the last lane, `... take the default lane selection (DAR-7) and this removes the last lane in the pipeline, so at in_review they spawn nothing, log nothing and STALL in in_review rather than advancing`. `?force=true` (DELETE) or `"force": true` (PATCH) repeats it and returns the same sentences as warnings |
-| `enabled` in the body of `PATCH /projects/:ref/proxy` | 400 `enabled is not editable here — use PATCH /api/projects/:ref/proxy/enabled, which states what becomes reachable and requires the prefix as confirmation` |
-| `PATCH /projects/:ref/proxy/enabled {"enabled":true}` with no `confirm` | 400 `enabling this share needs confirmation. <url> becomes reachable by ANYONE holding the link ... Repeat with "confirm":"<prefix>"`. Nothing is published |
-| a granular proxy or pipeline route on a project that has neither configured | 404 `project has no shared surface configured — declare one with PATCH /api/projects/:ref {proxy} (it starts disabled), then edit it here` / `project has no review pipeline — add the first lane with POST /api/projects/:ref/pipeline/lanes` |
+| `enabled` in the body of `PATCH /orchestrators/:ref/proxy` | 400 `enabled is not editable here — use PATCH /api/projects/:ref/proxy/enabled, which states what becomes reachable and requires the prefix as confirmation` |
+| `PATCH /orchestrators/:ref/proxy/enabled {"enabled":true}` with no `confirm` | 400 `enabling this share needs confirmation. <url> becomes reachable by ANYONE holding the link ... Repeat with "confirm":"<prefix>"`. Nothing is published |
+| a granular proxy or pipeline route on an orchestrator that has neither configured | 404 `project has no shared surface configured — declare one with PATCH /api/projects/:ref {proxy} (it starts disabled), then edit it here` / `project has no review pipeline — add the first lane with POST /api/projects/:ref/pipeline/lanes` |
 | `resolvedTaskRef` naming a task that does not exist | 404 `task DAR-999 not found — resolvedTaskRef is the link the ship sweep follows ... so an unknown id would leave DAR-FB-3 promoted in name only` |
 | `resolved`/`rejected`/`needs_clarification` with no `resolution` in the body and none on the row | 400 `DAR-FB-3 → rejected replies to <author> in their own thread and that reply IS the resolution text, so "resolution" is required: ...` |
 | `body` (or `attachments`) on `POST /feedback/:shortId/append` or on `PATCH /feedback/:shortId`, differing from what is stored | 400 `not settable here, and what you sent differs from what is stored: body (a feedback body is append-only: POST /api/feedback/:shortId/append with {"note": "…"} adds an attributed note without rewriting what its author wrote)`, and the `attachments` clause names the same route. The append route reads **`note`**; a value identical to what is stored is a 200 no-op |
@@ -276,14 +276,14 @@ an explicit push like any other.
 ### What is NOT gated, verified 2026-08-11
 
 Three writes that look like the gated ones and are not. Each answers 200 with no warning,
-each was reproduced against the running server on a throwaway project, and until the
+each was reproduced against the running server on a throwaway orchestrator, and until the
 engine refuses them they are on the caller. Why each matters is Part 0 of the skill.
 
 | Attempt | What actually happens |
 |---|---|
 | `lanes` on a task in `in_progress` | **409 since 2026-08-17.** Frozen from `in_progress` onward, because clearing it under a live builder self-advanced a row to DONE UNREVIEWED. Echoing the stored value back unchanged still passes, so read-then-write works. `dispatchedAt` is not the liveness signal here: the builder's own status PATCH cleared it |
 | `{"status":"in_review"}` on a parent whose review round has CLOSED | **409 since 2026-08-17**, naming the closed children. Send `{"reviewAgain": true}` in the same patch if the rework genuinely needs a fresh round. **Otherwise leave a parent in `in_review` through rework;** resolving the feedback filed on it is what closes it |
-| `POST /feedback` with any `author`, or none | **400 since 2026-08-17** when the project has a stakeholder list and the author is not on it (stakeholders ∪ registered agents, case and whitespace folded). It used to store a missing author as the literal `unknown`, which is the exact shape of the 43 probe rows purged from DAR. A project with agents but NO stakeholders is still ungated |
+| `POST /feedback` with any `author`, or none | **400 since 2026-08-17** when the orchestrator has a stakeholder list and the author is not on it (stakeholders ∪ crew members, case and whitespace folded). It used to store a missing author as the literal `unknown`, which is the exact shape of the 43 probe rows purged from DAR. An orchestrator with a crew but NO stakeholders is still ungated |
 
 One reply to distrust, same date, same method: **`PATCH /tasks/:ref` answers with the row
 as it stood BEFORE the pipeline hooks ran.** A PATCH that self-advances the row reports
@@ -308,7 +308,7 @@ rejected field looks like a success. Read back what you wrote.
   are create-time only.
 - `POST /feedback`: `taskRef` or `project`, `author`, `authorType`, `type`, `body`,
   `attachments`, `slack`. Always lands at `pending`. `author` is NOT validated against the
-  project's stakeholders and a missing one is stored as `unknown`, so send a real name.
+  orchestrator's stakeholders and a missing one is stored as `unknown`, so send a real name.
 - `PATCH /feedback/:shortId`: `status`, `resolution`, `type`, `resolvedTaskRef`.
   Promotion from `pending` with no explicit status auto-sets `triaged`. `body` and
   `attachments` are refused BY NAME here and point at the append route below (section 6).
@@ -327,14 +327,14 @@ rejected field looks like a success. Read back what you wrote.
   `attachments` union into the row's array deduped at write time. Status is NOT changed and
   no Slack thread is replied to. Answers `{appended, feedback, warnings}`; all three ways
   this route surprises you are 200s in `warnings`, so read them (section 6).
-- `PATCH /projects/:ref`: `charter`, `slackChannel`, `stakeholders`, `pipeline`, `agents`,
+- `PATCH /orchestrators/:ref`: `charter`, `slackChannel`, `stakeholders`, `pipeline`, `crew`,
   `proxy`. Each replaces its value wholesale; read, edit, send whole. Use it to DECLARE a
-  surface, never to change one entry: a one-element `agents` array deletes the rest and
+  surface, never to change one entry: a one-element `crew` array deletes the rest and
   returns 200. Section 7b is the per-entry door. A body with none of
   them 400s `nothing to update (charter, slackChannel, stakeholders, pipeline, agents,
   proxy)`, which is also how you check the list.
-- `POST /projects`: `name`, `prefix`, `repos`, `charter`, `stakeholders`, `slackChannel`,
-  and `pipeline`, `agents` and `proxy` too. Registering a project is ONE call, not a POST
+- `POST /orchestrators`: `name`, `prefix`, `repos`, `charter`, `stakeholders`, `slackChannel`,
+  and `pipeline`, `crew` and `proxy` too. Registering an orchestrator is ONE call, not a POST
   and then PATCHes. The config is validated before the insert, so a malformed one is a 400
   with nothing created; the response carries `boardUrl` plus `warnings` (the things the
   server declines to fail on, such as a pipeline manager missing from the registry).
@@ -343,19 +343,19 @@ MCP tools cover every intent in this section but two, stated as SHAPES rather th
 list of what is missing: a list of absences goes stale on every tool that lands, and this
 one went stale twice in one day.
 
-- **A wholesale replace of a project list that already has a per-entry door.** No tool
+- **A wholesale replace of an orchestrator list that already has a per-entry door.** No tool
   rewrites a charter (`append_to_charter` only adds a line) and there is no
-  `set_stakeholders`. Both are the `PATCH /projects/:ref` above: read with
-  `get_project_config`, edit, send the whole thing back. `repos`, `pipeline`, `agents`
+  `set_stakeholders`. Both are the `PATCH /orchestrators/:ref` above: read with
+  `get_orchestrator_config`, edit, send the whole thing back. `repos`, `pipeline`, `crew`
   and `proxy` are the exceptions that do have a wholesale tool each.
 - **Task fields the write tools do not carry**, enumerated because there is no principle
   behind which field landed on which door and a caller about to fire one needs the exact
   word: `update_task` has no `title`, `description`, `lane` or `assigneeType`;
   `create_task` has no `notes` or `lane`. Curl for those.
 
-Reads are not a gap any more: `get_task`, `get_feedback`, `get_project_config`,
-`get_project_events` and `list_parked` (held reports, which are NOT feedback and never
-reach the board) all have tools, as do `create_project`, `set_repos`,
+Reads are not a gap any more: `get_task`, `get_feedback`, `get_orchestrator_config`,
+`get_orchestrator_events` and `list_parked` (held reports, which are NOT feedback and never
+reach the board) all have tools, as do `create_orchestrator`, `set_repos`,
 `set_slack_channel`, `append_to_feedback`, `create_task {blocker}` and
 `resolve_feedback {pending}`, which is the deliberate reopen that an append onto a
 resolved or rejected row warns you it has not done.
@@ -372,7 +372,7 @@ identical. Addressing is edit-only, and every unknown name, taken name, gate and
 confirmation string is in section 6. When each door is the right one is the skill's B4.
 
 ```bash
-B=localhost:4899/api/projects/DAR
+B=localhost:4899/api/orchestrators/DAR
 H='content-type: application/json'
 
 # stakeholders — access control: the slack id is what Gabbar's feedback gate matches
@@ -380,10 +380,10 @@ curl -s -X POST   $B/stakeholders -H "$H" -d '{"name":"Teammate","slackUserId":"
 curl -s -X PATCH  $B/stakeholders/Teammate -H "$H" -d '{"slackUserId":null,"role":"product","rename":"Teammate B"}'
 curl -s -X DELETE "$B/stakeholders/Teammate%20K"    # the URL addresses the CURRENT name
 
-# agents — `name` is the assignee key, so a rename is not a cosmetic change
-curl -s -X POST   $B/agents -H "$H" -d '{"name":"deploy-devx","kind":"helper","brief":"...","trigger":"after lanes close"}'
-curl -s -X PATCH  $B/agents/staff-engineer -H "$H" -d '{"brief":"new standing brief"}'
-curl -s -X DELETE $B/agents/deploy-devx
+# Crew members — `name` is the assignee key, so a rename is not a cosmetic change
+curl -s -X POST   $B/crew -H "$H" -d '{"name":"deploy-devx","kind":"helper","brief":"...","trigger":"after lanes close"}'
+curl -s -X PATCH  $B/crew/staff-engineer -H "$H" -d '{"brief":"new standing brief"}'
+curl -s -X DELETE $B/crew/deploy-devx
 
 # review lanes, and autoAdvance on its own
 curl -s -X POST   $B/pipeline/lanes -H "$H" -d '{"lane":"qa","label":"QA","manager":"qa-lead"}'
@@ -472,25 +472,25 @@ Log anything worth a trace: `POST /api/events {"project":"DAR","text":"..."}`.
 Full safety properties, and why teardown is not optional, are in the skill (Step 2 and B4).
 Two commands.
 
-**Announce it with the board link.** `GET /api/projects/DAR/context` has the config with
+**Announce it with the board link.** `GET /api/orchestrators/DAR/context` has the config with
 the target redacted; the board payload carries `baseUrl` plus the published prefix, so you
-can state the link exactly as a stakeholder receives it. `GET /api/projects/DAR/proxy` is
+can state the link exactly as a stakeholder receives it. `GET /api/orchestrators/DAR/proxy` is
 the one read that carries the target. Never paste that host:port where a link-holder can
 read it.
 
-**Withdraw it when the project closes.** One field, one route; nothing else is resent and
+**Withdraw it when the orchestrator closes.** One field, one route; nothing else is resent and
 withdrawing needs no confirmation.
 
 ```bash
 # keep the config, take the URL down:
-curl -s -X PATCH localhost:4899/api/projects/DAR/proxy/enabled -H 'content-type: application/json' \
+curl -s -X PATCH localhost:4899/api/orchestrators/DAR/proxy/enabled -H 'content-type: application/json' \
   -d '{"enabled":false}'
 # or clear the config entirely (the wholesale door, still the only way to remove it):
-curl -s -X PATCH localhost:4899/api/projects/DAR -H 'content-type: application/json' -d '{"proxy":null}'
+curl -s -X PATCH localhost:4899/api/orchestrators/DAR -H 'content-type: application/json' -d '{"proxy":null}'
 ```
 
 Then verify rather than assume. The enabled route answers `routeLive`, and
-`GET /api/projects/DAR/proxy` carries `proxyPublished`, which is what the server reports it
+`GET /api/orchestrators/DAR/proxy` carries `proxyPublished`, which is what the server reports it
 actually put in the route table. `routeLive: false` with an empty `proxyPublished` is the
 state you want at close; anything else means the withdrawal did not land and the URL is
 still open, so re-check. Never hand-edit the proxy route table or `data/routes.json`.
@@ -501,19 +501,19 @@ A fresh session must be able to take over from the API alone. Keep all state on 
 (statuses, notes, blockers, origins), never only in session memory. Cold start:
 
 ```bash
-curl -s localhost:4899/api/projects                      # find project, capId, pending-fb counts
-curl -s localhost:4899/api/projects/DAR/context          # charter + agent registry = standing orders
+curl -s localhost:4899/api/orchestrators                      # find orchestrator, capId, pending-fb counts
+curl -s localhost:4899/api/orchestrators/DAR/context          # charter + crew = standing orders
 curl -s localhost:4899/api/p/<capId>                     # full board: tasks + feedback + events + pipeline
 curl -s 'localhost:4899/api/tasks?project=DAR&open=true' # the working set
 curl -s 'localhost:4899/api/feedback/pending?project=DAR'
-curl -s 'localhost:4899/api/projects/DAR/events?limit=50'  # why the board looks like this
+curl -s 'localhost:4899/api/orchestrators/DAR/events?limit=50'  # why the board looks like this
 ```
 
 `GET /api/tasks` sorts by `updatedAt` desc and answers with a PAGE, not a bare array:
 `{total, returned, offset, limit, truncated, tasks}`, plus `nextOffset` and a `note`
 whenever it withheld rows. `limit` defaults to 1000 and maxes at 1000. Read `truncated`
 before you treat a page as the whole set: if it is true, repeat the same query with
-`offset=nextOffset` until it is false, or take the whole project in one payload from
+`offset=nextOffset` until it is false, or take the whole orchestrator in one payload from
 `/api/p/:capId`. The MCP `my_tasks` tool returns the same page and takes the same
 `limit`/`offset`.
 
@@ -522,10 +522,10 @@ state. Fix that before ending the round.
 
 ## 11. Exercising the API safely
 
-Probe on a throwaway project prefix, never on a live one, and never against the running
-server's config for a real project. There is no `DELETE /api/projects` and no
+Probe on a throwaway orchestrator prefix, never on a live one, and never against the running
+server's config for a real orchestrator. There is no `DELETE /api/orchestrators` and no
 `DELETE /api/tasks`, so cleanup is direct Mongo against `mission_control`: delete the
-throwaway's `tasks`, `feedback` and `events` by `projectId`, then the project document.
+throwaway's `tasks`, `feedback` and `events` by `projectId`, then the orchestrator document.
 Verify nothing of it remains and touch no other prefix.
 
 ## 12. Restarting the api without a write window

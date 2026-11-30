@@ -775,19 +775,19 @@
 <header class="top">
   <div class="toprow">
     <div class="brand"><span class="dot" aria-hidden="true">D</span>Darbar</div>
-    <a class="local-projects" id="local-projects" href="/" hidden>Projects</a>
+    <a class="local-projects" id="local-projects" href="/" hidden>Orchestrators</a>
     <div class="searchwrap">
       <button class="search" id="qbtn" type="button" aria-label="Search tasks and feedback"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
         <span class="ph">search tasks, feedback, ids…</span>
         <kbd>⌘K</kbd>
       </button>
     </div>
-    <button class="people pbtn" id="people" data-open-config type="button" aria-pressed="false" aria-label="Open project config · humans and agents on this project" title="Project config"></button>
+    <button class="people pbtn" id="people" data-open-config type="button" aria-pressed="false" aria-label="Open orchestrator config · humans and crew on this orchestrator" title="Orchestrator config"></button>
     <span class="live" id="livedot" role="status">Live</span>
     <button class="iconbtn" id="refresh" title="Refresh" type="button"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M21 12a9 9 0 1 1-2.6-6.4M21 3v6h-6"/></svg></button>
   </div>
   <div class="toprow toprow2">
-    <nav class="views" id="views" aria-label="Project views"></nav>
+    <nav class="views" id="views" aria-label="Orchestrator views"></nav>
     <span class="nav-spacer" aria-hidden="true"></span>
     <nav class="lanes" id="lanes" aria-label="Review lanes"></nav>
   </div>
@@ -800,9 +800,9 @@
     <div class="crumb">
       <span class="chip" id="pprefix"></span>
       <span class="chip linear" id="plinear" role="link" tabindex="0" title="Open in Linear" hidden>Linear ↗</span>
-      <a class="chip linear" id="pt3" data-t3 target="_blank" rel="noopener" title="Open the project thread in T3" hidden>T3 ↗</a>
+      <a class="chip linear" id="pt3" data-t3 target="_blank" rel="noopener" title="Open the orchestrator thread in T3" hidden>T3 ↗</a>
       <button class="expomark" id="expomark" type="button" data-open-config hidden
-        title="This project exposes a dev server. Open project config.">Shared</button>
+        title="This orchestrator exposes a dev server. Open orchestrator config.">Shared</button>
       <span class="sub" id="psub"></span>
     </div>
   </div>
@@ -824,7 +824,7 @@
   <div class="palscrim" data-pal-close></div>
   <div class="palbox">
     <label class="palinput"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-      <input id="palq" placeholder="jump to task, feedback, project config…" autocomplete="off">
+      <input id="palq" placeholder="jump to task, feedback, orchestrator config…" autocomplete="off">
       <kbd>Esc</kbd>
     </label>
     <div class="palresults" id="palresults"></div>
@@ -1140,7 +1140,7 @@ const heldEmptyTail = () => {
 const isClosed = t => ['done','cancelled'].includes(t.status);
 const eventsForTask = t => { const re = new RegExp('\\b'+t.shortId+'\\b'); return (state.data?.events??[]).filter(e=>e.taskId===t._id || re.test(e.text||'')); };
 const pipCls = s => s==='in_progress'||s==='in_review'||s==='qa' ? 'p-run' : s==='done' ? 'p-done' : s==='blocked' ? 'p-blocked' : s==='cancelled' ? 'p-cancelled' : '';
-// pipeline lanes, defensively: project config is unvalidated, so a malformed entry must not
+// pipeline lanes, defensively: orchestrator config is unvalidated, so a malformed entry must not
 // take the drawer down with it. Dropping is not silent — the config panel names what it dropped,
 // because the server still reads those entries.
 const pipeRaw = () => { const r = pipeline()?.reviews; return Array.isArray(r) ? r : []; };
@@ -1179,7 +1179,7 @@ const laneChips = t => !Array.isArray(t.lanes) ? '' : (t.lanes.length
 function laneRow(k, l, opts){
   // the badge means two different things: rows built FROM the pipeline can only be missing a
   // manager; rows built from a task's lanes array can be missing from the pipeline entirely
-  const why = l ? 'no manager configured for this lane' : `not a lane in this project's pipeline`;
+  const why = l ? 'no manager configured for this lane' : `not a lane in this orchestrator's pipeline`;
   return `<div class="crow"><span class="lname">${esc(l?.label || k)}</span>
     <span class="id">${!opts?.showKey && keyEchoesLabel(l?.label || k, k) ? '' : esc(k)}</span>
     ${l?.manager?`<span class="who agent"><span class="a">${esc(initials(l.manager))}</span>${esc(l.manager)}</span>`
@@ -1192,7 +1192,7 @@ const badLaneValue = v => { let s; try { s = JSON.stringify(v); } catch { s = nu
   return s.length > 60 ? s.slice(0,59)+'…' : s; };
 const badLaneRow = b => `<div class="crow bad"><span class="lname">unroutable entry</span>
     <span class="rawv" title="${esc(badLaneValue(b.v))}">${esc(badLaneValue(b.v))}</span>
-    <span class="badge off" title="this board cannot route it, but it is still in the project config">MALFORMED</span>
+    <span class="badge off" title="this board cannot route it, but it is still in the orchestrator config">MALFORMED</span>
     <span class="why">${esc(b.why)}</span></div>`;
 // SHARED: what this project exposes to anyone with the link. The enabled state and the public
 // patterns ARE the boundary, so both are stated verbatim — a share must never be a mystery.
@@ -1268,11 +1268,11 @@ function sharedSec(p){
     ? `<div class="dsec expo"><h3>Shared · no config · route still live</h3>
         <div class="expobody">
           <div class="expolead">exposed with nothing configured · anyone with the link</div>
-          <div class="note">this project has no proxy config — it was cleared, or never saved — and the server still reports ${orphans.length===1?'a route':'routes'} it published and has not withdrawn</div>
+          <div class="note">this orchestrator has no proxy config — it was cleared, or never saved — and the server still reports ${orphans.length===1?'a route':'routes'} it published and has not withdrawn</div>
           ${orphanBlock(p, orphans)}
         </div></div>`
     : `<div class="dsec"><h3>Shared</h3>
-        <div class="note">nothing shared · no dev server is exposed for this project</div></div>`;
+        <div class="note">nothing shared · no dev server is exposed for this orchestrator</div></div>`;
   const on = x.enabled === true;
   const prefix = typeof x.prefix === 'string' ? x.prefix : '';
   const target = typeof x.target === 'string' ? x.target : '';
@@ -1288,18 +1288,18 @@ function sharedSec(p){
   // here is the ONLY one that still carries the target: /context and /projects redact it too, since
   // Gabbar hands those to a Slack-facing model.
   const targetCell = target ? `<span class="id" style="overflow:hidden;text-overflow:ellipsis" title="${esc(target)}">${esc(target)}</span>`
-    : x.targetRedacted === true ? `<span class="redact">withheld from the board link · readable locally at GET /api/projects/${esc(p.prefix)}/proxy</span>`
+    : x.targetRedacted === true ? `<span class="redact">withheld from the board link · readable locally at GET /api/orchestrators/${esc(p.prefix)}/proxy</span>`
     : '<span class="id">—</span>';
   // every string here describes what this project has CONFIGURED. The board never reads the proxy
   // route table and reconcileProxy is best-effort by its own admission, so nothing may claim what
   // the proxy is doing right now — least of all in the off direction, where the confident wrong
   // answer ("the link does not resolve") sits over a route that was never actually withdrawn.
   const badge = on
-    ? `<span class="badge warn" title="project config: proxy.enabled is true · this is what the board asked the proxy to serve, not a reading of the route table">ENABLED</span>`
-    : `<span class="badge calm" title="project config: proxy.enabled is false · the board asked for no route; it cannot confirm the proxy dropped one it published earlier">DISABLED</span>`;
+    ? `<span class="badge warn" title="orchestrator config: proxy.enabled is true · this is what the board asked the proxy to serve, not a reading of the route table">ENABLED</span>`
+    : `<span class="badge calm" title="orchestrator config: proxy.enabled is false · the board asked for no route; it cannot confirm the proxy dropped one it published earlier">DISABLED</span>`;
   const rows = `<div class="mini">
       <div class="crow"><span class="lname">${on?'configured to serve this app to anyone with the link'
-        :stray?'configured off · the route this project published was never withdrawn':'configured off · nothing is meant to be handed out'}</span>
+        :stray?'configured off · the route this orchestrator published was never withdrawn':'configured off · nothing is meant to be handed out'}</span>
         <span class="id"></span>${badge}</div>
       <div class="crow"><span class="lname">prefix</span><span class="id">${esc(prefix||'—')}</span></div>
       <div class="crow"><span class="lname">target</span>${targetCell}</div>
@@ -1337,8 +1337,8 @@ function sharedSec(p){
   // only from what the server reports it published — never inferred from proxy.enabled.
   const caveat = `<div class="note">${
     holds === null ? (on
-      ? 'this is the project config, not a reading of the proxy · if the last route sync failed, what is being served may differ'
-      : 'this is the project config, not a reading of the proxy · a withdrawal that failed to sync can leave an earlier route live')
+      ? 'this is the orchestrator config, not a reading of the proxy · if the last route sync failed, what is being served may differ'
+      : 'this is the orchestrator config, not a reading of the proxy · a withdrawal that failed to sync can leave an earlier route live')
     : holds === true ? (on
       ? 'the server reports it published this route and has not withdrawn it'
       : 'the server still reports this route as published · the withdrawal has not landed, so treat the link as live until it does')
@@ -1450,8 +1450,8 @@ function render(){
   em.hidden = !boardExposed(d.project);
   em.textContent = strayed ? 'still live' : 'shared';
   em.title = strayed
-    ? 'the server reports a published route this project is not asking for · open project config'
-    : 'this project is configured to expose a dev server to anyone with the link · open project config';
+    ? 'the server reports a published route this orchestrator is not asking for · open orchestrator config'
+    : 'this orchestrator is configured to expose a dev server to anyone with the link · open orchestrator config';
   document.body.dataset.view = state.view;
   renderTopNav(); renderPeople(); renderStats(); renderContent(); renderDrawer(); renderPal();
 }
@@ -1484,8 +1484,8 @@ function renderTopNav(){
      title:`${openFbN} open feedback${heldN()?` · ${heldTabWhy()}${heldPartial()?` — and that is a floor: ${heldUnread()} more file${heldUnread()===1?'':'s'} in the parking lot were never opened`:''}`:''}`},
     // no cheap "how many nodes" count exists (recall requires a search query), so this carries no
     // badge — same choice as Activity, which is also a log rather than a queue to clear
-    {id:'memory', label:'Memory', n: null, icon:'memory', title:'project memory graph · local-only, never on a share link'},
-    {id:'activity', label:'Activity', n: null, icon:'activity', title:'project event log'},
+    {id:'memory', label:'Memory', n: null, icon:'memory', title:'orchestrator memory graph · local-only, never on a share link'},
+    {id:'activity', label:'Activity', n: null, icon:'activity', title:'orchestrator event log'},
   ];
   $('views').innerHTML = views.map(v =>
     `<button class="vtab ${state.view===v.id?'on':''}" data-view-btn="${v.id}" aria-pressed="${state.view===v.id}" title="${esc(v.title)}">${ICONS[v.icon]}${v.label}${v.n!==null?`<span class="n ${v.n?'':'zero'}">${v.n}</span>`:''}${v.held?`<span class="heldchip">${v.held} held</span>`:''}</button>`).join('');
@@ -1524,7 +1524,7 @@ function agentRoster(){
   const observe = name => { if (!name || seen.has(name)) return; seen.add(name);
     const ls = lanesOf(name);
     out.push({name, kind:'', brief:'', trigger:'', lane:laneLabel(ls), laneCount:ls.length, registered:false,
-      role:'not in the registry · seen on this project'}); };
+      role:'not in the registry · seen on this orchestrator'}); };
   for (const m of laneOf.keys()) observe(m);
   for (const t of tasks()) if (t.assigneeType==='agent' && t.assignee) observe(t.assignee);
   return out;
@@ -1540,7 +1540,7 @@ function agentRow(a){
     <span class="who agent"><span class="a">${esc(initials(a.name))}</span>${esc(a.name)}</span>
     <span class="ameta">${a.registered
       ? `<span class="badge" title="registry kind">${esc(a.kind)}</span>`
-      : '<span class="badge off" title="works here but project.agents never declared it">NOT REGISTERED</span>'}</span>
+      : '<span class="badge off" title="works here and has no crew entry">NOT REGISTERED</span>'}</span>
     ${lane?`<span class="alane" title="runs the ${esc(lane)}">${esc(lane)}</span>`:''}
     ${bp?`<span class="abrief" title="${esc(a.brief)}">${esc(bp.text)}${bp.marker}</span>`:''}
     ${a.trigger?`<span class="atrig">on: ${esc(a.trigger)}</span>`:''}
@@ -1569,7 +1569,7 @@ function renderPeople(){
   // labels are gone from the pixels, so the roster lives on the button's own tooltip
   const say = (label, list) => list.length ? `${label}: ${list.slice(0,PPL_CAP).map(x=>x.name).join(', ')}`
     + (list.length>PPL_CAP?` +${list.length-PPL_CAP}`:'') : '';
-  el.title = ['Project config', say('humans',ppl), say('agents',bots)].filter(Boolean).join(' · ');
+  el.title = ['Orchestrator config', say('humans',ppl), say('crew',bots)].filter(Boolean).join(' · ');
 }
 
 // stats are board furniture: the other views want that vertical space for their own rows.
@@ -1810,11 +1810,11 @@ function taskRowHtml(t, isSub){
 // renders the chip as "function Object() { [native code] }". Same family as every other "hostile
 // text reaches a lookup" bug on this surface — the answer is a map with nothing behind it.
 const CAUSE_LABEL = Object.assign(Object.create(null),
-  {stakeholder_gap:'not a stakeholder', outage:'darbar was down', bad_reference:'no project resolved'});
+  {stakeholder_gap:'not a stakeholder', outage:'darbar was down', bad_reference:'no orchestrator resolved'});
 const CAUSE_WHY = Object.assign(Object.create(null), {
-  stakeholder_gap:'Gabbar could not confirm this person is a stakeholder on this project, so it refused to file in their name and kept their words instead.',
+  stakeholder_gap:'Gabbar could not confirm this person is a stakeholder on this orchestrator, so it refused to file in their name and kept their words instead.',
   outage:'darbar could not be reached when this arrived, so the gate never ran and nobody was told at the time.',
-  bad_reference:'nothing in the message resolved to a project, so there was no board to file it against.',
+  bad_reference:'nothing in the message resolved to an orchestrator, so there was no board to file it against.',
 });
 const causeLabel = c => CAUSE_LABEL[c] || nice(c);
 // Same call the owner digest makes at 30 lines: past a point the headline of a backlog is the
@@ -1876,7 +1876,7 @@ function heldFix(i){
       ? `Nothing to do here. The gate never got an answer, not a refusal. Gabbar re-checks held items as messages come in, and ${row?`this one adds itself to ${row}`:'this one is ready to be added'} once darbar answers.`
       : 'Nothing to do here. The gate never got an answer, not a refusal. Gabbar re-checks held reports as messages come in and this one files itself once darbar answers.', act:null};
   if (i.cause==='bad_reference') return {t,
-    p:'Only the reporter can say which project they meant. Ask them in the thread, then tell Gabbar to promote it once you know.', act:null};
+    p:'Only the reporter can say which orchestrator they meant. Ask them in the thread, then tell Gabbar to promote it once you know.', act:null};
   if (!SLACK_ID_RE.test(i.authorSlackId||'')) return {t,
     p: i.authorSlackId
       ? `Gabbar recorded "${i.authorSlackId}" as ${i.author}'s slack id, and that is not the shape of one, so the gate can never match it. Find them in Slack and add them as a stakeholder with the real id.`
@@ -1885,7 +1885,7 @@ function heldFix(i){
   // the project comes from the board payload, never from the parked file: a ref the reporter typed
   // is untrusted text, and it has no business addressing a write route
   if (!p?.prefix) return {t,
-    p:`Register ${i.author} as a stakeholder on this project. The gate matches slack id ${i.authorSlackId}.`, act:null};
+    p:`Register ${i.author} as a stakeholder on this orchestrator. The gate matches slack id ${i.authorSlackId}.`, act:null};
   const known = (p.stakeholders||[]).find(s => s.slackUserId === i.authorSlackId);
   if (known) return {t,
     p: add
@@ -1924,7 +1924,7 @@ function heldActHtml(a, i){
 function heldRowHtml(i){
   const open = state.parkOpen.has(i.parkId);
   const words = oneLine(i.theirWords) || oneLine(i.body);
-  const where = i.onTask ? `on ${esc(i.onTask)}` : i.project ? esc(i.project) : 'no project resolved';
+  const where = i.onTask ? `on ${esc(i.onTask)}` : i.project ? esc(i.project) : 'no orchestrator resolved';
   const shots = (i.attachments||[]).length;
   const add = i.kind==='addition';
   const toRow = add ? (i.appendTo || null) : null;
@@ -1969,7 +1969,7 @@ function heldRowHtml(i){
       : `<b>no row named</b> · these words were never added anywhere, and nothing on this item records where they belong.`]] : []),
     ['gabbar read it as', `${esc(i.type)}${i.body?` · ${esc(i.body)}`:''}`],
     ['reported by', `<b>${esc(i.author)}</b>${i.authorSlackId?` · ${esc(i.authorSlackId)}`:' · no slack id recorded'}`],
-    ['target', `${i.project?`<b>${esc(i.project)}</b>`:'<b>no project resolved</b>'}${i.onTask?` · on ${esc(i.onTask)}`:''}`],
+    ['target', `${i.project?`<b>${esc(i.project)}</b>`:'<b>no orchestrator resolved</b>'}${i.onTask?` · on ${esc(i.onTask)}`:''}`],
     ['held since', `${esc(new Date(i.heldSince).toLocaleString('en-GB'))} · ${esc(relTime(i.heldSince))}`],
     ['why it is held', esc(i.reasonParked || CAUSE_WHY[i.cause] || causeLabel(i.cause))],
     ['owner told', i.escalatedAt ? `${esc(relTime(i.escalatedAt))}` : 'not yet'],
@@ -2035,14 +2035,14 @@ function memScopeChip(n){
   const prefix = state.data?.project?.prefix ?? '';
   return n.project
     ? `<span class="chip scope own" title="recorded on ${esc(prefix)}">${esc(prefix)}</span>`
-    : `<span class="chip scope" title="global memory, shared by every project">global</span>`;
+    : `<span class="chip scope" title="global memory, shared by every orchestrator">global</span>`;
 }
 function memEmpty(title, body='', action=''){
   return `<div class="mem-empty"><strong>${esc(title)}</strong>${body ? `<p>${esc(body)}</p>` : ''}${action}</div>`;
 }
 function memEmptyScopeHtml(){
-  const prefix = state.data?.project?.prefix ?? 'this project';
-  return memEmpty(`No memories in ${prefix}`, 'Browse global memory to see records shared across projects.',
+  const prefix = state.data?.project?.prefix ?? 'this orchestrator';
+  return memEmpty(`No memories in ${prefix}`, 'Browse global memory to see records shared across orchestrators.',
     '<button class="pbtn" type="button" data-mem-scope-all>Include global</button>');
 }
 function memEdgeCount(name){
@@ -2067,14 +2067,14 @@ function localMemHint(){
 }
 function renderMemResults(){
   if (state.mem.forbidden) return memEmpty('Memory is available locally',
-    'Open this project on the machine running Darbar to access its memory.');
+    'Open this orchestrator on the machine running Darbar to access its memory.');
   if (state.mem.error) return memEmpty('Memory unavailable', state.mem.error);
   if (state.mem.loading) return memEmpty(state.mem.q.trim() ? 'Searching memory' : 'Loading memory');
   if (!state.mem.nodes.length) {
     const q = state.mem.q.trim();
     if (!q && !state.mem.type && state.mem.scope==='own') return memEmptyScopeHtml();
-    return q ? memEmpty('No matches', `No memories match “${q}”${state.mem.type ? ` in ${state.mem.type}` : ''}.`)
-      : memEmpty('No memories', state.mem.type ? `No ${state.mem.type} records in this scope.` : '');
+    return q ? memEmpty('No matches', `No memories match “${q}”${state.mem.type ? ` in ${memTypeLabel(state.mem.type)}` : ''}.`)
+      : memEmpty('No memories', state.mem.type ? `No ${memTypeLabel(state.mem.type)} records in this scope.` : '');
   }
   return state.mem.nodes.map(memRowHtml).join('');
 }
@@ -2280,7 +2280,8 @@ async function exportMemory(){
 const MEM_TYPE_COLOR = {decision:'#344137', gotcha:'#a04836', person:'#8b9f49', service:'#367457',
   repo:'#4f678e', project:'#b5893a', preference:'#805d91', reference:'#458186'};
 const memTypeColor = t => MEM_TYPE_COLOR[t] || '#747a72';
-const memKindChip = t => `<span class="chip mem-kind" style="--type-color:${memTypeColor(t)}">${esc(t)}</span>`;
+const memTypeLabel = t => t === 'project' ? 'orchestrator' : t;
+const memKindChip = t => `<span class="chip mem-kind" style="--type-color:${memTypeColor(t)}">${esc(memTypeLabel(t))}</span>`;
 // one glyph per type (24-unit stroke paths), so type survives without colour
 const MEM_TYPE_GLYPH = {
   decision:'M6.5 12.5l3.8 3.8 7.2-8.3',
@@ -2451,7 +2452,7 @@ function renderMemGraph(el){
         <button type="button" data-mg="fit" title="Fit graph to view">Fit</button>
       </div>
     </div>
-    ${g.capped?`<div class="mgcap">Showing ${g.nodes.length} of ${g.total} nodes. Project nodes first, then newest.</div>`:''}
+    ${g.capped?`<div class="mgcap">Showing ${g.nodes.length} of ${g.total} nodes. Orchestrator nodes first, then newest.</div>`:''}
     <div class="mgfocus" id="mgfocus" hidden></div>
     <details class="mgdetails"><summary>Graph legend</summary><div class="mglegend" id="mglegend"></div></details>
     <div class="mgstage" id="mgstage">
@@ -2642,13 +2643,13 @@ function buildMemGraph(d3){
   // a region's title is also its filter: clicking it shows only that type (again: every type)
   const tlabSel = tlabLayer.selectAll('g').data(tdata).join('g').attr('class','tlab')
     .attr('data-mem-legend', t=>t.t);
-  tlabSel.append('title').text(t=>`show only ${t.t} · click again for every type`);
+  tlabSel.append('title').text(t=>`show only ${memTypeLabel(t.t)} · click again for every type`);
   tlabSel.each(function(t){
     const c = memTypeColor(t.t), sw = d3.select(this).append('g').attr('class','sw');
     sw.append('circle').attr('r',6).attr('fill',c).attr('stroke','#1c1c1c').attr('stroke-width',1);
     sw.append('path').attr('d', memGlyph(t.t)).attr('transform','scale(.36) translate(-12 -12)')
       .attr('fill','none').attr('stroke', memOnFill(c)).attr('stroke-width',3.4).attr('stroke-linecap','round').attr('stroke-linejoin','round');
-    const tx = d3.select(this).append('text').attr('dy','.35em').text(t.t.toUpperCase());
+    const tx = d3.select(this).append('text').attr('dy','.35em').text(memTypeLabel(t.t).toUpperCase());
     tx.append('tspan').attr('class','c').attr('dx', 5);
   });
 
@@ -3030,7 +3031,7 @@ function renderContent(){
         <span class="col"><div class="fbody">${mdText(f.body)||'<i style="color:var(--ink-faint)">screenshot only</i>'}</div>
           <div class="fsub"><span class="who ${esc(f.authorType)}"><span class="a">${esc(initials(f.author))}</span>${esc(f.author)}</span>
             <span class="typ typ-${esc(f.type)}">${esc(f.type)}</span>
-            ${f.taskShortId?`<span class="id">on ${esc(f.taskShortId)}</span>`:'<span class="id">project-level</span>'}
+            ${f.taskShortId?`<span class="id">on ${esc(f.taskShortId)}</span>`:'<span class="id">orchestrator-level</span>'}
             ${f.attachments?.length?`<span class="id">[${f.attachments.length} img]</span>`:''}${t3Chip(f)}</div></span>
         <span style="display:flex;flex-direction:column;align-items:flex-end;gap:6px">
           <span class="pill st-${esc(f.status)}">${esc(fbLabel(f.status))}</span>
@@ -3054,7 +3055,7 @@ function renderContent(){
           <div class="filters memtypes" id="memtypes" role="group" aria-label="Memory type"></div>
           <select class="memtype-select" id="memtype-select" aria-label="Memory type">
             <option value="">All types</option>
-            ${MEMORY_NODE_TYPES.map(t=>`<option value="${esc(t)}">${esc(t[0].toUpperCase()+t.slice(1))}</option>`).join('')}
+            ${MEMORY_NODE_TYPES.map(t=>`<option value="${esc(t)}">${esc(memTypeLabel(t).replace(/^./, c => c.toUpperCase()))}</option>`).join('')}
           </select>
           <div class="mem-toggles" role="group" aria-label="Memory scope and visibility">
             <button class="pbtn" type="button" id="memglobal"></button>
@@ -3071,7 +3072,7 @@ function renderContent(){
       `<button type="button" class="seg ${state.mem.mode===m?'on':''}" aria-pressed="${state.mem.mode===m}" data-mem-mode="${m}">${m==='graph'?'Graph':'List'}</button>`).join('');
     $('memq').placeholder = graphMode ? 'Find nodes…' : 'Search memory…';
     if (!$('memtypes').childElementCount) $('memtypes').innerHTML = ['', ...MEMORY_NODE_TYPES].map(t=>
-      `<button type="button" class="seg ${state.mem.type===t?'on':''}" data-mem-type="${esc(t)}" aria-pressed="${state.mem.type===t}">${t ? `<span class="type-dot" aria-hidden="true" style="--type-color:${memTypeColor(t)}"></span>${esc(t[0].toUpperCase()+t.slice(1))}` : 'All types'}</button>`).join('');
+      `<button type="button" class="seg ${state.mem.type===t?'on':''}" data-mem-type="${esc(t)}" aria-pressed="${state.mem.type===t}">${t ? `<span class="type-dot" aria-hidden="true" style="--type-color:${memTypeColor(t)}"></span>${esc(memTypeLabel(t).replace(/^./, c => c.toUpperCase()))}` : 'All types'}</button>`).join('');
     for (const btn of $('memmode').children) setMemPressed(btn, btn.dataset.memMode===state.mem.mode);
     for (const btn of $('memtypes').children) setMemPressed(btn, btn.dataset.memType===state.mem.type);
     $('memtype-select').value = state.mem.type;
@@ -3138,11 +3139,11 @@ function renderDrawer(){
     // normal slot when there is no share to lead with
     const expo = boardExposed(p);
     dr.innerHTML = `
-      <div class="dhead">${backBtn}<span class="id">PROJECT CONFIG</span><span class="grow"></span>${closeBtn}</div>
+      <div class="dhead">${backBtn}<span class="id">ORCHESTRATOR CONFIG</span><span class="grow"></span>${closeBtn}</div>
       <div class="dbody">
         <div class="dbadges"><span class="chip">${esc(p.prefix)}</span></div>
         <div class="dtitle">${esc(p.name)}</div>
-        <div class="note">read-only · humans and agents never share a list</div>
+        <div class="note">read-only · humans and crew have separate lists</div>
         ${expo ? sharedSec(p) : ''}
         <div class="dsec"><h3>Stakeholders · ${stake.length} human${stake.length===1?'':'s'}</h3>
           <div class="mini">${stake.map(s=>`<div class="crow">
@@ -3150,9 +3151,9 @@ function renderDrawer(){
             <span class="crole">${esc(s.role||'stakeholder')}</span>
             ${s.slackUserId?'<span class="badge" title="linked to Slack: gets thread replies">SLACK ✓</span>':'<span class="badge off" title="no Slack link">NO SLACK</span>'}
           </div>`).join('') || '<div class="kempty">none configured</div>'}</div></div>
-        <div class="dsec"><h3>Agents · ${reg.length} registered</h3>
+        <div class="dsec"><h3>Crew · ${reg.length} registered</h3>
           <div class="mini">${reg.map(agentRow).join('') || '<div class="kempty">registry is empty</div>'}</div>
-          ${unreg.length?`<div class="note">${unreg.length}${reg.length?' more':''} agent${unreg.length===1?'':'s'} seen on this project but not in the registry</div>
+          ${unreg.length?`<div class="note">${unreg.length}${reg.length?' more':''} agent${unreg.length===1?'':'s'} seen on this orchestrator but not in the registry</div>
           <div class="mini">${unreg.map(agentRow).join('')}</div>`:''}</div>
         <div class="dsec"><h3>Pipeline · ${lanes.length} lane${lanes.length===1?'':'s'}${badLanes.length?` · ${badLanes.length} malformed`:''}</h3>
           ${lanes.length||badLanes.length?`<div class="mini">${lanes.map(l=>laneRow(l.lane, l, {showKey:true})).join('')}${badLanes.map(badLaneRow).join('')}</div>
@@ -3164,7 +3165,7 @@ function renderDrawer(){
           <div class="repolist">${(p.repos||[]).map(r=>`<span class="chip">${esc(r)}</span>`).join('') || '<span class="note">none</span>'}</div></div>
         <div class="dsec"><h3>Charter</h3>
           ${charter?`<div class="quote mono">${esc(cp.text)}${cp.marker}</div>
-          ${cp.clipped?'<div class="note">opening paragraph · full charter lives in the project record</div>':''}`
+          ${cp.clipped?'<div class="note">opening paragraph · full charter lives in the orchestrator record</div>':''}`
           :'<div class="note">no charter</div>'}</div>
       </div>`;
     return;
@@ -3243,7 +3244,7 @@ function renderDrawer(){
           ${t?`<div class="taskcard" data-task="${esc(t.shortId)}">
               <span class="id">${esc(t.shortId)}</span><span class="col" style="flex:1"><div class="ttl">${esc(t.title)}</div></span>
               <span class="pill st-${esc(t.status)}">${esc(nice(t.status))}</span></div>`
-          :'<div class="note">filed at project level. the orchestrator will attach or promote it</div>'}
+          :'<div class="note">filed at orchestrator level. the orchestrator will attach or promote it</div>'}
           ${f.resolvedTaskShortId&&f.resolvedTaskShortId!==t?.shortId?`<div class="note" style="margin-top:6px">handled by <a href="#" data-go-task="${esc(f.resolvedTaskShortId)}">${esc(f.resolvedTaskShortId)}</a></div>`:''}</div>
       </div>`;
   }
@@ -3251,8 +3252,8 @@ function renderDrawer(){
 
 // ---------- command palette (⌘K) ----------
 // keyboard route to the config panel — secondary path; the people stack is the pointer one
-const PAL_CONFIG = {kind:'config', id:'CONFIG', text:'Project config · stakeholders, agents, pipeline, repos, charter',
-  keys:'project config settings stakeholders humans agents pipeline lanes repos charter'};
+const PAL_CONFIG = {kind:'config', id:'CONFIG', text:'Orchestrator config · stakeholders, crew, pipeline, repos, charter',
+  keys:'orchestrator config settings stakeholders humans crew pipeline lanes repos charter project agents'};
 function palResults(){
   const q = state.pal.q;
   const hit = s => String(s??'').toLowerCase().includes(q);
@@ -3289,7 +3290,7 @@ function renderPal(){
     return parts.length ? `<div class="palgroup">${label}</div>`+parts.join('') : '';
   };
   $('palresults').innerHTML = rows.length
-    ? group('Project','config') + group('Tasks','task') + group('Feedback','fb')
+    ? group('Orchestrator','config') + group('Tasks','task') + group('Feedback','fb')
     : `<div class="palempty">no matches for “${esc(state.pal.q)}”</div>`;
   document.querySelector('.palrow.selp')?.scrollIntoView({block:'nearest'});
 }
