@@ -2,7 +2,7 @@
 
 Gabbar receives Slack messages through Socket Mode. The bot handles Slack identity, thread
 history and attachment downloads. The agent reads board and task context, records the current
-request in Raj's inbox and confirms receipt in the Slack thread.
+request on Raj's Desk and confirms receipt in the Slack thread.
 
 | File | Role |
 |---|---|
@@ -12,11 +12,11 @@ request in Raj's inbox and confirms receipt in the Slack thread.
 | `src/media.ts` | Images and sampled recording frames for evidence. Unreadable files are identified explicitly. |
 
 `record_item` sends source text, sender, channel, thread and attachments from the verified
-Slack event. The same Slack message can be retried safely. Slack inbox triage decides routing
+Slack event. The same Slack message can be retried safely. Desk triage decides routing
 when it sees the message and verifies Raj's participation.
 
 The bot posts a fixed receipt with the local item link after a confirmed create or join.
-Raj copies resolution drafts from the inbox and sends them in Slack.
+Raj copies resolution drafts from the Desk and sends them in Slack.
 
 Needs `SLACK_BOT_TOKEN`, `SLACK_APP_TOKEN` and `ANTHROPIC_API_KEY`. Set `GABBAR_MODEL` to
 override the model.

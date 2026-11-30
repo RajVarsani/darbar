@@ -1146,7 +1146,7 @@ export function itemReceipt(item: AgentContext['recordedItem']) {
   if (!item || !/^[a-f0-9]{32}$/.test(item.id)) return null;
   const url = new URL('/inbox', `http://localhost:${config.port}`);
   url.searchParams.set('item', item.id);
-  return item.joined ? `Added to <${url.href}|Raj’s inbox item>.` : `Recorded in <${url.href}|Raj’s inbox>.`;
+  return item.joined ? `Added to <${url.href}|Raj’s desk item>.` : `Created an item on <${url.href}|Raj’s desk>.`;
 }
 
 export async function recordInboxItem(ctx: AgentContext, summary: string) {

@@ -348,6 +348,6 @@ test('Slack message posts are restricted to the item receipt sink', async () => 
   expect(itemReceipt(undefined)).toBeNull();
   expect(itemReceipt({ id: '<@everyone>', joined: false })).toBeNull();
   const id = 'a'.repeat(32);
-  expect(itemReceipt({ id, joined: false })).toMatch(new RegExp(`^Recorded in <[^|]+/inbox\\?item=${id}\\|Raj’s inbox>\\.$`));
-  expect(itemReceipt({ id, joined: true })).toMatch(new RegExp(`^Added to <[^|]+/inbox\\?item=${id}\\|Raj’s inbox item>\\.$`));
+  expect(itemReceipt({ id, joined: false })).toMatch(new RegExp(`^Created an item on <[^|]+/inbox\\?item=${id}\\|Raj’s desk>\\.$`));
+  expect(itemReceipt({ id, joined: true })).toMatch(new RegExp(`^Added to <[^|]+/inbox\\?item=${id}\\|Raj’s desk item>\\.$`));
 });

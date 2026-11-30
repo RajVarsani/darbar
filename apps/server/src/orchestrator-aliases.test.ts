@@ -107,3 +107,11 @@ test('crew fields round-trip through both names and keep Mongo and share payload
   await stream.body?.cancel();
   expect((await api.request('/p/missing/stream', forwarded)).status).toBe(404);
 });
+
+test('Desk and Inbox register identical item handlers and local-only guards', () => {
+  const routes = (prefix: string) => api.routes.filter(route => route.path.startsWith(prefix + '/'))
+    .map(route => ({ method: route.method, path: route.path.slice(prefix.length), handler: route.handler }));
+  const legacy = routes('/inbox');
+  expect(legacy.length).toBeGreaterThan(0);
+  expect(routes('/desk')).toEqual(legacy);
+});

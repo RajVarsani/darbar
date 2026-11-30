@@ -1,4 +1,4 @@
-# Darbar v2: inbox items and orchestrators
+# Darbar v2: Desk items and orchestrators
 
 Agreed with Raj, 30 Nov 2026. Parent row: see the DAR board ("Darbar v2").
 
@@ -35,7 +35,7 @@ Agreed with Raj, 30 Nov 2026. Parent row: see the DAR board ("Darbar v2").
 
 | # | Phase | Absorbs |
 |---|---|---|
-| 1 | Items store + context-aware triage; migrate Slack tickets; new inbox sections | DAR-451, 453, 465, 467, 443 |
+| 1 | Items store + context-aware triage; migrate Slack tickets; new Desk sections | DAR-451, 453, 465, 467, 443 |
 | 2 | Handoff creates orchestrator task + link; status loop back to item; Gabbar writes items and feedback retires as intake; drop stakeholders | DAR-440, 442, 466 |
 | 3 | Adopt orchestrator and crew across UI, API, MCP and skills, with transition aliases | DAR-447 |
 | 4 | Memory trust (observed/verified), global tier feeds triage, verify UI | |
@@ -45,6 +45,8 @@ Agreed with Raj, 30 Nov 2026. Parent row: see the DAR board ("Darbar v2").
 
 | Surface | Legacy | v2 |
 |---|---|---|
+| Desk routes | `/api/inbox/*` | `/api/desk/*` |
+| Desk tools | `list_items`, `get_item`, `send_item_to_orchestrator` | `list_desk_items`, `get_desk_item`, `send_desk_item_to_orchestrator` |
 | API routes | `/api/projects` and all subroutes | `/api/orchestrators` and corresponding subroutes |
 | Crew routes | `/api/projects/:ref/agents[/:name]` | `/api/orchestrators/:ref/crew[/:name]` |
 | API fields | `agents`, `configured.agents`, `project`, `projects`, `projectId` | `crew`, `configured.crew`, `orchestrator`, `orchestrators`, `orchestratorId` on the corresponding orchestrator and item responses |
