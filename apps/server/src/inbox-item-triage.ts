@@ -372,3 +372,33 @@ export async function itemTriagePass(owner: string, since: string) {
   triageStats.untriaged = untriaged;
   triageStats.triaged = docs.length - untriaged;
 }
+
+// Provider events already carry a verified link, so resolve their open-item context without a model.
+export function triageItemSource(source: import('@darbar/core').InboxGithubSource | import('@darbar/core').InboxLinearSource,
+  occurredAt: string, route: { project: string; taskRef: string | null }) {
+  return writeInbox(async () => {
+    await finishInboxMoves();
+    const active = { mergedInto: { $exists: false } } as const;
+    if (await InboxItems.findOne({ ...active, 'sources.id': source.id }, { projection: { _id: 1 } })) return;
+    const open = { ...active, state: { $ne: 'done' as const } };
+    const link = source.kind === 'github' ? { $or: [
+      { 'sources.reviewPrs': source.repo + '#' + source.prNumber },
+      { 'sources.permalink': source.permalink.split('#')[0] },
+      { sources: { $elemMatch: { kind: 'github', repo: source.repo, prNumber: source.prNumber } } },
+    ] } : { $or: [{ 'sources.issueId': source.issueId }, { 'sources.permalink': source.permalink.split('#')[0] }] };
+    const sort = { lastActivityTs: -1, _id: 1 } as const;
+    const existing = await InboxItems.findOne({ ...open, ...link }, { sort }) ??
+      (route.taskRef ? await InboxItems.findOne({ ...open, taskRef: route.taskRef }, { sort }) : null) ??
+      await InboxItems.findOne({ ...active, ...link }, { sort }) ??
+      (route.taskRef ? await InboxItems.findOne({ ...active, taskRef: route.taskRef }, { sort }) : null);
+    const lastActivityTs = (Date.parse(occurredAt) / 1000).toFixed(6);
+    if (existing) {
+      await InboxItems.updateOne({ _id: existing._id, 'sources.id': { $ne: source.id } },
+        { $push: { sources: source }, $max: { lastActivityTs } });
+    } else {
+      await InboxItems.insertOne({ _id: itemKey('event', source.id), title: source.label,
+        summary: source.label, state: 'with_orchestrator', why: 'Linked to ' + (route.taskRef ?? route.project),
+        ...route, sources: [source], lastActivityTs, closedAt: null, closedBy: null });
+    }
+  });
+}

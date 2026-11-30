@@ -32,6 +32,11 @@ export type IssueUpdateInput = { title?: string; description?: string; stateId?:
 
 export type IssuePage = { issues: LinearIssue[]; endCursor: string | null; hasNextPage: boolean };
 
+export type LinearMention = {
+  id: string; url: string; createdAt: string;
+  issue: Pick<LinearIssue, 'id' | 'identifier' | 'url' | 'labelIds'>;
+};
+
 export interface LinearClient {
   teamByKey(key: string): Promise<{ id: string; key: string } | null>;
   projectBySlugId(slugId: string): Promise<{ id: string; teamIds: string[] } | null>;
@@ -46,6 +51,7 @@ export interface LinearClient {
   getIssue(id: string): Promise<LinearIssue | null>;
   createIssue(input: IssueCreateInput): Promise<LinearIssue>;
   updateIssue(id: string, input: IssueUpdateInput): Promise<LinearIssue>;
+  mentionsSince?(labelId: string, since: string, through: string): Promise<LinearMention[]>;
   commentExists(id: string): Promise<boolean>;
   /** returns the issue's updatedAt after the comment, so the poll can recognise its own echo */
   createComment(input: { id: string; issueId: string; body: string }): Promise<{ issueUpdatedAt: string | null }>;
@@ -148,6 +154,28 @@ export function graphqlLinearClient(
         `mutation($id:String!,$i:IssueUpdateInput!){ issueUpdate(id:$id, input:$i){ success issue{ ${ISSUE_FIELDS} } } }`,
         { id, i: input });
       return toIssue(d.issueUpdate.issue);
+    },
+    async mentionsSince(labelId, since, through) {
+      type Comment = LinearMention & { body: string };
+      const mentions: Comment[] = [];
+      let after: string | null = null;
+      for (;;) {
+        const page: { viewer: { url: string }; comments: { nodes: Comment[]; pageInfo: { hasNextPage: boolean; endCursor: string | null } } } =
+          await gql(`query($filter:CommentFilter!, $after:String) {
+            viewer { url }
+            comments(filter:$filter, first:100, after:$after) {
+              nodes { id url createdAt body issue { id identifier url labelIds } } pageInfo { hasNextPage endCursor }
+            }
+          }`, { filter: { issue: { labels: { id: { eq: labelId } } }, createdAt: { gte: since, lte: through } }, after });
+        for (const comment of page.comments.nodes) {
+          if (!comment.issue?.labelIds.includes(labelId)) continue;
+          if (comment.body.includes('](' + page.viewer.url + ')') || /(?:^|\s)@raj\b/i.test(comment.body)) mentions.push(comment);
+        }
+        if (!page.comments.pageInfo.hasNextPage) return mentions;
+        const next = page.comments.pageInfo.endCursor;
+        if (!next || next === after) throw new Error('Invalid Linear comment cursor');
+        after = next;
+      }
     },
     async commentExists(id) {
       const d = await gql<{ comments: { nodes: { id: string }[] } }>(

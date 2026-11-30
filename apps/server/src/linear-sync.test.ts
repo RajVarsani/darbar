@@ -2,7 +2,7 @@
 // Nothing here talks to Linear.
 import { describe, test, expect, beforeEach, afterAll, afterEach } from 'bun:test';
 import { req, reset, teardown, project, task, feedback, children } from './test-harness';
-import { Tasks, Projects, Feedback } from '@darbar/core';
+import { Tasks, Projects, Feedback, InboxItems } from '@darbar/core';
 import {
   setLinearClient, flushLinear, pollOnce, startLinearSync, outboundStateId, inboundStatus, linearRefFromUrl, DARBAR_LABEL_GROUP_ID, MAX_FAILURES,
 } from './linear-sync';
@@ -324,6 +324,26 @@ describe('inbound', () => {
     await pollOnce();
     await settle();
     expect(await Tasks.countDocuments({ projectId: linked.projectId })).toBe(count);
+  });
+
+  test('inbound status and mention join the linked item without writing to Linear', async () => {
+    const p = await linearProject();
+    const t = await task(p.prefix, { title: 'from darbar' });
+    await settle();
+    const id = (await row(t.shortId))!.linear!.id;
+    const issue = stub.issues.get(id)!;
+    await InboxItems.insertOne({ _id: 'linked', project: p.prefix, taskRef: t.shortId, title: 'existing', summary: '',
+      state: 'with_orchestrator', why: '', lastActivityTs: '0', sources: [], closedAt: null, closedBy: null });
+    stub.edit(id, { stateId: 's-prog' });
+    stub.mentionsSince = async () => [{ id: 'comment', url: issue.url + '#comment', createdAt: issue.updatedAt, issue }];
+    stub.calls.length = 0;
+    await pollOnce();
+    await pollOnce();
+    expect(stub.calls.filter(call => /^(create|update)/.test(call))).toEqual([]);
+    expect(await InboxItems.countDocuments()).toBe(1);
+    const item = await InboxItems.findOne({ _id: 'linked' });
+    expect(item?.sources).toMatchObject([{ kind: 'linear', event: 'status', issueId: id },
+      { kind: 'linear', event: 'mention', issueId: id }]);
   });
 
   test('upsert: a colleague change in Linear lands on the row; a both-sides conflict goes to the newer side', async () => {
