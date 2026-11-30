@@ -16,7 +16,7 @@ Hono API + SSE + boards. The server owns Mongo and stores reply drafts for the l
 `web/inbox.html` at `/inbox` shows one item per obligation across Needs you, Needs routing,
 With orchestrators, Waiting on others, and Done. Each item can link several source message
 groups. The panel merges retained messages chronologically, and source chips open them in Slack.
-`inbox_items` stores item state, project/task links and closure provenance. `slack_threads`
+`inbox_items` stores item state, orchestrator/task links and closure provenance. `slack_threads`
 stores source conversations, unread messages and recent history, and item-triage checkpoints.
 At startup the item migration snapshots the legacy inbox before DM consolidation. It preserves
 visible tickets, task completion, manual close/reopen marks, and separate DM obligations.
@@ -30,7 +30,7 @@ to an ascending walk when capped, and unfinished reply refreshes rotate first ne
 Inclusive reads refresh reactions. Unreadable threads leave the refresh rotation.
 
 `src/inbox-item-triage.ts` batches new messages with recent context, relevant open items, and
-active projects and tasks as delimited JSON. Join is the default, new items require a distinct ask,
+active orchestrators and tasks as delimited JSON. Join is the default, new items require a distinct ask,
 and an exact open task match may link to that task. Validated groups partition the fresh messages.
 A saved plan resumes after a partial write. Invalid responses retry up to three times per newest
 timestamp. Owner reactions and terminal PR-only exchanges settle items. Tagged handoffs wait.
@@ -67,3 +67,6 @@ the edge's verified confidence and sources. The local Memory drawer reviews an o
 fact by ID through POST /memory/verify or /memory/dismiss with kind observation or edge.
 Recall, list and graph accept `trust=all|observed|verified` and default to all active facts.
 The startup index and Slack triage use verified observations.
+
+Local orchestrator routes use `/api/orchestrators` and `/crew`. The corresponding
+`/api/projects` and `/agents` paths remain aliases. Capability URLs use `/p/:capId`.

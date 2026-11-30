@@ -23,7 +23,7 @@ import { configureItemHandoff, inboxTaskCopy, sendItemToOrchestrator, syncLinked
 import { gabbarThreadItem, recordGabbarItem } from './gabbar-inbox';
 import { ITEM_OUTCOMES, settleItem } from './inbox-replies';
 import { config, pathPatternError, PATH_PATTERN_FORM, isParkId, MEMORY_NODE_TYPES, slugify } from '@darbar/core';
-import type { FeedbackDoc, ParkedRead, ParkedSummary, Pipeline, Project, ProjectAgent, ProjectProxy, PublishedRoute, Stakeholder, Task, TaskStatus, TaskType, FeedbackStatus, MemoryNode, MemoryEdge, MemoryEdgeSource, MemoryNodeType, MemoryObservation } from '@darbar/core';
+import type { Crew, FeedbackDoc, ParkedRead, ParkedSummary, Pipeline, Project, ProjectAgent, ProjectProxy, PublishedRoute, Stakeholder, Task, TaskStatus, TaskType, FeedbackStatus, MemoryNode, MemoryEdge, MemoryEdgeSource, MemoryNodeType, MemoryObservation } from '@darbar/core';
 
 export const api = new Hono();
 api.route('/ctx', ctxGate); // DAR-419 handoff gate
@@ -107,6 +107,19 @@ function typeErrors(b: Record<string, unknown>, spec: Record<string, FieldType>)
 type FieldVocab = Record<string, string>;
 const jsonish = (v: unknown): unknown => (v === undefined ? null : JSON.parse(JSON.stringify(v)));
 const isEmpty = (v: unknown) => v === null || (Array.isArray(v) && v.length === 0);
+const withCrew = <T extends { agents?: Crew }>(doc: T) => ({ ...doc, crew: doc.agents });
+
+// Config reads return both keys. A client can edit either key and echo the other unchanged.
+function normalizeCrew(body: Record<string, unknown>, stored?: Crew): string | null {
+  if (body.crew === undefined) return null;
+  if (body.agents === undefined || echoedUnchanged(body.agents, stored)) {
+    body.agents = body.crew;
+  } else if (!echoedUnchanged(body.crew, stored) && !deepEqual(body.crew, body.agents)) {
+    return 'crew and agents must agree when both are changed';
+  }
+  delete body.crew;
+  return null;
+}
 function deepEqual(a: unknown, b: unknown): boolean {
   if (a === b) return true;
   if (Array.isArray(a) || Array.isArray(b)) {
@@ -1108,9 +1121,11 @@ async function resolveProject(ref: string) {
 
 // ---------- projects ----------
 
-api.post('/projects', async (c) => {
+api.on('POST', ['/orchestrators', '/projects'], async (c) => {
   const b = await readBody(c);
   if (!b) return c.json({ error: 'invalid json body' }, 400);
+  const crewError = normalizeCrew(b);
+  if (crewError) return c.json({ error: crewError }, 400);
   const name = str(b.name), prefix = str(b.prefix);
   if (!name || !prefix || !/^[A-Za-z]{2,6}$/.test(prefix)) {
     return c.json({ error: 'name (string) and prefix (2-6 letters) required' }, 400);
@@ -1173,7 +1188,7 @@ api.post('/projects', async (c) => {
   if (failed(r)) {
     return c.json({ error: `project ${doc.prefix} WAS created (board ${config.baseUrl}/p/${doc.capId}), but its ${Object.keys(cfg).join('/')} config was not applied: ${r.error}` }, r.status);
   }
-  return c.json({ ...r.doc, boardUrl: `${config.baseUrl}/p/${doc.capId}`, warnings: r.warnings });
+  return c.json({ ...withCrew(r.doc), boardUrl: `${config.baseUrl}/p/${doc.capId}`, warnings: r.warnings });
 });
 
 // ---------- the archived default, and why it is exclude ----------
@@ -1189,7 +1204,7 @@ api.post('/projects', async (c) => {
 // is the same silent drop as a body field a route does not apply, one layer along in the query
 // string, and it would hide exactly the projects the caller asked to see.
 const ARCHIVED_QUERY = ['false', 'true', 'all'];
-api.get('/projects', async (c) => {
+api.on('GET', ['/orchestrators', '/projects'], async (c) => {
   const want = c.req.query('archived') ?? 'false';
   if (!ARCHIVED_QUERY.includes(want)) {
     return c.json({ error: `archived must be one of ${ARCHIVED_QUERY.join(', ')} (got ${JSON.stringify(want)}); it defaults to "false", which lists ACTIVE projects only. "true" lists archived projects only and "all" lists both. Every row carries archivedAt either way` }, 400);
@@ -1220,7 +1235,7 @@ api.get('/projects', async (c) => {
     // returns this payload verbatim to a Slack-facing model. GET /projects/:ref/proxy is the read
     // that carries the upstream. (redactProxy/redactPublished are defined with that endpoint.)
     return {
-      ...p, boardUrl: `${config.baseUrl}/p/${p.capId}`, counts: { tasks, done, cancelled, pendingFb },
+      ...withCrew(p), boardUrl: `${config.baseUrl}/p/${p.capId}`, counts: { tasks, done, cancelled, pendingFb },
       // ALWAYS present, normalised to null, whatever was asked for. A consumer must be able to tell
       // live from archived off the row itself rather than off which query it happened to send, and
       // absent-vs-null is a distinction no reader of this list should have to know about.
@@ -1234,7 +1249,7 @@ api.get('/projects', async (c) => {
 
 // DAR-423: the console's manual order. Local-only twice over: the proxy exposes only /api/p/, and
 // this refuses anything carrying x-forwarded-host. Registered before any /projects/:ref route.
-api.put('/projects/order', async (c) => {
+api.on('PUT', ['/orchestrators/order', '/projects/order'], async (c) => {
   if (c.req.header('x-forwarded-host')) return c.json({ error: 'project order is local only' }, 403);
   const b = await readBody(c);
   const raw = b?.prefixes;
@@ -1710,15 +1725,16 @@ async function applyConfig(p: Project, b: Record<string, unknown>): Promise<Conf
   return { doc: doc ?? p, warnings };
 }
 
-api.patch('/projects/:ref', async (c) => {
+api.on('PATCH', ['/orchestrators/:ref', '/projects/:ref'], async (c) => {
   const p = await resolveProject(c.req.param('ref'));
   if (!p) return c.json({ error: 'project not found' }, 404);
   const b = await readBody(c);
   if (!b) return c.json({ error: 'invalid json body' }, 400);
+  const crewError = normalizeCrew(b, p.agents);
+  if (crewError) return c.json({ error: crewError }, 400);
   const r = await applyConfig(p, b);
-  // response shape unchanged (the bare project doc): warnings are surfaced by the granular routes
-  // below, which are the ones an orchestrator drives mid-session
-  return failed(r) ? c.json({ error: r.error }, r.status) : c.json(r.doc);
+  // The granular routes surface config warnings.
+  return failed(r) ? c.json({ error: r.error }, r.status) : c.json(withCrew(r.doc));
 });
 
 // ---------- granular config edits ----------
@@ -1763,8 +1779,11 @@ const renameOnCreate = (b: Record<string, unknown>, what: string, editRoute: str
 // the line and dropped both under a 200, and PATCH /pipeline {autoAdvance, charter, repos} did the
 // same. Every granular route runs this now, with the words it genuinely owns declared as applied.
 // `p` rides along so an echoed-unchanged field still passes (see notApplied).
-const granularDrops = (b: Record<string, unknown>, p: Project, applied: string[]): string | null =>
-  notApplied(b, PROJECT_GRANULAR_VOCAB, applied, p as unknown as Record<string, unknown>);
+function granularDrops(b: Record<string, unknown>, p: Project, applied: string[]): string | null {
+  const body = { ...b };
+  return normalizeCrew(body, p.agents)
+    ?? notApplied(body, PROJECT_GRANULAR_VOCAB, applied, p as unknown as Record<string, unknown>);
+}
 
 // readAgents/readPipeline report the index within the MERGED list, which means nothing to a caller
 // who addressed one entry by name. Re-label it with the thing they actually addressed.
@@ -1828,7 +1847,7 @@ const exposureLines = (px: ProjectProxy): string[] => [
 ];
 
 // Legacy stakeholder metadata remains editable for existing callers.
-api.post('/projects/:ref/stakeholders', async (c) => {
+api.on('POST', ['/orchestrators/:ref/stakeholders', '/projects/:ref/stakeholders'], async (c) => {
   const p = await resolveProject(c.req.param('ref'));
   if (!p) return c.json({ error: 'project not found' }, 404);
   const b = await readBody(c);
@@ -1860,7 +1879,7 @@ api.post('/projects/:ref/stakeholders', async (c) => {
   });
 });
 
-api.patch('/projects/:ref/stakeholders/:name', async (c) => {
+api.on('PATCH', ['/orchestrators/:ref/stakeholders/:name', '/projects/:ref/stakeholders/:name'], async (c) => {
   const p = await resolveProject(c.req.param('ref'));
   if (!p) return c.json({ error: 'project not found' }, 404);
   const name = c.req.param('name');
@@ -1910,7 +1929,7 @@ api.patch('/projects/:ref/stakeholders/:name', async (c) => {
   return c.json({ updated: rename ?? name, stakeholders: r.doc.stakeholders, warnings: [...pre, ...(note ? [note] : []), ...r.warnings] });
 });
 
-api.delete('/projects/:ref/stakeholders/:name', async (c) => {
+api.on('DELETE', ['/orchestrators/:ref/stakeholders/:name', '/projects/:ref/stakeholders/:name'], async (c) => {
   const p = await resolveProject(c.req.param('ref'));
   if (!p) return c.json({ error: 'project not found' }, 404);
   const name = c.req.param('name');
@@ -1926,7 +1945,7 @@ api.delete('/projects/:ref/stakeholders/:name', async (c) => {
   return c.json({ removed: name, stakeholders: r.doc.stakeholders, warnings: [...pre, ...r.warnings] });
 });
 
-api.post('/projects/:ref/agents', async (c) => {
+api.on('POST', ['/orchestrators/:ref/crew', '/projects/:ref/agents'], async (c) => {
   const p = await resolveProject(c.req.param('ref'));
   if (!p) return c.json({ error: 'project not found' }, 404);
   const b = await readBody(c);
@@ -1948,10 +1967,10 @@ api.post('/projects/:ref/agents', async (c) => {
   if (b.trigger !== undefined && b.trigger !== null) entry.trigger = b.trigger;
   const r = await applyConfig(p, { agents: [...current, entry] });
   if (failed(r)) return c.json({ error: relabel(r.error, current.length, `agent "${name}"`) }, r.status);
-  return c.json({ added: name, agents: r.doc.agents ?? [], warnings: r.warnings });
+  return c.json({ added: name, ...withCrew({ agents: r.doc.agents ?? [] }), warnings: r.warnings });
 });
 
-api.patch('/projects/:ref/agents/:name', async (c) => {
+api.on('PATCH', ['/orchestrators/:ref/crew/:name', '/projects/:ref/agents/:name'], async (c) => {
   const p = await resolveProject(c.req.param('ref'));
   if (!p) return c.json({ error: 'project not found' }, 404);
   const name = c.req.param('name');
@@ -2002,10 +2021,10 @@ api.patch('/projects/:ref/agents/:name', async (c) => {
   }
   const r = await applyConfig(p, patch);
   if (failed(r)) return c.json({ error: relabel(r.error, i, `agent "${name}"`) }, r.status);
-  return c.json({ updated: rename ?? name, agents: r.doc.agents ?? [], warnings: [...pre, ...r.warnings] });
+  return c.json({ updated: rename ?? name, ...withCrew({ agents: r.doc.agents ?? [] }), warnings: [...pre, ...r.warnings] });
 });
 
-api.delete('/projects/:ref/agents/:name', async (c) => {
+api.on('DELETE', ['/orchestrators/:ref/crew/:name', '/projects/:ref/agents/:name'], async (c) => {
   const p = await resolveProject(c.req.param('ref'));
   if (!p) return c.json({ error: 'project not found' }, 404);
   const name = c.req.param('name');
@@ -2018,10 +2037,10 @@ api.delete('/projects/:ref/agents/:name', async (c) => {
   if (open.length) pre.push(`${open.length} open task(s) are still assigned to "${name}" (${open.join(', ')}) — removing the registry entry does not touch them, so reassign or close them`);
   const r = await applyConfig(p, { agents: current.filter((a) => a.name !== name) });
   if (failed(r)) return c.json({ error: r.error }, r.status);
-  return c.json({ removed: name, agents: r.doc.agents ?? [], warnings: [...pre, ...r.warnings] });
+  return c.json({ removed: name, ...withCrew({ agents: r.doc.agents ?? [] }), warnings: [...pre, ...r.warnings] });
 });
 
-api.post('/projects/:ref/pipeline/lanes', async (c) => {
+api.on('POST', ['/orchestrators/:ref/pipeline/lanes', '/projects/:ref/pipeline/lanes'], async (c) => {
   const p = await resolveProject(c.req.param('ref'));
   if (!p) return c.json({ error: 'project not found' }, 404);
   const b = await readBody(c);
@@ -2047,7 +2066,7 @@ api.post('/projects/:ref/pipeline/lanes', async (c) => {
   return c.json({ added: lane, pipeline: r.doc.pipeline, warnings: [...pre, ...r.warnings] });
 });
 
-api.patch('/projects/:ref/pipeline/lanes/:lane', async (c) => {
+api.on('PATCH', ['/orchestrators/:ref/pipeline/lanes/:lane', '/projects/:ref/pipeline/lanes/:lane'], async (c) => {
   const p = await resolveProject(c.req.param('ref'));
   if (!p) return c.json({ error: 'project not found' }, 404);
   const lane = c.req.param('lane');
@@ -2094,7 +2113,7 @@ api.patch('/projects/:ref/pipeline/lanes/:lane', async (c) => {
   return c.json({ updated: rename ?? lane, pipeline: r.doc.pipeline, warnings: [...pre, ...r.warnings] });
 });
 
-api.delete('/projects/:ref/pipeline/lanes/:lane', async (c) => {
+api.on('DELETE', ['/orchestrators/:ref/pipeline/lanes/:lane', '/projects/:ref/pipeline/lanes/:lane'], async (c) => {
   const p = await resolveProject(c.req.param('ref'));
   if (!p) return c.json({ error: 'project not found' }, 404);
   const lane = c.req.param('lane');
@@ -2125,7 +2144,7 @@ api.delete('/projects/:ref/pipeline/lanes/:lane', async (c) => {
 // autoAdvance on its own. The wholesale readPipeline REQUIRES `reviews` (an omitted array would
 // silently wipe the lane list, so it 400s instead), which means there was no way to flip this one
 // boolean without resending every lane from memory.
-api.patch('/projects/:ref/pipeline', async (c) => {
+api.on('PATCH', ['/orchestrators/:ref/pipeline', '/projects/:ref/pipeline'], async (c) => {
   const p = await resolveProject(c.req.param('ref'));
   if (!p) return c.json({ error: 'project not found' }, 404);
   const cur = p.pipeline;
@@ -2151,7 +2170,7 @@ api.patch('/projects/:ref/pipeline', async (c) => {
 // prose an agent reads before working, and giving it sections or ids would invent a schema no reader
 // honours plus a migration for every charter already written. What makes appending safe is not
 // structure, it is never having to resend the existing 3KB: the caller sends only the new line.
-api.post('/projects/:ref/charter/append', async (c) => {
+api.on('POST', ['/orchestrators/:ref/charter/append', '/projects/:ref/charter/append'], async (c) => {
   const p = await resolveProject(c.req.param('ref'));
   if (!p) return c.json({ error: 'project not found' }, 404);
   const b = await readBody(c);
@@ -2175,7 +2194,7 @@ api.post('/projects/:ref/charter/append', async (c) => {
 // Edit a configured share WITHOUT touching `enabled`. Flipping the share on or off is a separate
 // route on purpose: publishing a dev server to anyone with the link must never be a side effect of
 // fixing a path pattern.
-api.patch('/projects/:ref/proxy', async (c) => {
+api.on('PATCH', ['/orchestrators/:ref/proxy', '/projects/:ref/proxy'], async (c) => {
   const p = await resolveProject(c.req.param('ref'));
   if (!p) return c.json({ error: 'project not found' }, 404);
   const cur = p.proxy;
@@ -2211,7 +2230,7 @@ api.patch('/projects/:ref/proxy', async (c) => {
 // The one route that publishes or withdraws the share, and it does nothing else. Enabling requires
 // the prefix echoed back, because "anyone with this link reaches my dev server" is a decision a
 // human should make with the URL in front of them, not a boolean riding along in a config payload.
-api.patch('/projects/:ref/proxy/enabled', async (c) => {
+api.on('PATCH', ['/orchestrators/:ref/proxy/enabled', '/projects/:ref/proxy/enabled'], async (c) => {
   const p = await resolveProject(c.req.param('ref'));
   if (!p) return c.json({ error: 'project not found' }, 404);
   const cur = p.proxy;
@@ -2274,7 +2293,7 @@ const redactPublished = (rs: PublishedRoute[] | undefined) =>
 // out of a PATCH is untouched, so echoing this body back can never repoint, widen or withdraw a live
 // share by accident, and the internal target never lands on a new payload for a model to read
 // (FB-89). The share has two doors of its own and they ask for confirmation, which is the point.
-api.get('/projects/:ref', async (c) => {
+api.on('GET', ['/orchestrators/:ref', '/projects/:ref'], async (c) => {
   const p = await resolveProject(c.req.param('ref'));
   if (!p) return c.json({ error: 'project not found' }, 404);
   return c.json({
@@ -2286,11 +2305,11 @@ api.get('/projects/:ref', async (c) => {
     ...(p.t3 ? { t3: p.t3 } : {}),
     ...(p.t3ThreadId ? { t3ThreadId: p.t3ThreadId, t3Link: p.t3Link ?? null } : {}),
     ...(p.pipeline ? { pipeline: p.pipeline } : {}),
-    ...(p.agents ? { agents: p.agents } : {}),
+    ...(p.agents ? withCrew({ agents: p.agents }) : {}),
   });
 });
 
-api.get('/projects/:ref/context', async (c) => {
+api.on('GET', ['/orchestrators/:ref/context', '/projects/:ref/context'], async (c) => {
   const p = await resolveProject(c.req.param('ref'));
   if (!p) return c.json({ error: 'project not found' }, 404);
   // pipeline was missing here, which meant the only read path for the review lanes was the project
@@ -2308,14 +2327,14 @@ api.get('/projects/:ref/context', async (c) => {
     // is archived and keeps history plus that pipe.
     linearUrl: p.linearUrl ?? null,
     t3: p.t3 ?? null, t3ThreadId: p.t3ThreadId ?? null, t3Link: p.t3Link ?? null,
-    pipeline: p.pipeline ?? null, agents: p.agents ?? [], proxy: redactProxy(p.proxy),
+    pipeline: p.pipeline ?? null, ...withCrew({ agents: p.agents ?? [] }), proxy: redactProxy(p.proxy),
     proxyPublished: redactPublished(p.proxyPublished),
     // this is the read every agent takes before working, so it is the right place to learn the work
     // is over. Normalised to null like the list, and archiveReason rides along because "archived"
     // with no reason tells an agent to stop without telling it what happened.
     archivedAt: p.archivedAt ?? null, archiveReason: p.archiveReason ?? null,
     archivedOpenRows: p.archivedOpenRows ?? null,
-    configured: { pipeline: p.pipeline !== undefined, agents: p.agents !== undefined, proxy: p.proxy !== undefined },
+    configured: { pipeline: p.pipeline !== undefined, agents: p.agents !== undefined, crew: p.agents !== undefined, proxy: p.proxy !== undefined },
   });
 });
 
@@ -2323,7 +2342,7 @@ api.get('/projects/:ref/context', async (c) => {
 // Deliberately its own endpoint rather than a flag on /context: a flag is one careless caller away
 // from putting the target back on a model-visible payload, whereas a separate path has to be asked
 // for by name. Nothing in apps/gabbar calls it.
-api.get('/projects/:ref/proxy', async (c) => {
+api.on('GET', ['/orchestrators/:ref/proxy', '/projects/:ref/proxy'], async (c) => {
   const p = await resolveProject(c.req.param('ref'));
   if (!p) return c.json({ error: 'project not found' }, 404);
   if (!p.proxy) return c.json({ configured: false, proxy: null, proxyPublished: p.proxyPublished ?? [] });
@@ -2337,11 +2356,12 @@ api.get('/projects/:ref/proxy', async (c) => {
   });
 });
 
-api.get('/projects/:ref/events', async (c) => {
+api.on('GET', ['/orchestrators/:ref/events', '/projects/:ref/events'], async (c) => {
   const p = await resolveProject(c.req.param('ref'));
   if (!p) return c.json({ error: 'project not found' }, 404);
   const limit = Math.min(Math.max(Number(c.req.query('limit')) || 20, 1), 50);
-  return c.json(await Events.find({ projectId: p._id }).sort({ at: -1 }).limit(limit).toArray());
+  const events = await Events.find({ projectId: p._id }).sort({ at: -1 }).limit(limit).toArray();
+  return c.json(events.map(event => ({ ...event, orchestratorId: event.projectId })));
 });
 
 // ---------- board (capability URL) ----------
@@ -3618,14 +3638,14 @@ function inboxArgs(c: Context): { cursor: string | null; waitMs: number } | stri
 // arm the wait below with the nextCursor it hands back. Doing it in that order is also what keeps a
 // row the orchestrator files itself (a chat item filed as feedback, per the charter) from ringing
 // its own doorbell a moment later.
-api.get('/projects/:ref/inbox', async (c) => {
+api.on('GET', ['/orchestrators/:ref/inbox', '/projects/:ref/inbox'], async (c) => {
   if (inboxIsRemote(c)) return c.json({ error: INBOX_REMOTE_ERROR }, 403);
   const p = await resolveProject(c.req.param('ref'));
   if (!p) return c.json({ error: 'project not found' }, 404);
   const args = inboxArgs(c);
   if (typeof args === 'string') return c.json({ error: args }, 400);
   const read = await readInbox(p, args.cursor);
-  return c.json({ woke: read.newSince.length > 0, project: p.prefix, at: new Date().toISOString(), cursor: args.cursor, ...read });
+  return c.json({ woke: read.newSince.length > 0, project: p.prefix, orchestrator: p.prefix, at: new Date().toISOString(), cursor: args.cursor, ...read });
 });
 
 // The doorbell itself. Holds until this project's inbox has something newer than `cursor`, then
@@ -3634,7 +3654,7 @@ api.get('/projects/:ref/inbox', async (c) => {
 // The intended caller is a background shell in the orchestrator session, and it is one line:
 //   curl -sN "http://localhost:4899/api/projects/DAR/inbox/wait?cursor=<nextCursor>"
 // Everything before the payload is whitespace, so the last line of that output is the answer.
-api.get('/projects/:ref/inbox/wait', async (c) => {
+api.on('GET', ['/orchestrators/:ref/inbox/wait', '/projects/:ref/inbox/wait'], async (c) => {
   if (inboxIsRemote(c)) return c.json({ error: INBOX_REMOTE_ERROR }, 403);
   const p = await resolveProject(c.req.param('ref'));
   if (!p) return c.json({ error: 'project not found' }, 404);
@@ -3680,6 +3700,7 @@ api.get('/projects/:ref/inbox/wait', async (c) => {
     await say(`\n${JSON.stringify({
       woke,
       project: p.prefix,
+      orchestrator: p.prefix,
       at: new Date().toISOString(),
       cursor,
       ...read,

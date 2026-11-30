@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Darbar · projects</title>
+<title>Darbar · orchestrators</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231c1c1c'/%3E%3Cpath fill-rule='evenodd' d='M8 7h8.5c5 0 7.5 3.8 7.5 9s-2.5 9-7.5 9H8V7zm4.5 4.5v9H16c2.6 0 3.7-1.7 3.7-4.5s-1.1-4.5-3.7-4.5h-3.5z' fill='%23d8ff7c'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -182,19 +182,19 @@
 <header class="masthead">
   <div class="mast-left">
     <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">D</span>Darbar</a>
-    <nav class="nav" aria-label="Console"><a href="/" aria-current="page">Projects</a><span class="dot" aria-hidden="true">·</span><a href="/inbox">Inbox</a></nav>
+    <nav class="nav" aria-label="Console"><a href="/" aria-current="page">Orchestrators</a><span class="dot" aria-hidden="true">·</span><a href="/inbox">Inbox</a></nav>
   </div>
   <span class="local" title="The console and full API are accessible only on this machine.">Local console</span>
 </header>
 <div class="shell">
   <main>
-    <div class="intro"><h1>Projects</h1></div>
+    <div class="intro"><h1>Orchestrators</h1></div>
     <div class="workspace">
       <section class="projects" aria-labelledby="active-title">
-        <div class="section-head"><h2 id="active-title">Active projects</h2><span id="active-count"></span></div>
+        <div class="section-head"><h2 id="active-title">Active orchestrators</h2><span id="active-count"></span></div>
         <div class="list" id="grid">
-          <div class="cols" hidden aria-hidden="true"><span>Rank</span><span>Project</span><span>Open</span><span>Feedback</span><span>Done</span><span>T3 context</span><span></span></div>
-          <div id="rows"><p class="empty" role="status">Loading projects…</p></div>
+          <div class="cols" hidden aria-hidden="true"><span>Rank</span><span>Orchestrator</span><span>Open</span><span>Feedback</span><span>Done</span><span>T3 context</span><span></span></div>
+          <div id="rows"><p class="empty" role="status">Loading orchestrators…</p></div>
         </div>
         <div id="archived"></div>
       </section>
@@ -234,7 +234,7 @@ function cardInner(p, i) {
     ? `<a class="project-link" href="${esc(p.linearUrl)}" target="_blank" rel="noopener" title="Open in Linear">Linear</a>`
     : '';
   const t3 = t3AppLink(p.t3Link);
-  const t3Link = t3 ? `<a class="context-link" href="${esc(t3)}" title="Open the project thread in T3">T3 ↗</a>` : '';
+  const t3Link = t3 ? `<a class="context-link" href="${esc(t3)}" title="Open the orchestrator thread in T3">T3 ↗</a>` : '';
   const t3Item = t3 ? `<a href="${esc(t3)}">Open in T3</a>` : '';
   const linearItem = p.linearUrl ? `<a href="${esc(p.linearUrl)}" target="_blank" rel="noopener">Open in Linear</a>` : '';
   const shareItem = `<a href="${esc(p.boardUrl)}" target="_blank" rel="noopener">Share link</a>`;
@@ -259,7 +259,7 @@ function cardInner(p, i) {
       <div class="card-menu" hidden>${t3Item}${linearItem}${inboxItem}${shareItem}<button type="button" data-action="open-archive">Archive</button></div>
       <div class="archive-panel" hidden>
         <label class="archive-label" for="reason-${esc(p.prefix)}">Reason (optional)</label>
-        <input type="text" class="archive-reason" id="reason-${esc(p.prefix)}" placeholder="Why are you archiving this project?">
+        <input type="text" class="archive-reason" id="reason-${esc(p.prefix)}" placeholder="Why are you archiving this orchestrator?">
         <div class="archive-panel-actions">
           <button type="button" class="btn-confirm" data-action="confirm-archive">Confirm archive</button>
           <button type="button" data-action="cancel-archive">Cancel</button>
@@ -278,7 +278,7 @@ function archCardHtml(p) {
         <div class="meta">${dateStr ? esc(dateStr) : 'Archived'}</div>
         <div class="reason" title="${esc(p.archiveReason || '')}">${esc(p.archiveReason || '')}</div>
         <div class="openrows">${openRows}</div>
-        <button type="button" class="menu-trigger" data-action="toggle-menu" aria-haspopup="true" aria-expanded="false" aria-label="project actions">&#8943;</button>
+        <button type="button" class="menu-trigger" data-action="toggle-menu" aria-haspopup="true" aria-expanded="false" aria-label="orchestrator actions">&#8943;</button>
       </div>
       <div class="card-menu" hidden><a href="${esc(p.boardUrl)}" target="_blank" rel="noopener">Share link</a><button type="button" data-action="unarchive">Unarchive</button></div>
       <div class="card-error" hidden></div>
@@ -288,7 +288,7 @@ function archCardHtml(p) {
 function archivedSectionHtml(archived, open) {
   if (!archived.length) return '';
   return `<details class="arch-wrap"${open ? ' open' : ''}>
-      <summary>Archived projects (${archived.length})</summary>
+      <summary>Archived orchestrators (${archived.length})</summary>
       <div class="arch-list">${archived.map(archCardHtml).join('')}</div>
     </details>`;
 }
@@ -305,7 +305,7 @@ let live = [];
 let dragging = false;
 function LiveList({ items, empty }) {
   React.useLayoutEffect(updateContext, [items]);
-  if (!items.length) return h('p', { className: 'empty', role: 'status' }, empty || 'No active projects.');
+  if (!items.length) return h('p', { className: 'empty', role: 'status' }, empty || 'No active orchestrators.');
   return h(DragDropContext, { onDragStart, onDragEnd },
     h(Droppable, { droppableId: 'live' }, (dp) =>
       h('div', { ref: dp.innerRef, ...dp.droppableProps, className: 'rows' },
@@ -364,9 +364,9 @@ async function reload(opts) {
   opts = opts || {};
   const wasOpen = document.querySelector('details.arch-wrap')?.open ?? false;
   const r = await fetch('/api/projects?archived=all');
-  if (!r.ok) throw new Error(`Could not load projects (${r.status}).`);
+  if (!r.ok) throw new Error(`Could not load orchestrators (${r.status}).`);
   const list = await r.json();
-  if (!Array.isArray(list)) throw new Error('Could not load projects.');
+  if (!Array.isArray(list)) throw new Error('Could not load orchestrators.');
   render(list, wasOpen || !!opts.openArchived);
 }
 
@@ -593,7 +593,7 @@ async function pollHealth() {
 pollHealth();
 setInterval(pollHealth, 15000);
 
-reload().catch(err => drawLive(err.message || 'Could not load projects.'));
+reload().catch(err => drawLive(err.message || 'Could not load orchestrators.'));
 </script>
 </body>
 </html>

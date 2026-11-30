@@ -8,6 +8,9 @@ export type ReviewLane = { lane: string; label: string; manager: string };
 export type Pipeline = { autoAdvance: boolean; reviews: ReviewLane[] };
 
 // agent registry: brief = standing charter the orchestrator dispatches with; trigger = when-to-dispatch hint
+export type CrewMember = ProjectAgent;
+export type Crew = CrewMember[];
+
 export type ProjectAgent = { name: string; kind: 'lane-manager' | 'helper' | 'orchestrator'; brief: string; trigger?: string };
 
 // ---------- public path patterns ----------
@@ -144,6 +147,8 @@ export type PublishedRoute = { prefix: string; target: string; public: string[] 
 // DAR-323. Opt-in hand-off of new feedback to ONE T3 Code thread per project (apps/server/src/t3.ts).
 // `since` is stamped by the server when the flag first turns on, so rows filed earlier are never sent.
 export type ProjectT3 = { enabled: boolean; dir?: string; model?: string; since?: Date };
+
+export type Orchestrator = Project;
 
 export type Project = {
   _id?: ObjectId;

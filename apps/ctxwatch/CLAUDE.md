@@ -5,7 +5,7 @@ Per-thread context meter and auto handoff for T3 Code, for every agent and model
 - Enrollment: `/darbar-resume` and `/darbar-project-init` register the current T3 thread via the
   local `POST /api/ctx/enroll` route. Enrollment is stored by thread id in Mongo
   `ctxwatch_enrollments` and survives fresh provider sessions. Older watcher state does not imply enrollment.
-- Watched set per tick (`sweep.ts`): enrollments plus every non-archived project's `t3ThreadId`. A state doc whose thread is
+- Watched set per tick (`sweep.ts`): enrollments plus every non-archived orchestrator's `t3ThreadId`. A state doc whose thread is
   not watched (not in the set, opted out, skipped, archived, idle past the active window) gets its `NN% ·` prefix stripped
   once (`stripped: true`). `CTXWATCH=off` strips every prefix in one pass at start-up, then exits.
 - Usage and window: T3's own projection (`statev2.sqlite`, readonly), `provider_turns.payload.tokenUsage`

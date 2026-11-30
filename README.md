@@ -1,6 +1,6 @@
 # Darbar
 
-Mission control for agent-orchestrated projects. A self-hosted tracker with a human feedback
+Mission control for Darbar orchestrators. A self-hosted tracker with a human feedback
 pipe: live boards you can share by link, Slack intake, and MCP tools so agents read and write
 the same board you do.
 
@@ -35,7 +35,7 @@ bun run dev                   # server + proxy + gabbar + tunnel, in the foregro
 ```
 
 Open http://localhost:4899 — that is the console, and it is local-only by design. Create a
-project with the `darbar-project-init` skill, or `POST /api/projects`.
+orchestrator with the `darbar-project-init` skill, or `POST /api/orchestrators`.
 
 Mongo gets its **own** container on **27018** (db `mission_control`). Deliberately not shared
 with another stack's mongo on 27017.
@@ -93,5 +93,7 @@ most expensive one by accident, and each role carries only the tools it needs.
 | [docs/orchestrator-loop.md](docs/orchestrator-loop.md) | the wire-level reference an agent uses: routes, bodies, field allowlists, cold start |
 | [CLAUDE.md](CLAUDE.md) | conventions for agents working on this repo |
 
-The operating doctrine for RUNNING a project on a board (lifecycles, review lanes, token
+The operating doctrine for RUNNING an orchestrator on a board (lifecycles, review lanes, token
 economics) lives in the `darbar-project-init` skill, not here.
+
+The [v2 transition table](docs/architecture-v2.md#transition-aliases) lists the API, MCP and type aliases. Existing board share links keep working.

@@ -33,7 +33,7 @@ Each entry is a literal path starting with `/`:
 
 A leading `^`, a `.*`, a second `*`, or any character a URL path does not carry is
 refused by name, and the error spells out the form. Write patterns in the form above and
-never with a `^`: `PATCH /api/projects/:ref {proxy}` rejects an anchored entry outright,
+never with a `^`: `PATCH /api/orchestrators/:ref {proxy}` rejects an anchored entry outright,
 so `"public":["^/"]` 400s there with the rewrite spelled out in the message.
 
 Only the on-disk read path is lenient, and only so far. An `^`-anchored entry already in
@@ -51,7 +51,7 @@ Three more things the front door does, none of them configurable. A tunneled pat
 carrying an ENCODED separator (`%2f`/`%5c`) is refused outright, because our view of the
 path and the upstream's would otherwise disagree — `/assets/..%2fsecret` matches an
 `/assets/` prefix here and lands on `/secret` on a dev server that decodes before
-resolving `..`. `proxy.target` on the project config API must be a loopback address
+resolving `..`. `proxy.target` on the orchestrator config API must be a loopback address
 (`localhost`, `127.0.0.0/8`, `::1`, or an unspecified `0.0.0.0`/`::`), since the proxy is
 publicly reachable and anything else is an open relay onto a host that never agreed to be
 published. That check lives on that API and only there, because as stated above `POST /-/route`
@@ -59,8 +59,8 @@ validates nothing, so a route hand-added straight to the proxy may point anywher
 a local choice rather than a hole is the admin token and the endpoint being invisible through the
 tunnel. And the board payload at `/api/p/:capId` is itself public, so it reports
 `prefix`, `public`, `enabled` and `proxyPublished` but replaces the upstream with
-`targetRedacted: true` — the internal host:port is only on the local-only
-`/api/projects/:ref/context`.
+`targetRedacted: true`. Read the internal host and port locally at
+`/api/orchestrators/:ref/proxy`.
 
 ## Exposing a Vite dev server (HMR works through the tunnel)
 The proxy bridges WebSocket upgrades, so Vite's HMR socket survives the tunnel —
@@ -104,7 +104,7 @@ the same reason, which is what lets a dev server whose HMR URL carries a token c
 handshake.
 
 **Why forwarding is safe here is about what sits either side of it,** not about any check the
-upstream happens to run. A route created through the project config API must point at loopback, so
+upstream happens to run. A route created through the orchestrator config API must point at loopback, so
 the only thing an `Origin` decision is protecting is a dev server on this machine that the
 developer started and pointed the proxy at on purpose. In front of it, a tunneled request reaches
 only the paths that route's `public` list names. And every viewer holds the same unauthenticated
