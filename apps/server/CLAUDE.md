@@ -1,6 +1,6 @@
 # @darbar/server
 
-Hono API + SSE + boards. The server owns Mongo and stores reply drafts for the local inbox panel.
+Hono API + SSE + boards. The server owns Mongo and stores reply drafts for the local Desk panel.
 
 - `src/server.ts` — Bun.serve on `config.bindHost:config.port` (loopback). Serves
   `web/board.html` at `/p/:capId` (read per request, no restart for UI edits) and
@@ -11,7 +11,7 @@ Hono API + SSE + boards. The server owns Mongo and stores reply drafts for the l
 - `web/board.html` — single-file cypherpunk board (lime/ink/beige, JetBrains Mono).
   Every interpolation goes through `esc()`; attachment URLs through `safeUrl()`.
 
-## Slack inbox items (DAR-469)
+## Slack Desk items (DAR-469)
 
 `web/inbox.html` at `/inbox` shows one item per obligation across Needs you, Needs routing,
 With orchestrators, Waiting on others, and Done. Each item can link several source message
@@ -45,15 +45,15 @@ task to the survivor and rejects items tied to different tasks. Original item ID
 
 | Local API | Behavior |
 |---|---|
-| `GET /api/inbox/items` and `GET /api/inbox/items/:id` | Read items with source links and messages. The panel list uses `view=panel` for reply drafts. |
-| `PATCH /api/inbox/items/:id` | Mark done, reopen, undo or link existing work. |
-| `POST /api/inbox/items/:id/merge` and `/split-out` | Move sources. Saved moves resume at startup. |
-| `POST /api/inbox/items/:id/send` | Send to an orchestrator by prefix. An optional note is attributed to the orchestrator. |
-| `POST /api/inbox/items/:id/send-from-panel` | Send from the same-origin inbox panel with an optional note from Raj. |
-| `POST /api/inbox/items/:id/settle` | Apply an outcome and optionally save a Slack reply draft. |
-| `GET /api/inbox/gabbar` and `POST /api/inbox/gabbar` | Find an item by thread and record a Slack message from Gabbar. |
+| `GET /api/desk/items` and `GET /api/desk/items/:id` | Read items with source links and messages. The panel list uses `view=panel` for reply drafts. |
+| `PATCH /api/desk/items/:id` | Mark done, reopen, undo or link existing work. |
+| `POST /api/desk/items/:id/merge` and `/split-out` | Move sources. Saved moves resume at startup. |
+| `POST /api/desk/items/:id/send` | Send to an orchestrator by prefix. An optional note is attributed to the orchestrator. |
+| `POST /api/desk/items/:id/send-from-panel` | Send from the same-origin Desk panel with an optional note from Raj. |
+| `POST /api/desk/items/:id/settle` | Apply an outcome and optionally save a Slack reply draft. |
+| `GET /api/desk/gabbar` and `POST /api/desk/gabbar` | Find an item by thread and record a Slack message from Gabbar. |
 
-The inbox page and APIs refuse forwarded requests. The panel copies drafts and opens Slack
+The Desk page and APIs refuse forwarded requests. The panel copies drafts and opens Slack
 for Raj to send. Feedback tools support historical rows and review-lane findings.
 
 Statuses and types come from `@darbar/core`.

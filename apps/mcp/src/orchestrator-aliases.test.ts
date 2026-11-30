@@ -15,7 +15,12 @@ test('each new MCP name has one legacy alias with identical calls and results', 
   const client = new Client({ name: 'darbar-alias-test', version: '1.0.0' });
   const member = { name: 'builder', kind: 'helper', brief: 'Build tasks' };
   const crew = [member];
+  const id = "a".repeat(32);
   const aliases = [
+    ['list_items', 'list_desk_items', { orchestrator: 'TST' }],
+    ['get_item', 'get_desk_item', { id }],
+    ['send_item_to_orchestrator', 'send_desk_item_to_orchestrator', { id, orchestrator: 'TST' }],
+
     ['list_projects', 'list_orchestrators', { archived: 'all' }],
     ['create_project', 'create_orchestrator', { name: 'Fixture', prefix: 'TST', crew }],
     ['archive_project', 'archive_orchestrator', { orchestrator: 'TST' }],

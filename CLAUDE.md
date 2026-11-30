@@ -8,7 +8,7 @@ Mission control for Darbar orchestrators: live boards + human feedback pipe
 | Workspace | What | Entry |
 |---|---|---|
 | `apps/server` | Hono API + SSE + capability-URL boards on `127.0.0.1:4899` | `src/server.ts` |
-| `apps/gabbar` | Slack Socket Mode intake bot (creates or joins inbox items) | `src/bot.ts` |
+| `apps/gabbar` | Slack Socket Mode intake bot (creates or joins Desk items) | `src/bot.ts` |
 | `apps/proxy` | Dynamic front door on `127.0.0.1:4800`; the tunnel fronts ONLY this | `src/server.ts` |
 | `apps/ctxwatch` | T3 context meter: `NN% ·` title prefix, handoff + fresh resume at the threshold | `src/watcher.ts` |
 | `apps/mcp` | stdio MCP tools wrapping the API (spawned by Claude sessions) | `src/server.ts` |
@@ -35,14 +35,14 @@ routes.json) and is gitignored.
 
 ## Invariants (do not break)
 
-- **Gabbar is intake-only.** It creates or joins inbox items with verified Slack identity
+- **Gabbar is intake-only.** It creates or joins Desk items with verified Slack identity
   and confirms intake in the thread.
 - **Orchestrators receive tasks through item handoff.** Confident triage can route
   work from conversations Raj belongs to. Raj can also send an item with a note.
   Tasks carry a neutral summary and item ID. Orchestrators read the source evidence
-  and attributed notes through the local inbox API. Task transitions respect owner
+  and attributed notes through the local Desk API. Task transitions respect owner
   closure and clarification.
-- **Raj sends Slack replies.** The inbox panel saves drafts, copies the text, and
+- **Raj sends Slack replies.** The Desk panel saves drafts, copies the text, and
   opens the Slack thread. Raj pastes and sends in Slack.
 - **Nothing binds beyond loopback.** Outside traffic comes through the tunnel -> proxy,
   and the proxy's per-route `public` regex list defines the exposed surface

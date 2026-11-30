@@ -1292,15 +1292,16 @@ configureSlackInbox({
   ).toArray()).flatMap((f) => (f.slack ? [{ channel: f.slack.channel, ts: f.slack.ts }] : [])),
 });
 const SLACK_INBOX_LOCAL = 'the Slack inbox is local only';
-api.use('/inbox/items', async (c, next) => {
+const desk = new Hono();
+desk.use('/items', async (c, next) => {
   if (c.req.header('x-forwarded-host') !== undefined) return c.json({ error: SLACK_INBOX_LOCAL }, 403);
   await next();
 });
-api.use('/inbox/items/*', async (c, next) => {
+desk.use('/items/*', async (c, next) => {
   if (c.req.header('x-forwarded-host') !== undefined) return c.json({ error: SLACK_INBOX_LOCAL }, 403);
   await next();
 });
-api.get('/inbox/items', async c => {
+desk.get('/items', async c => {
   const status = slackInboxStatus();
   const ref = c.req.query('project');
   const project = ref ? await resolveProject(ref) : null;
@@ -1308,7 +1309,7 @@ api.get('/inbox/items', async c => {
   const result = await listInboxItems(project?.prefix ?? null, c.req.query('view') === 'panel');
   return c.json({ ...result, status, names: inboxMentionNames(result.items.flatMap(i => i.messages)) });
 });
-api.patch('/inbox/items/:id', async c => {
+desk.patch('/items/:id', async c => {
   const id = c.req.param('id');
   if (!ITEM_ID.test(id)) return c.json({ error: 'malformed item id' }, 400);
   const body = await readBody(c);
@@ -1322,7 +1323,7 @@ api.patch('/inbox/items/:id', async c => {
   return c.json(result.item);
 });
 for (const [kind, route, key] of [['merge', 'merge', 'targetId'], ['split', 'split-out', 'sourceId']] as const) {
-  api.post(`/inbox/items/:id/${route}`, async c => {
+  desk.post(`/items/:id/${route}`, async c => {
     const id = c.req.param('id');
     const body = await readBody(c);
     const ref = str(body?.[key]);
@@ -1332,7 +1333,7 @@ for (const [kind, route, key] of [['merge', 'merge', 'targetId'], ['split', 'spl
     return c.json({ id: result.id });
   });
 }
-api.get('/inbox/items/:id', async c => {
+desk.get('/items/:id', async c => {
   const id = c.req.param('id');
   if (!ITEM_ID.test(id)) return c.json({ error: 'malformed item id' }, 400);
   const item = await getInboxItem(id);
@@ -1352,12 +1353,12 @@ async function sendInboxItem(c: Context, author: 'owner' | 'orchestrator') {
   if (result.status !== 200) return c.json({ error: result.error }, result.status);
   return c.json({ taskRef: result.taskRef, idempotent: result.idempotent });
 }
-api.post('/inbox/items/:id/send', c => sendInboxItem(c, 'orchestrator'));
-api.post('/inbox/items/:id/send-from-panel', c => {
+desk.post('/items/:id/send', c => sendInboxItem(c, 'orchestrator'));
+desk.post('/items/:id/send-from-panel', c => {
   if (c.req.header('sec-fetch-site') !== 'same-origin') return c.json({ error: 'Use the local inbox panel' }, 403);
   return sendInboxItem(c, 'owner');
 });
-api.post('/inbox/items/:id/settle', async c => {
+desk.post('/items/:id/settle', async c => {
   const id = c.req.param('id');
   const body = await readBody(c);
   if (!ITEM_ID.test(id) || !body) return c.json({ error: 'Expected valid item id and JSON body' }, 400);
@@ -1370,7 +1371,7 @@ api.post('/inbox/items/:id/settle', async c => {
 });
 const slackChannelId = /^[CDG][A-Z0-9]+$/;
 const slackMessageTs = /^\d+\.\d{6}$/;
-api.get('/inbox/gabbar', async c => {
+desk.get('/gabbar', async c => {
   if (c.req.header('x-forwarded-host') !== undefined) return c.json({ error: SLACK_INBOX_LOCAL }, 403);
   const channel = c.req.query('channel') ?? '';
   const ts = c.req.query('ts') ?? '';
@@ -1378,7 +1379,7 @@ api.get('/inbox/gabbar', async c => {
   const item = await gabbarThreadItem(channel, ts);
   return item ? c.json({ id: item._id }) : c.json({ error: 'Item not found' }, 404);
 });
-api.post('/inbox/gabbar', async c => {
+desk.post('/gabbar', async c => {
   if (c.req.header('x-forwarded-host') !== undefined) return c.json({ error: SLACK_INBOX_LOCAL }, 403);
   const body = await readBody(c);
   if (!body) return c.json({ error: 'body must be a JSON object' }, 400);
@@ -1400,6 +1401,9 @@ api.post('/inbox/gabbar', async c => {
     text, attachments, summary: (str(body.summary)?.trim() ?? '').slice(0, 500),
   }));
 });
+
+api.route('/desk', desk);
+api.route('/inbox', desk);
 
 api.get('/slack-inbox', async (c) => {
   if (c.req.header('x-forwarded-host')) return c.json({ error: SLACK_INBOX_LOCAL }, 403);
