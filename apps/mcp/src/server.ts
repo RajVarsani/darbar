@@ -406,6 +406,8 @@ const MEMORY_TYPE = z.enum(['decision', 'gotcha', 'person', 'service', 'repo', '
 
 server.tool('remember', 'Write to the memory graph: create or update ONE node, and optionally link it to nodes that already exist. DEDUPES BY SLUG (lowercase-kebab of the name) within the project scope (or the global scope when project is omitted): calling this again for a node you already remembered does NOT overwrite it, it APPENDS your new observations to the ones already there and leaves the rest of the node untouched, exactly like the reference MCP memory server\'s entity/observation model. This is the only write door for a node\'s content; there is no edit or delete anywhere in this API. `type` is REQUIRED the first time you remember a node; on a node that already exists you may OMIT it and the existing type is kept — but sending a DIFFERENT type than what is already stored is refused with a 409 naming the existing type and slug, never silently changed. Node types: decision, gotcha, person, service, repo, project, preference, reference (reference is for a URL/dashboard/ticket — a settled pointer, not a decision). `edges` link this node to OTHER nodes that must already exist (created by an earlier remember call): a `to` name resolves in YOUR scope first (the project you passed, if any), then the global scope, preferring a project match over a same-slug global one — a global caller only ever finds global nodes, never a project-only one — and a name not found in either is a 404 telling you to remember it first, nothing here silently creates a stub on the other end. Each edge is upserted: sending the same (to, relation) pair again NEVER erases what is already stored — with no `source` it keeps the one already there, and `confidence` only ever moves up, never down; every source it is ever given is kept in history. An observation whose text exactly matches one already on the node is silently skipped, not appended a second time. `SUPERSEDES` is a reserved relation name written only by the supersede tool and is refused here. There is no LLM in this path: you name the entity, the type and the relation, and the store holds exactly what you send.',
   {
+    source: z.enum(['owner', 'extracted']).optional(),
+    trust: z.enum(['verified', 'observed']).optional(),
     node: z.object({
       name: z.string().describe('the entity\'s name, up to 200 chars; slugified (lowercase-kebab, ascii-folded) for dedup, so "Billing flag precedence" and "billing-flag-precedence" address the same node, and so do "Cafe" and "Café" — the fold is on purpose'),
       type: MEMORY_TYPE.optional().describe('required when this node does not exist yet; optional (and ignored in favor of the stored type) once it does — a different type than what is stored is a 409, not a silent change'),
@@ -426,6 +428,7 @@ server.tool('remember', 'Write to the memory graph: create or update ONE node, a
 
 server.tool('recall', 'Search the memory graph: $text-match node names and observations against `q`, then walk outward along edges (either direction — a hub node surfaces what points AT it, not just what it points to) up to `hops` deep (1 or 2, default 1), and return the node names + observations + the edges actually walked — not the whole graph, not full bodies of everything reachable. Only CURRENTLY VALID edges are walked by default (a superseded one is invisible here, on purpose), and a node that was itself superseded (via the supersede tool\'s `nodeName` form) is excluded by default too, its replacement is the thing you want; pass `asOf` to see the graph as it stood at a past moment instead, which a since-superseded edge or node can still answer for, or `includeSuperseded: true` to see a stale node anyway, with `supersededBy` filled in so you can follow it. Results are ranked by text-match score first, then by how many hops away a related node is, capped at `limit` primary matches (default 20, max 50). Scope with `project` to search one project\'s memory plus anything global; omit it to search the global scope only. `type` narrows the PRIMARY text match to one node type (decision, gotcha, person, service, repo, project, preference, reference) — nodes reached by a walked edge are returned regardless of their type.',
   {
+    trust: z.enum(['all','verified','observed']).optional(),
     q: z.string().describe('search text, matched against node names and every observation ever recorded on them'),
     project: z.string().optional().describe('prefix, name, or capId; omit to search only the global scope'),
     type: MEMORY_TYPE.optional(),
@@ -434,8 +437,9 @@ server.tool('recall', 'Search the memory graph: $text-match node names and obser
     limit: z.number().int().min(1).max(50).optional().describe('max PRIMARY text-match nodes to rank and walk from; default 20, max 50'),
     includeSuperseded: z.boolean().optional().describe('include nodes that were superseded (nodeName form of the supersede tool); default false. Returned nodes carry `supersededBy` when this is on'),
   },
-  ({ q, project, type, hops, asOf, limit, includeSuperseded }) => {
+  ({ q, trust, project, type, hops, asOf, limit, includeSuperseded }) => {
     const qs = new URLSearchParams({ q });
+    if (trust) qs.set('trust', trust);
     if (project) qs.set('project', project);
     if (type) qs.set('type', type);
     if (hops) qs.set('hops', String(hops));

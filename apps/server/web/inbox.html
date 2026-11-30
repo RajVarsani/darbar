@@ -55,17 +55,12 @@
     background:var(--surface);border-inline:1px solid var(--line);border-bottom:1px solid var(--line);font:500 11px/1.4 var(--mono);color:var(--muted)}
   .strip strong{color:var(--ink);font-weight:700}
   .coverage{min-width:0}
-  .backfill{display:grid;grid-template-columns:auto 96px;align-items:center;gap:8px;white-space:nowrap}
-  .meter{position:relative;height:4px;border-radius:1px;background:#dfdfd3;overflow:hidden}
-  .meter i{display:block;width:var(--level);height:100%;background:var(--green);transition:width .4s ease}
+  .backfill{white-space:nowrap}
   .notice{padding:8px 12px;border-inline:1px solid var(--line);border-bottom:1px solid var(--line);font-size:12px}
   .notice.warn{background:var(--warn-bg);color:var(--warn)}
   .notice.bad{background:var(--danger-bg);color:var(--danger)}
 
   .intro-tools{display:grid;grid-auto-flow:column;align-items:center;justify-content:end;gap:14px}
-  .history{min-height:32px;padding:5px 9px;border:1px solid var(--line);border-radius:4px;background:var(--surface);color:var(--ink);font:600 11px/1.2 var(--mono);white-space:nowrap}
-  .history:hover{background:var(--tint)}
-  .history .n{margin-left:5px;color:var(--muted)}
   .undo{position:fixed;inset:auto var(--edge) max(18px,env(safe-area-inset-bottom)) auto;z-index:10;display:grid;grid-auto-flow:column;align-items:center;gap:14px;max-width:calc(100vw - 2 * var(--edge));padding:6px 8px 6px 12px;border:1px solid var(--dark-line);border-radius:5px;background:var(--dark);color:var(--dark-text);font-size:13px}
   .undo button{padding:5px 9px;border:0;border-radius:3px;background:var(--lime);color:var(--ink);font-weight:700}
   .filters{display:grid;grid-template-columns:auto minmax(150px,220px) minmax(160px,300px);gap:10px;align-items:center;justify-content:start;padding:10px 0 12px}
@@ -79,7 +74,7 @@
   .field:focus-visible{outline-offset:0;border-color:var(--green)}
 
   .board{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(12px,1.6vw,20px);align-items:start}
-  .board[data-scope="done"]{grid-template-columns:minmax(0,1fr)}
+  .col[data-col="done"]{grid-column:1/-1}
   .col[data-col="done"] .col-head{border-top-color:var(--line);background:var(--tint)}
   .col[data-col="done"] .cards{grid-template-columns:repeat(2,minmax(0,1fr))}
   .col[data-col="done"] .empty{grid-column:1/-1}
@@ -88,13 +83,10 @@
     border-inline:1px solid var(--line);border-bottom:1px solid var(--line)}
   .col-head h2{font:700 12px/1.3 var(--mono)}
   .col-head .count{display:inline-block;min-width:23px;padding:2px 5px;border-radius:3px;text-align:center;font:600 11px/1.3 var(--mono);color:var(--muted)}
-  .col[data-col="needs_reply"] .count.has{background:var(--lime);color:var(--ink)}
+  .col[data-col="needs_you"] .count.has{background:var(--lime);color:var(--ink)}
   .col{scroll-margin-top:52px}
-  .col-sub{padding:5px 12px;border-inline:1px solid var(--line);background:var(--tint);font:500 10px/1.3 var(--mono);color:var(--quiet)}
   .cards{display:grid;gap:8px;padding-top:8px}
   .empty{padding:20px 12px;border:1px dashed var(--line);border-radius:4px;color:var(--muted);font-size:13px;text-align:center}
-  .skeleton{height:118px;border:1px solid var(--line);border-radius:4px;background:linear-gradient(90deg,var(--surface),var(--tint),var(--surface));background-size:200% 100%;animation:shimmer 1.4s linear infinite}
-  @keyframes shimmer{to{background-position:-200% 0}}
 
   .card{position:relative;display:grid;gap:6px;padding:10px 12px 11px;border:1px solid var(--line);border-radius:4px;background:var(--surface);
     transition:border-color .15s,background-color .15s,box-shadow .15s}
@@ -107,22 +99,15 @@
   .open::after{content:'';position:absolute;inset:0;border-radius:4px}
   .open:focus-visible::after{outline:2px solid var(--green);outline-offset:-2px}
   .card:hover .open{text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--line)}
-  .snippet{display:grid;grid-template-columns:fit-content(40%) minmax(0,1fr);gap:6px;align-items:baseline;font-size:12px;color:var(--muted)}
-  .snippet .txt{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
-  .from{min-width:0;font:600 10px/1.3 var(--mono);color:var(--quiet);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .via{display:inline-block;padding:1px 5px;border-radius:3px;font:700 9px/1.4 var(--mono);white-space:nowrap}
   .via.raj{background:var(--ink);color:var(--lime)}
   .via.gabbar{background:var(--lime-pale);color:var(--green);border:1px solid #c6dca0}
   /* flex-wrap: chips are content-sized, which a grid track cannot wrap */
   .card-foot,.chips{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;min-width:0}
-  .meta{font:500 10px/1.3 var(--mono);color:var(--quiet);white-space:nowrap}
   .chip{position:relative;z-index:2;display:inline-block;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;padding:1px 5px;border:1px solid var(--line);border-radius:3px;font:600 10px/1.4 var(--mono);color:var(--green);
     text-decoration:none;white-space:nowrap;background:var(--surface);transition:border-color .15s,background-color .15s}
   a.chip:hover{border-color:var(--green);background:var(--lime-pale)}
-  .chip.reason{color:var(--quiet);background:var(--tint);border-color:transparent}
   .why{min-width:0;font:500 11px/1.35 var(--mono);color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .why b{font-weight:700;color:var(--green)}
-  .chip.untriaged{color:var(--quiet);background:none;border-style:dashed;font-weight:500}
 
   .scrim{position:fixed;inset:0;z-index:20;background:#20261f33;opacity:0;pointer-events:none;transition:opacity .2s}
   .scrim.on{opacity:1;pointer-events:auto}
@@ -137,8 +122,9 @@
   .close{grid-column:2;grid-row:1/span 2;display:grid;place-items:center;width:32px;height:32px;padding:0;border:1px solid var(--line);border-radius:4px;background:var(--surface);font:700 16px/1 var(--mono);transition:background-color .15s}
   .close:hover{background:var(--tint)}
   .panel-tools{display:grid;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line);background:var(--surface)}
-  .related{display:grid;gap:4px;font:600 10px/1.2 var(--mono);color:var(--muted)}
-  .related .field{height:32px}
+  .panel-tools{max-height:54vh;overflow:auto}
+  #p-grouping summary{cursor:pointer;font-size:12px;color:var(--green)}
+  #p-grouping form{margin-top:8px}
   .actions{display:grid;grid-auto-flow:column;justify-content:start;gap:8px}
   .btn{display:inline-grid;place-items:center;padding:6px 11px;border:1px solid var(--line);border-radius:4px;background:var(--surface);font-size:13px;font-weight:500;text-decoration:none;transition:background-color .15s,border-color .15s}
   .btn:hover{background:var(--tint)}
@@ -164,12 +150,9 @@
   .msg-head time{justify-self:end;font:500 10px/1.3 var(--mono);color:var(--quiet)}
   .msg-text{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}
   .more{font:500 10px/1.3 var(--mono);color:var(--quiet);text-align:center;padding:4px}
-  .off{display:grid;gap:8px;max-width:560px;padding:22px;border:1px solid var(--line);border-top:2px solid var(--ink);border-radius:0 0 4px 4px;background:var(--surface)}
-  .off h2{font-size:18px;font-weight:600}
   html.locked{overflow:hidden}
   .jump{display:none}
   .notice span{display:block}
-  .off code{font:600 12px/1.4 var(--mono);background:var(--tint);padding:1px 4px;border-radius:3px}
 
   @media(max-width:1050px){.filters{grid-template-columns:1fr 1fr}.seg{grid-column:1/-1;justify-content:start;overflow-x:auto}}
   @media(max-width:700px){
@@ -198,12 +181,10 @@
       <h1>Slack inbox</h1>
       <div class="intro-tools">
         <div class="sync" id="sync" role="status"><i class="signal idle" aria-hidden="true"></i><span>Loading…</span></div>
-        <button type="button" class="history" id="history" aria-controls="board" hidden><span>Done history</span><span class="n"></span></button>
       </div>
     </div>
-    <div id="off" hidden></div>
     <div id="live">
-      <div class="strip"><span class="backfill" id="backfill" hidden></span></div>
+      <div class="strip"><span class="coverage" id="coverage"></span><span class="backfill" id="backfill" hidden></span></div>
       <div id="notice" class="notice" role="alert" hidden></div>
       <div class="filters">
         <div class="seg" role="group" aria-label="Filter by kind" id="seg"></div>
@@ -211,7 +192,7 @@
         <input class="field" id="q" type="search" placeholder="Filter by person, channel or text" aria-label="Text filter" autocomplete="off">
       </div>
       <nav class="jump" id="jump" aria-label="Jump to column"></nav>
-      <div class="board" id="board" data-scope="open"></div>
+      <div class="board" id="board"></div>
     </div>
   </main>
 </div>
@@ -225,8 +206,18 @@
     <span class="sub" id="p-sub"></span>
   </div>
   <div class="panel-tools">
-    <label class="related" id="p-related" hidden>Slack sources<select class="field" id="p-source"></select></label>
-    <div class="actions"><a class="btn" id="p-slack" href="#">Open in Slack</a><button type="button" class="btn primary" id="p-done"></button></div>
+    <div class="actions"><button type="button" class="btn primary" id="p-done"></button></div>
+    <details id="p-grouping">
+      <summary>Edit grouping</summary>
+      <form class="send-form" id="p-merge">
+        <label>Merge into<select class="field" id="p-target"></select></label>
+        <button type="submit" class="btn">Merge</button>
+      </form>
+      <form class="send-form" id="p-split">
+        <label>Source to split<select class="field" id="p-source"></select></label>
+        <button type="submit" class="btn">Split out</button>
+      </form>
+    </details>
     <form class="link-form" id="p-form">
       <label>Project<select class="field" id="p-project"></select></label>
       <label>Task<input class="field" id="p-task" placeholder="e.g. DAR-12" autocomplete="off" spellcheck="false"></label>
@@ -235,7 +226,7 @@
     <form class="send-form" id="p-send">
       <label>Send to project<select class="field" id="p-send-project"></select></label>
       <button type="submit" class="btn" id="p-send-btn">Send</button>
-      <label class="send-note">Note<textarea class="field" id="p-send-note" rows="2" placeholder="Optional, sent with the ticket"></textarea></label>
+      <label class="send-note">Note<textarea class="field" id="p-send-note" rows="2" placeholder="Optional note"></textarea></label>
     </form>
     <p class="sent" id="p-sent" hidden></p>
     <div class="chips" id="p-chips"></div>
@@ -243,154 +234,23 @@
   </div>
   <div class="thread" id="p-thread" aria-label="Messages"></div>
 </aside>
-<script id="work-items">
-const WORK_STATES = { needs_reply: 'Needs reply', waiting: 'Waiting', done: 'Done' };
-const WORK_PRIORITY = { needs_reply: 0, waiting: 1, done: 2 };
-const newestFirst = (a, b) => Number(b.lastTs) - Number(a.lastTs) || a.id.localeCompare(b.id);
-
-function messageId(channel, ts) {
-  if (!channel || typeof ts !== 'string') return null;
-  const match = /^(\d+)\.(\d{1,6})$/.exec(ts);
-  return match ? `slack:${channel}:${match[1]}.${match[2].padEnd(6, '0')}` : null;
-}
-
-function sourceEvidence(source, records) {
-  const ticket = records[0];
-  const current = ticket.messages.findLast(m => !m.via) ?? ticket.messages.at(-1);
-  const root = messageId(ticket.channel, ticket.threadTs);
-  const latest = messageId(ticket.channel, ticket.lastTs);
-  const focus = messageId(ticket.channel, current?.ts);
-  const ids = new Set(root
-    ? [root, ...ticket.messages.map(m => messageId(ticket.channel, m.ts))].filter(Boolean)
-    : [latest].filter(Boolean));
-  const stable = records.every(t => t.workItemKey === ticket.workItemKey && t.workItemPermalink === ticket.workItemPermalink);
-  return { source, ticket, records, root, latest, focus, ids,
-    ref: stable ? ticket.workItemKey : null,
-    permalink: stable ? ticket.workItemPermalink : null,
-    blocked: !stable || records.some(t => t.workItemAmbiguous) };
-}
-
-function groupingCause(a, b) {
-  if (a.blocked || b.blocked || (a.ref && b.ref && a.ref !== b.ref)
-    || (a.permalink && b.permalink && a.permalink !== b.permalink)) return null;
-  if (a.root && b.root) {
-    if ([a.root, a.focus].some(id => b.ids.has(id)) || [b.root, b.focus].some(id => a.ids.has(id))) return 'sharedMessage';
-  } else {
-    const [stream, thread] = a.root ? [b, a] : [a, b];
-    // Only the current DM topic can overlap a thread. Earlier DM messages belong to other asks.
-    if (thread.root && thread.ids.has(stream.latest) && thread.ids.has(stream.focus)) return 'dmOverlap';
-  }
-  if ((a.permalink && (b.permalink === a.permalink || b.ids.has(a.permalink)))
-    || (b.permalink && a.ids.has(b.permalink))) {
-    return a.ticket.workItemInherited || b.ticket.workItemInherited ? 'inheritedReference' : 'slackPermalink';
-  }
-  if (a.ref && a.ref === b.ref) {
-    return a.ticket.workItemInherited || b.ticket.workItemInherited ? 'inheritedReference' : 'currentReference';
-  }
-  return null;
-}
-
-function groupWorkItems(tickets, reductions = {}) {
-  const bySource = new Map();
-  const count = (cause, amount = 1) => { reductions[cause] = (reductions[cause] || 0) + amount; };
-  for (const t of tickets) {
-    const anchor = t.threadTs;
-    const source = (anchor ? messageId(t.channel, anchor) : t.channel && `stream:${t.channel}`) || `ticket:${t.id}`;
-    if (!bySource.has(source)) bySource.set(source, []);
-    bySource.get(source).push(t);
-  }
-
-  const sources = [...bySource].map(([source, records]) => {
-    // For the same Slack target the latest snapshot wins. A manual override wins ties.
-    records.sort((a, b) => Number(b.lastTs) - Number(a.lastTs)
-      || Number(Boolean(b.override)) - Number(Boolean(a.override))
-      || WORK_PRIORITY[a.state] - WORK_PRIORITY[b.state] || a.id.localeCompare(b.id));
-    if (records.length > 1) count('sameTarget', records.length - 1);
-    return sourceEvidence(source, records);
-  }).sort((a, b) => a.source.localeCompare(b.source));
-
-  const links = new Map(sources.map(source => [source, new Map()]));
-  for (const [i, source] of sources.entries()) {
-    for (let j = i + 1; j < sources.length; j++) {
-      const other = sources[j];
-      const cause = groupingCause(source, other);
-      if (!cause) continue;
-      links.get(source).set(other, cause);
-      links.get(other).set(source, cause);
-    }
-  }
-
-  const visited = new Set();
-  const groups = [];
-  for (const source of sources) {
-    if (visited.has(source)) continue;
-    const component = [source];
-    visited.add(source);
-    for (const member of component) {
-      for (const neighbor of links.get(member).keys()) {
-        if (visited.has(neighbor)) continue;
-        visited.add(neighbor);
-        component.push(neighbor);
-      }
-    }
-    // A chain of matches can span separate asks. Each pair must have direct evidence.
-    if (component.every(member => links.get(member).size === component.length - 1)) {
-      for (const neighbor of component.slice(1)) count(links.get(source).get(neighbor));
-      groups.push(component);
-    } else {
-      for (const member of component) groups.push([member]);
-    }
-  }
-
-  const items = groups.map(group => {
-    const handles = group.map(source => source.ticket);
-    // Separate Slack targets can still owe separate replies. Closing one only closes that source.
-    handles.sort((a, b) => WORK_PRIORITY[a.state] - WORK_PRIORITY[b.state] || newestFirst(a, b));
-    const lead = handles[0];
-    const threads = group.flatMap(source => source.records);
-    threads.sort((a, b) => Number(b === lead) - Number(a === lead) || newestFirst(a, b));
-    return { key: group[0].source, sources: handles, threads, lead };
-  });
-  return items.sort((a, b) => newestFirst(a.lead, b.lead));
-}
-
-const workScope = item => item.lead.state === 'done' ? 'done' : 'open';
-
-function matchingWorkItems(items, accepts, query, scope) {
-  const q = query.trim().toLowerCase();
-  return items.filter(item => (!scope || workScope(item) === scope) && item.threads.some(t => accepts(t) && (!q ||
-    [t.title, t.channelName, ...t.participants.map(p => p.name), ...t.messages.map(m => m.text)].join('\n').toLowerCase().includes(q))));
-}
-</script>
 <script>
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const COLS = [
-  { key: 'needs_reply', label: 'Needs my reply', short: 'Reply', sub: 'Something is still asked of you, or you reopened it', empty: 'Nothing needs your reply.' },
-  { key: 'waiting', label: 'Waiting on them', short: 'Waiting', sub: 'You asked or answered; their move', empty: 'Nobody owes you a reply.' },
-  { key: 'done', label: 'Completed history', sub: 'Completed in the last 7 days', empty: 'Nothing done this week.' },
-];
-const isDmKind = t => t.channelKind === 'im' || t.channelKind === 'mpim';
-const FILTERS = [
-  { key: 'all', label: 'All kinds', test: () => true },
-  { key: 'dm', label: 'DMs', test: isDmKind },
-  { key: 'mention', label: 'Mentions', test: t => !isDmKind(t) && t.reason === 'mention' },
-  { key: 'thread', label: 'Threads', test: t => !isDmKind(t) && t.reason !== 'mention' && t.reason !== 'pr_review' },
-  { key: 'pr', label: 'PR reviews', test: t => !isDmKind(t) && t.reason === 'pr_review' },
-];
-const REASON = { dm: 'DM', mention: 'Mention', participant: 'Thread', tracked: 'Tracked', pr_review: 'PR review' };
-const SOURCE = { pr_state: 'PR state', reaction: 'Your reaction', bot: 'Bot sender', model: 'Model', rule: 'Who spoke last' };
-// the line that says why a card sits in its column: a manual override, else the triage reason
-function why(t) {
-  if (t.override === 'done') return { label: 'Marked done by you', title: 'Manual: stays done until a newer message' };
-  if (t.override === 'reopened') return { label: 'Reopened by you', title: 'Manual: needs your reply until a newer message' };
-  if (t.taskDone) return { label: `${t.linkedTask} is done`, title: 'Linked Darbar task completed' };
-  if (t.triage && !t.untriaged) return { label: t.triage.reason, title: `Triage: ${SOURCE[t.triage.source] || t.triage.source}` };
-  return null;
-}
+const COLS = {
+  needs_you: 'Needs you',
+  needs_routing: 'Needs routing',
+  with_orchestrator: 'With orchestrators',
+  waiting: 'Waiting on others',
+  done: 'Done',
+};
+const FILTERS = { all: 'All sources', dm: 'DMs', thread: 'Threads' };
 const params = new URLSearchParams(location.search);
-const state = { data: null, items: [], scope: 'open', filter: 'all', project: (params.get('project') || '').toUpperCase(), q: '', openId: null, sourceTs: null, loaded: false, error: null, projectNotice: null };
+const state = { data: null, project: (params.get('project') || '').toUpperCase(), filter: 'all', q: '', openId: null };
 const $ = id => document.getElementById(id);
-
+const panel = $('panel'), scrim = $('scrim');
+const behind = [document.querySelector('.masthead'), document.querySelector('.shell'), $('undo')];
+const allItems = () => state.data?.items || [];
+const item = id => allItems().find(i => i.id === id);
 function rel(ts) {
   const s = Math.max(0, Date.now() / 1000 - Number(ts));
   if (s < 60) return 'now';
@@ -419,484 +279,330 @@ function text(s) {
 }
 const capOf = prefix => (state.data?.projects || []).find(p => p.prefix === prefix)?.capId;
 const viaChip = v => v === 'raj' ? '<span class="via raj">Raj</span>' : v === 'gabbar' ? '<span class="via gabbar">Gabbar</span>' : '';
-const kindLabel = t => t.channelKind === 'im' ? 'DM' : t.channelKind === 'mpim' ? 'Group DM' : t.channelKind === 'group' ? 'Private channel' : 'Channel';
 
-function chips(t) {
-  const out = [];
-  if (t.project) {
-    const cap = capOf(t.project);
-    out.push(cap ? `<a class="chip" href="/p/${encodeURIComponent(cap)}" title="Open the ${esc(t.project)} board">${esc(t.project)}</a>` : `<span class="chip" title="${esc(t.project)}">${esc(t.project)}</span>`);
-  }
-  if (t.taskRef) out.push(`<span class="chip" title="Linked task ${esc(t.taskRef)}">${esc(t.taskRef)}</span>`);
-  if (t.forwarded) {
-    const cap = capOf(t.forwarded.project), label = `→ ${t.forwarded.feedbackRef}`;
-    out.push(cap ? `<a class="chip" href="/p/${encodeURIComponent(cap)}" title="Filed as pending feedback on ${esc(t.forwarded.project)}">${esc(label)}</a>` : `<span class="chip" title="Filed on ${esc(t.forwarded.project)}">${esc(label)}</span>`);
-  }
-  if (t.feedbackRef) {
-    const cap = t.project && capOf(t.project);
-    out.push(cap ? `<a class="chip" href="/p/${encodeURIComponent(cap)}" title="Feedback ${esc(t.feedbackRef)} on the board">${esc(t.feedbackRef)}</a>` : `<span class="chip" title="${esc(t.feedbackRef)}">${esc(t.feedbackRef)}</span>`);
-  }
-  return out.join('');
+function sourceLink(source) {
+  if (source.kind !== 'slack' || !URL.canParse(source.permalink)) return null;
+  const url = new URL(source.permalink);
+  if (url.origin !== 'https://app.slack.com') return null;
+  if (!/^\/archives\/[CDG][A-Z0-9]+\/p\d+$/.test(url.pathname)) return null;
+  return url.href;
 }
 
-function cardHtml(item) {
-  const t = item.lead;
-  const last = t.messages[t.messages.length - 1] || {};
-  const from = last.via ? viaChip(last.via) : `<span class="from" title="${esc(last.userName || '')}">${esc(last.userName || '')}</span>`;
-  const w = why(t), link = !t.threadTs && slackLink(t);
-  const source = link ? `<a class="chip" href="${esc(link)}" aria-label="Open source message in Slack" title="Open source message in Slack">Slack source</a>` : '';
-  return `<article class="card${item.threads.some(thread => thread.id === state.openId) ? ' selected' : ''}" data-id="${esc(t.id)}">
-    <div class="card-top"><span class="where" title="${esc(kindLabel(t))}">${esc(t.channelName)}</span><time class="age" title="${esc(absTime(t.lastTs))}">${esc(rel(t.lastTs))}</time></div>
-    <button type="button" class="open" data-open="${esc(t.id)}">${text(t.title || '(no text)')}</button>
-    <div class="snippet">${from}<span class="txt">${text(last.text || '')}</span></div>
-    ${w ? `<div class="why" title="${esc(w.title)}"><b>Why</b> ${esc(w.label)}</div>` : ''}
-    <div class="card-foot"><span class="meta">${item.sources.length > 1 ? `${item.sources.length} sources` : `${esc(t.messageCount)} msg${t.messageCount === 1 ? '' : 's'}`}</span><span class="chip reason">${esc(REASON[t.reason] || t.reason)}</span>${t.untriaged && !t.override ? '<span class="chip untriaged" title="Not triaged yet: placed by who spoke last">untriaged</span>' : ''}${chips(t)}${source}</div>
+function chips(i) {
+  const cap = capOf(i.project);
+  const project = !i.project ? '' : cap
+    ? `<a class="chip" href="/p/${encodeURIComponent(cap)}">${esc(i.project)}</a>`
+    : `<span class="chip">${esc(i.project)}</span>`;
+  const task = i.taskRef ? `<span class="chip">${esc(i.taskRef)}</span>` : '';
+  const sources = i.sources.map(s => {
+    const url = sourceLink(s);
+    const name = esc(s.label);
+    const hint = s.fromTs ? esc(absTime(s.fromTs)) : name;
+    return url ? `<a class="chip" href="${esc(url)}" title="${hint}" target="_blank" rel="noreferrer">${name} ↗</a>`
+      : `<span class="chip">${name}</span>`;
+  }).join('');
+  return project + task + sources;
+}
+
+function cardHtml(i) {
+  return `<article class="card${state.openId === i.id ? ' selected' : ''}" data-id="${esc(i.id)}">
+    <div class="card-top"><span class="where">${esc(i.sources[0]?.label)}</span><time class="age" title="${esc(absTime(i.lastActivityTs))}">${rel(i.lastActivityTs)}</time></div>
+    <button class="open" type="button" data-open="${esc(i.id)}">${text(i.title)}</button>
+    ${i.summary !== i.title ? `<p class="why" title="${esc(i.summary)}">${text(i.summary)}</p>` : ''}
+    ${i.why ? `<p class="why" title="${esc(i.why)}">${text(i.why)}</p>` : ''}
+    <div class="chips">${chips(i)}</div>
   </article>`;
 }
 
-const matchingItems = (filter, scope = state.scope) => matchingWorkItems(state.items, filter.test, state.q, scope);
-
-function drawSeg() {
-  const filter = FILTERS.find(f => f.key === state.filter);
-  const history = $('history');
-  history.hidden = !state.loaded || state.data?.enabled === false;
-  history.firstElementChild.textContent = state.scope === 'done' ? '← Back to Open' : 'Done history';
-  const doneCount = state.scope === 'open' && state.data ? matchingItems(filter, 'done').length : null;
-  history.lastElementChild.textContent = doneCount ?? '';
-  history.setAttribute('aria-label', doneCount === null ? 'Back to Open' : `Done history, ${doneCount} items`);
-  const seg = $('seg');
-  if (!seg.children.length) seg.innerHTML = FILTERS.map(f => `<button type="button" data-filter="${f.key}" aria-pressed="false">${esc(f.label)}<span class="n"></span></button>`).join('');
-  for (const b of seg.children) {
-    const f = FILTERS.find(x => x.key === b.dataset.filter);
-    b.setAttribute('aria-pressed', String(state.filter === f.key));
-    b.lastElementChild.textContent = state.data ? matchingItems(f).length : '';
-  }
-}
-
-// keyed patch: unchanged nodes stay put, so focus and scroll survive a refresh
-const htmlOf = new WeakMap();
-function patchList(box, items) {
-  const want = new Map(items);
-  for (const n of [...box.children]) if (!n.dataset.key || want.get(n.dataset.key) !== htmlOf.get(n)) n.remove();
-  const have = new Map([...box.children].map(n => [n.dataset.key, n]));
-  let ref = box.firstElementChild;
-  for (const [key, html] of items) {
-    let node = have.get(key);
-    if (!node) {
-      const tpl = document.createElement('template');
-      tpl.innerHTML = html.trim();
-      node = tpl.content.firstElementChild;
-      node.dataset.key = key;
-      htmlOf.set(node, html);
-    }
-    if (node === ref) ref = ref.nextElementSibling;
-    else box.insertBefore(node, ref);
-  }
-}
-
-function ensureCols() {
-  const board = $('board');
-  if (board.children.length) return;
-  board.innerHTML = COLS.map(c => `<section class="col" data-col="${c.key}" id="col-${c.key}" aria-labelledby="h-${c.key}" ${c.key === 'done' ? 'hidden' : ''}>
-      <div class="col-head"><h2 id="h-${c.key}">${esc(c.label)}</h2><span class="count"></span></div>
-      <div class="col-sub">${esc(c.sub)}</div>
-      <div class="cards"><div class="skeleton"></div><div class="skeleton"></div></div>
-    </section>`).join('');
-}
-
-function drawBoard() {
-  ensureCols();
-  if (!state.loaded) return;
-  const list = matchingItems(FILTERS.find(f => f.key === state.filter));
-  $('board').dataset.scope = state.scope;
-  const st = state.data.status;
-  const filtering = state.filter !== 'all' || state.q.trim();
-  const jump = [];
-  for (const c of COLS) {
-    const col = document.querySelector(`.col[data-col="${c.key}"]`);
-    col.hidden = (c.key === 'done') !== (state.scope === 'done');
-    if (col.hidden) continue;
-    const items = list.filter(item => item.lead.state === c.key);
-    const count = col.querySelector('.count');
-    count.textContent = items.length;
-    count.classList.toggle('has', items.length > 0);
-    const empty = filtering ? 'No matches for this filter.' : (!st.backfillComplete && c.key !== 'done' ? 'Still backfilling. Tickets appear as conversations are read.' : c.empty);
-    patchList(col.querySelector('.cards'), items.length ? items.map(item => [item.key, cardHtml(item)]) : [['empty', `<p class="empty">${esc(empty)}</p>`]]);
-    if (c.short) jump.push(`<a href="#col-${c.key}"><span>${esc(c.short)}</span><span>${items.length}</span></a>`);
-  }
-  $('jump').innerHTML = jump.join('');
-  $('jump').hidden = !jump.length;
-}
-
-function drawProjects() {
-  const sel = $('project');
-  if (document.activeElement === sel) return;
-  const ps = state.data?.projects || [];
-  sel.innerHTML = `<option value="">All projects</option>` + ps.map(p => `<option value="${esc(p.prefix)}">${esc(p.prefix)} · ${esc(p.name)}</option>`).join('');
-  sel.value = ps.some(p => p.prefix === state.project) ? state.project : '';
-}
-
-function drawNotices() {
-  const lines = [], st = state.data?.status;
-  let level = 'warn';
-  if (state.error && !state.data) { level = 'bad'; lines.push(`Could not load the inbox: ${esc(state.error)}. <button type="button" class="btn" data-retry>Retry</button>`); }
-  if (state.projectNotice) lines.push(esc(state.projectNotice));
-  if (st?.lastError) lines.push(esc(`Last sync failed: ${st.lastError}. Retrying on the next cycle.`));
-  for (const w of st?.warnings || []) lines.push(esc(w));
-  const n = $('notice');
-  n.className = `notice ${level}`;
-  n.innerHTML = lines.map(l => `<span>${l}</span>`).join('');
-  n.hidden = !lines.length;
-}
-
-function drawStatus() {
-  const sync = $('sync');
-  if (state.error && !state.data) {
-    sync.innerHTML = `<i class="signal down" aria-hidden="true"></i><span>Inbox unavailable</span>`;
-    return;
-  }
-  const st = state.data.status;
-  const c = st.counts;
-  const total = c.im.total + c.mpim.total + c.channel.total + c.group.total;
-  const scanned = c.im.scanned + c.mpim.scanned + c.channel.scanned + c.group.scanned;
-  const age = st.lastSyncAt ? Math.round((Date.now() - Date.parse(st.lastSyncAt)) / 1000) : null;
-  const sig = st.lastError || state.error ? 'warn' : st.lastSyncAt ? '' : 'idle';
-  const when = age == null ? 'First sync running' : age < 90 ? `Synced ${age}s ago` : `Synced ${Math.round(age / 60)}m ago`;
-  sync.innerHTML = `<i class="signal ${sig}" aria-hidden="true"></i><span>${esc(when)}${state.error ? ' · refresh failed, showing last data' : ''}</span>`;
-  const dms = c.im.total + c.mpim.total;
-  const bf = $('backfill');
-  const bfTotal = st.searchEnabled ? dms : total;
-  const bfDone = st.searchEnabled ? c.im.scanned + c.mpim.scanned : scanned;
-  if (total && !st.backfillComplete) {
-    const pct = Math.round(bfDone / bfTotal * 100);
-    const label = st.searchEnabled ? `Backfill: ${bfDone}/${bfTotal} DMs${st.searchBackfilled ? '' : ', search running'}` : `Backfill ${bfDone}/${bfTotal}`;
-    bf.innerHTML = `<span>${esc(label)}</span><span class="meter" aria-hidden="true"><i style="--level:${pct}%"></i></span>`;
-    bf.hidden = bf.parentElement.hidden = false;
-  } else bf.hidden = bf.parentElement.hidden = true;
-}
-
-function drawOff() {
-  $('live').hidden = $('history').hidden = true;
-  const off = $('off');
-  off.hidden = false;
-  off.innerHTML = `<div class="off"><h2>The Slack inbox is off</h2><p>Set <code>SLACK_USER_TOKEN</code> in <code>.env</code> to the owner's user token and restart the server. The inbox only reads Slack: it never posts, reacts or marks anything read.</p></div>`;
-  $('sync').innerHTML = `<i class="signal idle" aria-hidden="true"></i><span>Off</span>`;
-}
-
-// a redraw that replaced the focused node hands focus to its successor and keeps the page where it was
-function keepPlace(fn) {
-  const a = document.activeElement, y = scrollY;
-  const key = a?.dataset?.open ? `[data-open="${CSS.escape(a.dataset.open)}"]` : a?.dataset?.filter ? `[data-filter="${CSS.escape(a.dataset.filter)}"]` : null;
-  fn();
-  if (key && !a.isConnected) document.querySelector(key)?.focus({ preventScroll: true });
-  if (scrollY !== y) scrollTo({ top: y });
-}
-
-function render() {
-  if (state.data && state.data.enabled === false) { drawOff(); return; }
-  keepPlace(() => {
-    drawSeg();
-    drawNotices();
-    if (state.error && !state.data) {
-      drawStatus();
-      $('board').hidden = $('jump').hidden = true;
-      return;
-    }
-    $('board').hidden = $('jump').hidden = false;
-    if (state.data) { drawStatus(); drawProjects(); }
-    drawBoard();
-    if (state.openId) drawPanel(false);
+function matchingItems(items, filter, query) {
+  const q = query.trim().toLowerCase();
+  return items.filter(i => {
+    if (filter !== 'all' && !i.sources.some(s => s.kind === 'slack' && (filter === 'thread' ? s.threadTs : !s.threadTs))) return false;
+    if (!q) return true;
+    return [i.title, i.summary, i.why, i.project, i.taskRef, ...i.sources.map(s => s.label),
+      ...i.messages.flatMap(m => [m.userName, m.text])].some(s => s?.toLowerCase().includes(q));
   });
 }
 
+function drawBoard() {
+  const focused = document.activeElement?.closest('[data-open]')?.dataset.open;
+  const items = matchingItems(allItems().filter(i => !state.project || i.project === state.project), state.filter, state.q);
+  $('seg').innerHTML = Object.entries(FILTERS).map(([key, label]) => (
+    `<button type="button" data-filter="${key}" aria-pressed="${state.filter === key}">${label}</button>`
+  )).join('');
+  const cols = Object.entries(COLS).map(([key, label]) => ({ key, label, items: items.filter(i => i.state === key) }));
+  $('jump').innerHTML = cols.map(c => `<a href="#col-${c.key}"><span>${c.label}</span><span>${c.items.length}</span></a>`).join('');
+  const board = $('board');
+  for (const c of cols) {
+    let section = $('col-' + c.key);
+    if (!section) {
+      section = document.createElement('section');
+      section.id = 'col-' + c.key;
+      section.className = 'col';
+      section.dataset.col = c.key;
+      section.innerHTML = `<header class="col-head"><h2>${c.label}</h2><span class="count"></span></header><div class="cards"></div>`;
+      board.append(section);
+    }
+    const count = section.querySelector('.count');
+    count.textContent = c.items.length;
+    count.classList.toggle('has', c.items.length > 0);
+    const cards = section.querySelector('.cards');
+    const markup = c.items.map(cardHtml).join('') || '<p class="empty">No items</p>';
+    if (cards.dataset.markup !== markup) {
+      cards.innerHTML = markup;
+      cards.dataset.markup = markup;
+    }
+  }
+  if (focused && !document.activeElement?.closest('[data-open]')) {
+    document.querySelector(`[data-open="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
+  }
+}
+
+const projectOptions = () => (state.data?.projects || []).map(p => `<option value="${esc(p.prefix)}">${esc(p.prefix)} · ${esc(p.name)}</option>`).join('');
+function options(el, markup, selected) {
+  if (el.dataset.options !== markup) { el.innerHTML = markup; el.dataset.options = markup; }
+  el.value = selected ?? '';
+}
+function notice(warnings) {
+  const el = $('notice');
+  el.className = 'notice warn';
+  el.hidden = !warnings.length;
+  el.innerHTML = warnings.map(w => `<span>${esc(w)}</span>`).join('');
+}
+function drawStatus() {
+  const s = state.data?.status;
+  if (!s) return;
+  const sync = !s.enabled ? 'Slack sync off' : s.lastError ? 'Sync error'
+    : s.lastSyncAt ? `Synced ${rel(Date.parse(s.lastSyncAt) / 1000)}` : 'Waiting for first sync';
+  $('sync').innerHTML = `<i class="signal${s.lastError ? ' down' : !s.enabled || !s.lastSyncAt ? ' idle' : ''}" aria-hidden="true"></i><span>${esc(sync)}</span>`;
+  $('coverage').textContent = `${allItems().length} items${s.triage.untriaged ? ` · ${s.triage.untriaged} conversations awaiting triage` : ''}`;
+  const progress = $('backfill');
+  progress.hidden = !s.enabled || s.backfillComplete;
+  progress.textContent = 'Reading Slack history';
+  notice([...(s.lastError ? [s.lastError] : []), ...(s.warnings || [])]);
+}
+
+let inflight;
+async function load(force = false) {
+  if (inflight && !force) return inflight;
+  const req = fetch('/api/inbox/items', { cache: 'no-store' });
+  inflight = req;
+  try {
+    const r = await req;
+    const data = await r.json();
+    if (inflight !== req) return;
+    if (!r.ok) throw new Error(data.error || `Inbox request failed (${r.status})`);
+    state.data = data;
+    if (state.project && !data.projects.some(p => p.prefix === state.project)) {
+      state.project = '';
+      setProjectParam();
+    }
+    options($('project'), '<option value="">All projects</option>' + projectOptions(), state.project);
+    drawStatus();
+    drawBoard();
+    if (state.openId) drawPanel(false);
+  } catch (e) {
+    if (inflight === req) notice([e.message]);
+  } finally {
+    if (inflight === req) inflight = null;
+  }
+}
 function setProjectParam() {
-  const u = new URL(location.href);
-  if (state.project) u.searchParams.set('project', state.project); else u.searchParams.delete('project');
-  history.replaceState(null, '', u);
+  const url = new URL(location.href);
+  if (state.project) url.searchParams.set('project', state.project);
+  else url.searchParams.delete('project');
+  history.replaceState(null, '', url);
 }
 
-let inflight = null;
-async function load() {
-  if (inflight) return inflight;
-  inflight = (async () => {
-    try {
-      for (;;) {
-        const project = state.project;
-        const r = await fetch('/api/slack-inbox' + (project ? `?project=${encodeURIComponent(project)}` : ''));
-        const data = await r.json().catch(() => null);
-        if (project !== state.project) continue;
-        // an unknown or archived project falls back to every project instead of a dead end
-        if (r.status === 404 && state.project) {
-          state.projectNotice = `No active project ${state.project}: it is unknown or archived. Showing every project.`;
-          state.project = '';
-          setProjectParam();
-          continue;
-        }
-        if (!r.ok || !data) throw new Error((data && data.error) || `request failed (${r.status})`);
-        state.data = data; state.error = null; state.loaded = true;
-        state.items = groupWorkItems(data.tickets);
-        break;
-      }
-    } catch (e) {
-      state.error = String(e.message || e);
-    } finally { inflight = null; }
-    render();
-  })();
-  return inflight;
-}
-
-// ---------- panel ----------
-const panel = $('panel'), scrim = $('scrim');
-const behind = [document.querySelector('.masthead'), document.querySelector('.shell'), $('undo')];
-let lastFocus = null;
-const ticket = id => (state.data?.tickets || []).find(t => t.id === id);
-const itemFor = id => state.items.find(item => item.threads.some(t => t.id === id));
-
-function slackLink(t, sourceTs = null) {
-  const team = state.data?.status?.teamId, msg = sourceTs || t.threadTs || t.lastTs;
-  if (!/^T[A-Z0-9]+$/.test(team || '') || !/^[CDG][A-Z0-9]+$/.test(t.channel || '') || !/^\d+\.\d+$/.test(msg || '')) return null;
-  return `slack://channel?team=${team}&id=${t.channel}&message=${msg}`;
-}
-
-function drawPanel(full) {
-  const t = ticket(state.openId);
-  if (!t) { closePanel(); return; }
-  const related = itemFor(t.id)?.threads || [t];
-  const source = $('p-source');
-  const entries = related.flatMap(thread => [
-    { id: thread.id, ts: null, when: thread.threadTs || thread.lastTs,
-      label: thread.threadTs ? 'Thread' : 'DM', thread },
-  ]);
-  $('p-related').hidden = entries.length < 2;
-  const options = entries.map(({ id, ts, when, label, thread }) =>
-    `<option value="${esc(ts ? `${id}|${ts}` : id)}">${esc(thread.channelName)} · ${label} · ${esc(absTime(when))} · ${esc(WORK_STATES[thread.state])}</option>`).join('');
-  if (source.dataset.options !== options) {
-    source.innerHTML = options;
-    source.dataset.options = options;
+function drawPanel(reset) {
+  const i = item(state.openId);
+  if (!i) { closePanel(); return; }
+  $('p-where').textContent = COLS[i.state];
+  $('p-title').innerHTML = text(i.title);
+  $('p-sub').textContent = [i.summary !== i.title ? i.summary : '', i.why].filter(Boolean).join(' · ');
+  $('p-done').textContent = i.state === 'done' ? 'Reopen' : 'Mark done';
+  $('p-chips').innerHTML = chips(i);
+  if (reset || !$('p-form').dataset.dirty) {
+    options($('p-project'), '<option value="">No project</option>' + projectOptions(), i.project);
+    $('p-task').value = i.taskRef || '';
   }
-  source.value = state.sourceTs ? `${t.id}|${state.sourceTs}` : t.id;
-  if (!source.value) { state.sourceTs = null; source.value = t.id; }
-  $('p-where').textContent = t.channelName;
-  $('p-title').innerHTML = text(t.title || '(no text)');
-  const w = why(t);
-  $('p-sub').textContent = `${kindLabel(t)} · ${REASON[t.reason] || t.reason} · ${t.messageCount} message${t.messageCount === 1 ? '' : 's'} · ${t.state === 'needs_reply' ? 'needs your reply' : t.state === 'waiting' ? 'waiting on them' : 'done'}${w ? ` · ${w.label}` : t.untriaged ? ' · untriaged' : ''}`;
-  const link = slackLink(t, state.sourceTs);
-  const a = $('p-slack');
-  if (link) { a.href = link; a.hidden = false; } else { a.removeAttribute('href'); a.hidden = true; }
-  $('p-done').textContent = related.length > 1 ? (t.state === 'done' ? 'Reopen source' : 'Mark source done') : (t.state === 'done' ? 'Reopen' : 'Mark done');
-  $('p-chips').innerHTML = chips(t);
-  $('p-chips').hidden = !$('p-chips').innerHTML;
-  const sel = $('p-project'), task = $('p-task');
-  if (full || (document.activeElement !== sel && document.activeElement !== task && !$('p-form').dataset.dirty)) {
-    sel.innerHTML = `<option value="">No project</option>` + (state.data.projects || []).map(p => `<option value="${esc(p.prefix)}">${esc(p.prefix)} · ${esc(p.name)}</option>`).join('');
-    sel.value = t.project || '';
-    task.value = t.taskRef || '';
-    delete $('p-form').dataset.dirty;
+  if (reset || !$('p-send').dataset.dirty) {
+    options($('p-send-project'), '<option value="">Choose project</option>' + projectOptions(), i.forwarded?.project || i.project);
   }
-  if (full) $('p-send-note').value = '';
-  const send = $('p-send-project');
-  if (full || (document.activeElement !== send && !$('p-send').dataset.dirty)) {
-    send.innerHTML = (state.data.projects || []).map(p => `<option value="${esc(p.prefix)}">${esc(p.prefix)} · ${esc(p.name)}</option>`).join('');
-    send.value = t.forwarded?.project || t.suggestedProject || '';
-    delete $('p-send').dataset.dirty;
-  }
-  const fwd = t.forwarded, sent = $('p-sent'), fcap = fwd && capOf(fwd.project);
-  sent.innerHTML = fwd ? `Sent as ${fcap ? `<a href="/p/${encodeURIComponent(fcap)}">${esc(fwd.feedbackRef)}</a>` : esc(fwd.feedbackRef)} to ${esc(fwd.project)} · ${fwd.by === 'auto' ? 'automatically' : 'by you'} · ${esc(((r) => r === 'now' ? 'just now' : `${r} ago`)(rel(Date.parse(fwd.at) / 1000)))}` : '';
-  sent.hidden = !fwd;
-  $('p-send-btn').textContent = fwd ? 'Send again' : 'Send';
-  const hidden = Math.max(0, t.messageCount - t.messages.length);
-  const th = $('p-thread');
-  const shown = state.sourceTs ? t.messages.filter(m => m.sourceThreadTs === state.sourceTs || m.ts === state.sourceTs) : t.messages;
-  const markup = (hidden && !state.sourceTs ? `<p class="more">${hidden} earlier message${hidden === 1 ? '' : 's'} not stored; open in Slack for the full history</p>` : '')
-    + shown.map(m => `<div class="msg${m.via ? ' out' : ''}"><div class="msg-head"><b>${esc(m.userName)}</b>${viaChip(m.via) || '<span></span>'}<time title="${esc(absTime(m.ts))}">${esc(absTime(m.ts))}</time></div><div class="msg-text">${text(m.text)}</div></div>`).join('');
-  if (th.dataset.markup !== markup) {
-    const atEnd = th.scrollHeight - th.scrollTop - th.clientHeight < 40;
-    th.innerHTML = markup; th.dataset.markup = markup;
-    if (full || atEnd) th.scrollTop = th.scrollHeight;
+  const sent = $('p-sent');
+  sent.hidden = !i.forwarded;
+  sent.textContent = i.forwarded ? `Filed as ${i.forwarded.feedbackRef} on ${i.forwarded.project}` : '';
+  const targets = allItems().filter(other => other.id !== i.id);
+  $('p-merge').hidden = !targets.length;
+  $('p-split').hidden = i.sources.length < 2;
+  $('p-grouping').hidden = $('p-merge').hidden && $('p-split').hidden;
+  options($('p-target'), '<option value="">Choose item</option>' + targets.map(other =>
+    `<option value="${esc(other.id)}">${esc(other.title)} · ${esc(other.sources[0]?.label)}</option>`).join(''), reset ? '' : $('p-target').value);
+  options($('p-source'), '<option value="">Choose source</option>' + i.sources.map(s =>
+    `<option value="${esc(s.id)}">${esc(s.label)}${s.fromTs ? ' · ' + esc(absTime(s.fromTs)) : ''}</option>`).join(''), reset ? '' : $('p-source').value);
+  const thread = $('p-thread');
+  const markup = i.messages.map(m => {
+    const source = i.sources.find(s => s.id === m.sourceId);
+    return `<div class="msg${m.via ? ' out' : ''}">
+      <div class="msg-head"><b>${esc(m.userName)}</b>${viaChip(m.via) || '<span></span>'}<time>${esc(absTime(m.ts))}</time></div>
+      ${source ? `<div class="where">${esc(source.label)}</div>` : ''}
+      <div class="msg-text">${text(m.text)}</div>
+    </div>`;
+  }).join('') || '<p class="more">Open the Slack source to read its messages.</p>';
+  if (thread.dataset.markup !== markup) {
+    const atEnd = thread.scrollHeight - thread.scrollTop - thread.clientHeight < 40;
+    thread.innerHTML = markup;
+    thread.dataset.markup = markup;
+    if (reset || atEnd) thread.scrollTop = thread.scrollHeight;
   }
 }
 
 function openPanel(id) {
-  lastFocus = document.activeElement;
   state.openId = id;
-  state.sourceTs = null;
   $('p-note').hidden = true;
+  $('p-send-note').value = '';
+  $('p-grouping').open = false;
+  delete $('p-send').dataset.dirty;
   delete $('p-form').dataset.dirty;
-  document.querySelectorAll('.card.selected').forEach(c => c.classList.remove('selected'));
-  document.querySelector(`.card[data-id="${CSS.escape(id)}"]`)?.classList.add('selected');
-  drawPanel(true);
   panel.classList.add('on'); scrim.classList.add('on');
   document.documentElement.classList.add('locked');
-  behind.forEach(n => n.inert = true);
+  behind.forEach(el => el.inert = true);
+  drawBoard();
+  drawPanel(true);
   $('p-close').focus();
 }
 function closePanel() {
-  if (!panel.classList.contains('on') && !state.openId) return;
   const id = state.openId;
   state.openId = null;
-  state.sourceTs = null;
   panel.classList.remove('on'); scrim.classList.remove('on');
   document.documentElement.classList.remove('locked');
-  behind.forEach(n => n.inert = false);
-  document.querySelectorAll('.card.selected').forEach(c => c.classList.remove('selected'));
-  const lead = itemFor(id)?.lead.id ?? id;
-  const back = lead && document.querySelector(`[data-open="${CSS.escape(lead)}"]`);
-  (back || (lastFocus?.isConnected && lastFocus) || $('history'))?.focus?.();
+  behind.forEach(el => el.inert = false);
+  drawBoard();
+  (id && document.querySelector(`[data-open="${CSS.escape(id)}"]`) || $('q')).focus();
+}
+function note(message, bad = false) {
+  $('p-note').className = 'form-note' + (bad ? ' bad' : '');
+  $('p-note').textContent = message;
+  $('p-note').hidden = !message;
 }
 
-function note(msg, bad) { const n = $('p-note'); n.textContent = msg; n.className = 'form-note' + (bad ? ' bad' : ''); n.hidden = false; }
-
-async function patch(id, body, okMsg, from, path = '', method = 'PATCH') {
-  const btns = panel.querySelectorAll('button, #p-source');
-  btns.forEach(b => b.disabled = true);
+async function mutate(path, method, body) {
+  const res = await fetch('/api/inbox/items/' + path, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const data = await res.json();
+  if (!res.ok) {
+    if (res.status === 409) await load(true);
+    throw new Error(data.error || `Request failed (${res.status})`);
+  }
+  return data;
+}
+async function action(event, body, route, success) {
+  const id = state.openId;
+  const source = event.submitter || event.currentTarget;
+  const buttons = [...panel.querySelectorAll('button')].filter(b => b.id !== 'p-close');
+  buttons.forEach(b => b.disabled = true);
   try {
-    const r = await fetch(`/api/slack-inbox/${encodeURIComponent(id)}${path}`, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    const data = await r.json().catch(() => null);
-    if (!r.ok) {
-      note((data && data.error) || `request failed (${r.status})`, true);
-      if (r.status === 409) refreshAfterUpdate();
-      return;
-    }
-    updateTicket(data);
+    const data = await mutate(encodeURIComponent(id) + (route ? '/' + route : ''), route ? 'POST' : 'PATCH', body);
+    if (route === 'merge' || route === 'split-out') state.openId = data.id;
     delete $('p-form').dataset.dirty;
     delete $('p-send').dataset.dirty;
-    if (okMsg) note(typeof okMsg === 'function' ? okMsg(data) : okMsg);
-    if (data?.undoToken && body.done === 'true') {
-      if (state.openId === id) closePanel();
+    if (route === 'forward') $('p-send-note').value = '';
+    if (data.undoToken) {
+      closePanel();
       showUndo(id, data.undoToken);
     }
-    render();
-    if (state.openId === id) drawPanel(true);
-    refreshAfterUpdate();
-  } catch (e) { note(String(e.message || e), true); }
-  finally {
-    btns.forEach(b => b.disabled = false);
-    // disabling blurred the button that was pressed: put focus back on it
-    if (state.openId && !panel.contains(document.activeElement)) (from && panel.contains(from) ? from : $('p-done')).focus();
+    await load(true);
+    if (state.openId) note(success(data));
+  } catch (e) {
+    if (state.openId) note(e.message, true);
+    else notice([e.message]);
+  } finally {
+    buttons.forEach(b => b.disabled = false);
+    if (state.openId && !panel.contains(document.activeElement)) (source.getClientRects().length ? source : $('p-close')).focus();
   }
 }
 
-function updateTicket(data) {
-  const list = state.data?.tickets;
-  const i = list?.findIndex(t => t.id === data?.id) ?? -1;
-  if (i < 0) return;
-  const { undoToken, ...ticket } = data;
-  list[i] = ticket;
-  state.items = groupWorkItems(list);
-}
-
-async function refreshAfterUpdate() {
-  await inflight;
-  await load();
-}
-
-let undoAction, undoTimer;
-function clearUndo() {
-  clearTimeout(undoTimer);
-  undoAction = null;
-  if (document.activeElement === $('undo-action')) $('history').focus();
-  $('undo').hidden = true;
-}
-
+let undo, timer;
 function showUndo(id, token) {
-  clearTimeout(undoTimer);
-  undoAction = { id, token };
+  clearTimeout(timer);
+  undo = { id, token };
   $('undo').hidden = $('undo-action').hidden = false;
   $('undo-note').textContent = 'Marked done';
-  if (!state.openId) $('undo-action').focus({ preventScroll: true });
-  undoTimer = setTimeout(clearUndo, 8000);
+  $('undo-action').focus({ preventScroll: true });
+  timer = setTimeout(hideUndo, 8000);
 }
-
+function hideUndo() {
+  undo = null;
+  if (document.activeElement === $('undo-action')) $('q').focus();
+  $('undo').hidden = true;
+}
 $('undo-action').addEventListener('click', async () => {
-  const action = undoAction;
-  if (!action) return;
-  clearTimeout(undoTimer);
-  $('undo-action').disabled = true;
-  let text = 'Mark done undone';
+  if (!undo) return;
+  clearTimeout(timer);
+  const button = $('undo-action');
+  button.disabled = true;
   try {
-    const response = await fetch(`/api/slack-inbox/${encodeURIComponent(action.id)}`, {
-      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ undoToken: action.token }),
-    });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || 'Could not undo');
-    updateTicket(data);
-    render();
-  } catch (e) {
-    text = e.message;
-  } finally {
-    $('undo-action').disabled = false;
-    if (action === undoAction) {
-      if (document.activeElement === $('undo-action')) $('history').focus();
-      $('undo-action').hidden = true;
-      $('undo-note').textContent = text;
-      undoTimer = setTimeout(clearUndo, 4000);
-    }
-    refreshAfterUpdate();
+    await mutate(encodeURIComponent(undo.id), 'PATCH', { undoToken: undo.token });
+    $('undo-note').textContent = 'Mark done undone';
+    await load(true);
+  } catch (e) { $('undo-note').textContent = e.message; }
+  finally {
+    button.disabled = false;
+    button.hidden = true;
+    $('q').focus();
+    timer = setTimeout(hideUndo, 4000);
   }
 });
 
-$('history').addEventListener('click', () => {
-  state.scope = state.scope === 'done' ? 'open' : 'done';
-  drawSeg();
-  drawBoard();
+$('board').addEventListener('click', e => {
+  const button = e.target.closest('[data-open]');
+  if (button) openPanel(button.dataset.open);
 });
-
-// ---------- events ----------
-document.addEventListener('click', e => {
-  const open = e.target.closest('[data-open]');
-  if (open) { openPanel(open.dataset.open); return; }
-  const f = e.target.closest('[data-filter]');
-  if (f) { state.filter = f.dataset.filter; drawSeg(); drawBoard(); return; }
-  if (e.target.closest('[data-retry]')) { load(); }
+$('seg').addEventListener('click', e => {
+  const button = e.target.closest('[data-filter]');
+  if (button) {
+    state.filter = button.dataset.filter;
+    drawBoard();
+    $('seg').querySelector(`[data-filter="${state.filter}"]`)?.focus();
+  }
 });
 scrim.addEventListener('click', closePanel);
 $('p-close').addEventListener('click', closePanel);
-$('p-source').addEventListener('change', e => {
-  const [id, ts] = e.target.value.split('|');
-  if (!itemFor(state.openId)?.threads.some(t => t.id === id)) return;
-  state.openId = id;
-  state.sourceTs = ts || null;
-  $('p-note').hidden = true;
-  drawPanel(true);
-});
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && state.openId) { e.preventDefault(); closePanel(); } });
-// Tab cycles inside the open panel
 panel.addEventListener('keydown', e => {
   if (e.key !== 'Tab') return;
-  const f = [...panel.querySelectorAll('a[href],button,select,input')].filter(n => !n.disabled && !n.hidden && n.getClientRects().length);
-  if (!f.length) return;
-  const first = f[0], last = f[f.length - 1];
-  if (e.shiftKey && (document.activeElement === first || document.activeElement === panel)) { e.preventDefault(); last.focus(); }
-  else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  const focusable = [...panel.querySelectorAll('a[href],button,select,input,textarea,summary')].filter(n => !n.disabled && n.getClientRects().length);
+  const first = focusable[0], last = focusable.at(-1);
+  if (e.shiftKey && (document.activeElement === first || document.activeElement === panel)) { e.preventDefault(); last?.focus(); }
+  else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
 });
-$('q').addEventListener('input', e => { state.q = e.target.value; drawSeg(); drawBoard(); });
-$('project').addEventListener('change', e => {
-  state.project = e.target.value;
-  state.projectNotice = null;
-  setProjectParam();
-  load();
-});
+$('q').addEventListener('input', e => { state.q = e.target.value; drawBoard(); });
+$('project').addEventListener('change', e => { state.project = e.target.value; setProjectParam(); drawBoard(); });
 $('p-done').addEventListener('click', e => {
-  const t = ticket(state.openId);
-  if (t) patch(t.id, { done: t.state === 'done' ? 'false' : 'true', expectedLastTs: t.lastTs }, t.state === 'done' ? 'Reopened.' : null, e.currentTarget);
+  const i = item(state.openId);
+  if (i) action(e, { done: i.state === 'done' ? 'false' : 'true', expectedLastTs: i.lastActivityTs }, '', () => 'Reopened.');
 });
 $('p-form').addEventListener('input', () => { $('p-form').dataset.dirty = '1'; });
 $('p-send').addEventListener('input', () => { $('p-send').dataset.dirty = '1'; });
-$('p-send').addEventListener('submit', e => {
-  e.preventDefault();
-  const t = ticket(state.openId), project = $('p-send-project').value, note = $('p-send-note').value.trim();
-  if (!t || !project) return;
-  patch(t.id, note ? { project, note } : { project }, d => (d && ($('p-send-note').value = ''), d && d.forwarded) ? `${d.idempotent ? 'Already filed as' : 'Filed as'} ${d.forwarded.feedbackRef} on ${d.forwarded.project}.` : 'Sent.', $('p-send-btn'), '/forward', 'POST');
-});
 $('p-form').addEventListener('submit', e => {
   e.preventDefault();
-  const t = ticket(state.openId);
-  if (!t) return;
-  const task = $('p-task').value.trim();
-  patch(t.id, { project: $('p-project').value || null, taskRef: task || null }, 'Link saved.', $('p-save'));
+  action(e, { project: $('p-project').value || null, taskRef: $('p-task').value.trim() || null }, '', () => 'Link saved.');
+});
+$('p-send').addEventListener('submit', e => {
+  e.preventDefault();
+  const project = $('p-send-project').value;
+  if (project) action(e, { project, note: $('p-send-note').value.trim() }, 'forward', d => `${d.idempotent ? 'Already filed as' : 'Filed as'} ${d.forwarded.feedbackRef}.`);
+});
+$('p-merge').addEventListener('submit', e => {
+  e.preventDefault();
+  const targetId = $('p-target').value;
+  if (targetId) action(e, { targetId }, 'merge', () => 'Items merged.');
+});
+$('p-split').addEventListener('submit', e => {
+  e.preventDefault();
+  const sourceId = $('p-source').value;
+  if (sourceId) action(e, { sourceId }, 'split-out', () => 'Source split into its own item.');
 });
 
-render();
 load();
 setInterval(() => { if (!document.hidden) load(); }, 30000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });

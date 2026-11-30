@@ -43,7 +43,7 @@ export function prLinks(texts: string[]): string[] {
 const prUrl = (key: string) => { const [repo, n] = key.split('#'); return `https://github.com/${repo}/pull/${n}`; };
 const prNum = (key: string) => `#${key.split('#')[1]}`;
 
-type PrState = 'OPEN' | 'MERGED' | 'CLOSED';
+export type PrState = 'OPEN' | 'MERGED' | 'CLOSED';
 type PrInfo = { state: PrState; checkedAt: number };
 export type GhRunner = (url: string) => Promise<{ state: string }>;
 
@@ -63,9 +63,9 @@ let gh: GhRunner = ghView;
 const PR_STATE_TTL_MS = 10 * 60_000;
 const PR_ERROR_TTL_MS = 10 * 60_000;
 const prErrors = new Map<string, number>();
-type Budget = { gh: number; model: number };
+export type Budget = { gh: number; model: number };
 
-async function prState(key: string, budget: Budget): Promise<PrState | 'UNKNOWN'> {
+export async function prState(key: string, budget: Budget): Promise<PrState | 'UNKNOWN'> {
   const saved = await SlackInboxMeta.findOne({ _id: `pr:${key}` });
   let cached: Partial<PrInfo> | null = null;
   try { if (saved) cached = JSON.parse(saved.value); } catch { /* refresh an invalid cache entry */ }
@@ -99,16 +99,16 @@ export function prReason(infos: [string, PrState][]): string {
   if (infos.length === 2) return states.size === 1 ? `PRs ${infos.map(([k]) => prNum(k)).join(', ')} ${one}` : infos.map(([k, s]) => `${prNum(k)} ${s.toLowerCase()}`).join(', ');
   return `all ${infos.length} linked PRs ${one}`;
 }
-function handedOff(m: SlackInboxMessage, ownerId: string) {
+export function handedOff(m: SlackInboxMessage, ownerId: string) {
   if (!(m.via || roleOf(m, ownerId) === 'owner')) return false;
   return [...m.text.matchAll(/<@([A-Z0-9]+)>/g)].some(([, id]) => id !== ownerId);
 }
 // the owner's reaction on the newest message ends the exchange; eyes and waiting marks do not
 const OPEN_MARKS = new Set(['eyes', 'hourglass', 'hourglass_flowing_sand', 'thinking_face', 'question', 'grey_question', 'loading', 'spinner']);
-function ownerClosed(m: SlackInboxMessage, ownerId: string) {
+export function ownerClosed(m: SlackInboxMessage, ownerId: string) {
   return !!ownerId && (m.reactions ?? []).some(r => r.users.includes(ownerId) && !OPEN_MARKS.has(r.name.replace(/::skin-tone-\d$/, '')));
 }
-export function reviewPrs(t: SlackThreadDoc, ownerId: string): string[] {
+export function reviewPrs(t: Pick<SlackThreadDoc, 'messages' | 'messageCount'>, ownerId: string): string[] {
   // A clipped conversation can contain other obligations outside the retained messages.
   if (t.messageCount !== t.messages.length) return [];
   const keys: string[] = [];
@@ -131,7 +131,7 @@ export function reviewPrs(t: SlackThreadDoc, ownerId: string): string[] {
 
 // ---------- model ----------
 export type ModelAnswer = { verdict: SlackInboxVerdict; reason: string; work: boolean; project: string | null; why: string };
-type ModelRequest = { system: string; user: string; schema: Record<string, unknown>; signal?: AbortSignal; effort?: 'low' };
+export type ModelRequest = { system: string; user: string; schema: Record<string, unknown>; signal?: AbortSignal; effort?: 'low' };
 export type ModelRunner = (req: ModelRequest) => Promise<{ text: string; inputTokens: number; outputTokens: number; stopReason?: string | null }>;
 
 let client: Anthropic | null = null;
@@ -179,7 +179,7 @@ type ProjectCtx = { prefix: string; name: string; repos: string[]; charter: stri
 export const systemWith = (projects: ProjectCtx[]) =>
   `${SYSTEM}\n<projects_json>\n${JSON.stringify(projects.map((p) => ({ prefix: p.prefix, name: p.name, repos: p.repos ?? [], charter: (p.charter ?? '').slice(0, 500) })))}\n</projects_json>`;
 
-function roleOf(m: SlackInboxMessage, ownerId: string) {
+export function roleOf(m: SlackInboxMessage, ownerId: string) {
   if (ownerId && m.user === ownerId) return 'owner';
   if (m.via === 'gabbar') return 'gabbar';
   return m.bot || !m.user ? 'app' : 'participant';
@@ -206,7 +206,7 @@ export function buildPrompt(t: SlackThreadDoc, ownerId: string, prs: string[]): 
   });
 }
 
-function validProse(value: unknown, maxLength: number, optional = false): value is string {
+export function validProse(value: unknown, maxLength: number, optional = false): value is string {
   return typeof value === 'string' && (optional || !!value.trim()) && value.length <= maxLength &&
     !/[\x00-\x1f\x7f]/.test(value);
 }
@@ -230,7 +230,7 @@ export function parseAnswer(text: string, allowedProjects: ReadonlySet<string> =
 }
 
 // ---------- the pass ----------
-const MODEL_ATTEMPTS = 3;
+export const MODEL_ATTEMPTS = 3;
 const GH_PER_CYCLE = 40;
 const MODEL_TIME_PER_CYCLE_MS = 60_000;
 let modelTimeoutMs = 12_000;
@@ -275,10 +275,10 @@ function base(t: SlackThreadDoc) {
 
 type Review = { t: SlackThreadDoc; prs: string[]; openPrs: string[]; attempts: number; reviewOwed: boolean };
 
-function schedule(queue: Review[], slots: number) {
+export function schedule<T extends { attempts: number; t: SlackThreadDoc }>(queue: T[], slots: number) {
   const fresh = queue.filter(item => item.attempts === 0);
   const retries = queue.filter(item => item.attempts > 0);
-  const oldestFirst = (a: Review, b: Review) => tsNum(a.t.lastTs) - tsNum(b.t.lastTs);
+  const oldestFirst = (a: T, b: T) => tsNum(a.t.lastTs) - tsNum(b.t.lastTs);
   fresh.sort(oldestFirst);
   retries.sort(oldestFirst);
   if (slots < 1 || !fresh.length || !retries.length) return [...fresh, ...retries];
@@ -290,7 +290,7 @@ function schedule(queue: Review[], slots: number) {
   return [fresh[0]!, retries[0]!, ...fresh.slice(1), ...retries.slice(1)];
 }
 
-export async function triagePass(ownerId: string, windowStartTs: string) {
+export function triageCycle() {
   const budget: Budget = { gh: GH_PER_CYCLE, model: Math.max(0, Math.floor(config.slackInboxTriagePerCycle)) || 0 };
   let timeRemaining = MODEL_TIME_PER_CYCLE_MS;
   triageStats.modelCallsLastCycle = 0;
@@ -311,6 +311,11 @@ export async function triagePass(ownerId: string, windowStartTs: string) {
     }
   }
 
+  return { budget, countedModel, hasModelTime: () => timeRemaining > 0 };
+}
+
+export async function triagePass(ownerId: string, windowStartTs: string) {
+  const { budget, countedModel, hasModelTime } = triageCycle();
   const docs = await SlackThreads.find({ lastTs: { $gte: windowStartTs } }).sort({ lastTs: -1 }).limit(1000).toArray();
   const queue: Review[] = [];
   let exhausted = 0;
@@ -374,7 +379,7 @@ export async function triagePass(ownerId: string, windowStartTs: string) {
     let unreadable = 0;
     let failed = 0;
     for (const { t, prs, openPrs, attempts, reviewOwed } of schedule(queue, budget.model)) {
-      if (budget.model <= 0 || timeRemaining <= 0) break;
+      if (budget.model <= 0 || !hasModelTime()) break;
       let answer: ModelAnswer | null = null;
       try {
         const r = await countedModel({

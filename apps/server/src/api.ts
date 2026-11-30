@@ -6,6 +6,10 @@ import path from 'node:path';
 import { Hono } from 'hono';
 import type { Context } from 'hono';
 import { streamSSE, streamText } from 'hono/streaming';
+import {
+  addObservations, edgeProjection, projectMemoryNode, reviewMemoryFact, trustedContext as trustedFacts, updateEdgeEvidence, updateObservations, verifiedMemoryNodes,
+} from './memory-trust';
+import type { MemoryTrustFilter } from './memory-trust';
 import { Projects, Tasks, Feedback, Events, MemoryNodes, MemoryEdges, MemoryEpisodes, ObjectId, capId, nextShortId } from '@darbar/core';
 import { emit, subscribe } from './sse';
 import { nudge, waitForNudge } from './inbox';
@@ -13,7 +17,9 @@ import * as linearSync from './linear-sync';
 import { kickT3, setT3Logger, t3LinkFor } from './t3';
 import { ctxGate } from './ctx-gate';
 import { systemStatus } from './system';
-import { configureSlackInbox, forwardManually, listTickets, patchTicket, slackInboxStatus, TICKET_ID } from './slack-inbox';
+import { configureSlackInbox, forwardManually, inboxMentionNames, listTickets, patchTicket, slackInboxStatus, TICKET_ID } from './slack-inbox';
+import { ITEM_ID, listInboxItems, moveInboxItem, patchInboxItem } from './inbox-items';
+import { forwardInboxItem } from './slack-forward';
 import { config, pathPatternError, PATH_PATTERN_FORM, isParkId, MEMORY_NODE_TYPES, slugify } from '@darbar/core';
 import type { FeedbackDoc, ParkedRead, ParkedSummary, Pipeline, Project, ProjectAgent, ProjectProxy, PublishedRoute, Stakeholder, Task, TaskStatus, TaskType, FeedbackStatus, MemoryNode, MemoryEdge, MemoryEdgeSource, MemoryNodeType, MemoryObservation } from '@darbar/core';
 
@@ -1292,6 +1298,60 @@ configureSlackInbox({
   ).toArray()).flatMap((f) => (f.slack ? [{ channel: f.slack.channel, ts: f.slack.ts }] : [])),
 });
 const SLACK_INBOX_LOCAL = 'the Slack inbox is local only';
+api.use('/inbox/items', async (c, next) => {
+  if (c.req.header('x-forwarded-host') !== undefined) return c.json({ error: SLACK_INBOX_LOCAL }, 403);
+  await next();
+});
+api.use('/inbox/items/*', async (c, next) => {
+  if (c.req.header('x-forwarded-host') !== undefined) return c.json({ error: SLACK_INBOX_LOCAL }, 403);
+  await next();
+});
+api.get('/inbox/items', async c => {
+  const status = slackInboxStatus();
+  const ref = c.req.query('project');
+  const project = ref ? await resolveProject(ref) : null;
+  if (ref && !project) return c.json({ error: 'project not found' }, 404);
+  const result = await listInboxItems(project?.prefix ?? null);
+  return c.json({ ...result, status, names: inboxMentionNames(result.items.flatMap(i => i.messages)) });
+});
+api.patch('/inbox/items/:id', async c => {
+  const id = c.req.param('id');
+  if (!ITEM_ID.test(id)) return c.json({ error: 'malformed item id' }, 400);
+  const body = await readBody(c);
+  if (!body) return c.json({ error: 'body must be a JSON object' }, 400);
+  const errs = typeErrors(body, { done: 'string', project: 'string|null', taskRef: 'string|null', expectedLastTs: 'string', undoToken: 'string' });
+  if (errs.length) return c.json({ error: errs.join('; ') }, 400);
+  const done = str(body.done), project = strOrNull(body.project), taskRef = strOrNull(body.taskRef), undoToken = str(body.undoToken);
+  if ([done, project, taskRef, undoToken].every(value => value === undefined)) return c.json({ error: 'Nothing to update' }, 400);
+  const result = await patchInboxItem(id, { done, project, taskRef, undoToken, expectedLastTs: str(body.expectedLastTs) });
+  if (result.status !== 200) return c.json({ error: result.error }, result.status);
+  return c.json(result.item);
+});
+for (const [kind, route, key] of [['merge', 'merge', 'targetId'], ['split', 'split-out', 'sourceId']] as const) {
+  api.post(`/inbox/items/:id/${route}`, async c => {
+    const id = c.req.param('id');
+    const body = await readBody(c);
+    const ref = str(body?.[key]);
+    if (!ITEM_ID.test(id) || !ref || !ITEM_ID.test(ref)) return c.json({ error: `Expected valid item id and ${key}` }, 400);
+    const result = await moveInboxItem(id, kind, ref);
+    if (result.status !== 200) return c.json({ error: result.error }, result.status);
+    return c.json({ id: result.id });
+  });
+}
+api.post('/inbox/items/:id/forward', async c => {
+  const id = c.req.param('id');
+  if (!ITEM_ID.test(id)) return c.json({ error: 'malformed item id' }, 400);
+  const body = await readBody(c);
+  if (!body) return c.json({ error: 'body must be a JSON object' }, 400);
+  const errs = typeErrors(body, { project: 'string', note: 'string' });
+  if (errs.length) return c.json({ error: errs.join('; ') }, 400);
+  const project = str(body.project)?.trim();
+  if (!project) return c.json({ error: 'Project required' }, 400);
+  const result = await forwardInboxItem(id, project, (str(body.note) ?? '').trim().slice(0, 4000));
+  if (result.status !== 200) return c.json({ error: result.error }, result.status);
+  return c.json({ forwarded: result.forwarded, idempotent: result.idempotent });
+});
+
 api.get('/slack-inbox', async (c) => {
   if (c.req.header('x-forwarded-host')) return c.json({ error: SLACK_INBOX_LOCAL }, 403);
   const status = slackInboxStatus();
@@ -3669,6 +3729,15 @@ api.post('/events', async (c) => {
 // Nodes/edges/episodes; shapes and the never-delete rule are documented on the types in
 // packages/core/src/types.ts. Same three verbs over MCP: apps/mcp/src/server.ts.
 
+function memoryNodeTrustFilter(trust: MemoryTrustFilter) {
+  if (trust === 'observed') return { 'observations.trust': 'observed' };
+  return trust === 'verified' ? { trust: 'verified' as const } : { trust: { $ne: 'dismissed' as const } };
+}
+function memoryEdgeTrustFilter(trust: MemoryTrustFilter) {
+  if (trust === 'observed') return { 'evidence.trust': 'observed' };
+  return trust === 'verified' ? { trust: 'verified' as const } : { trust: { $ne: 'dismissed' as const } };
+}
+
 const MEMORY_RELATION_MAX_LEN = 64;
 // slugify ascii-folds, so a name over this length can still exceed the unique index key limit once
 // non-ascii bytes are stripped down to a short slug that looks nothing like the cap. Capped on the
@@ -3701,15 +3770,16 @@ function memoryScopesSearchedDesc(scope: { id: ObjectId | null }, projectRef: st
   return scope.id !== null ? `project ${JSON.stringify(projectRef)} or the global scope` : 'the global scope';
 }
 
-function observationFrom(raw: unknown, now: Date): MemoryObservation | null {
+function observationFrom(raw: unknown, now: Date, trust: MemoryObservation['trust']): MemoryObservation | null {
+  const fact = { id: new ObjectId().toHexString(), at: now, trust };
   if (typeof raw === 'string') {
     const text = raw.trim();
-    return text ? { text, at: now, source: 'unknown' } : null;
+    return text ? { ...fact, text, source: 'unknown' } : null;
   }
   if (raw && typeof raw === 'object' && typeof (raw as Record<string, unknown>).text === 'string') {
     const o = raw as Record<string, unknown>;
     const text = (o.text as string).trim();
-    return text ? { text, at: now, source: (typeof o.source === 'string' && o.source) || 'unknown' } : null;
+    return text ? { ...fact, text, source: (typeof o.source === 'string' && o.source) || 'unknown' } : null;
   }
   return null;
 }
@@ -3746,7 +3816,7 @@ function readEdgeSource(raw: unknown): { source: MemoryEdgeSource } | { error: s
 }
 const hasSourceContent = (s: MemoryEdgeSource | undefined): boolean => !!s && Object.keys(s).length > 0;
 
-const MEMORY_REMEMBER_FIELDS = ['node', 'observations', 'edges'] as const;
+const MEMORY_REMEMBER_FIELDS = ['node', 'observations', 'edges', 'trust', 'source'] as const;
 const MEMORY_NODE_FIELDS = ['name', 'type', 'project'] as const;
 const MEMORY_EDGE_FIELDS = ['to', 'relation', 'confidence', 'source'] as const;
 
@@ -3759,6 +3829,9 @@ api.post('/memory/remember', async (c) => {
   if (badTop) return c.json({ error: badTop }, 400);
   const node = b.node && typeof b.node === 'object' && !Array.isArray(b.node) ? (b.node as Record<string, unknown>) : null;
   if (!node) return c.json({ error: 'node {name, type, project?} required' }, 400);
+  if (b.source !== undefined && b.source !== 'extracted' && b.source !== 'owner') return c.json({ error: 'invalid source' }, 400);
+  if (b.trust !== undefined && b.trust !== 'verified' && b.trust !== 'observed') return c.json({ error: 'invalid trust' }, 400);
+  const trust: MemoryObservation['trust'] = b.source === 'extracted' ? 'observed' : b.trust ?? 'verified';
   const badNode = closedBody(node, MEMORY_NODE_FIELDS, 'node');
   if (badNode) return c.json({ error: badNode }, 400);
   const badNodeTypes = typeErrors(node, { name: 'string', type: 'string', project: 'string' });
@@ -3806,7 +3879,7 @@ api.post('/memory/remember', async (c) => {
 
   const now = new Date();
   const rawObs = Array.isArray(b.observations) ? b.observations : [];
-  const obs = rawObs.map((o) => observationFrom(o, now)).filter((o): o is MemoryObservation => o !== null);
+  const obs = rawObs.map((o) => observationFrom(o, now, trust)).filter((o): o is MemoryObservation => o !== null);
 
   // resolve every edge target BEFORE writing anything: a bad edge name refuses the whole call
   // rather than leaving a node remembered with half its edges
@@ -3840,53 +3913,35 @@ api.post('/memory/remember', async (c) => {
     pending.push({ toId: toNode._id!, relation, confidence, source: sourceRead.source });
   }
 
-  // ---------- dedupe by slug within project: append observations, never overwrite ----------
-  // existingForType was looked up above (before the type check) rather than re-fetched here, so
-  // this reads the exact row the 409/adopt decision was made against.
-  const existing = existingForType;
   let nodeId: ObjectId;
-  if (existing) {
-    // MEDIUM #1 (DAR-286 rework): dedupe observations WITHIN the node by exact text, so a
-    // re-drained inbox file or a rewritten topic file cannot pile up the same observation twice.
-    // Within-batch duplicates are collapsed the same way.
-    const seenTexts = new Set(existing.observations.map((o) => o.text));
-    const newObs: MemoryObservation[] = [];
-    for (const o of obs) {
-      if (seenTexts.has(o.text)) continue;
-      seenTexts.add(o.text);
-      newObs.push(o);
-    }
-    if (newObs.length) {
-      await MemoryNodes.updateOne({ _id: existing._id }, { $push: { observations: { $each: newObs } }, $set: { updatedAt: now } });
-    }
-    nodeId = existing._id!;
+  if (existingForType) {
+    if (obs.length) await updateObservations(existingForType, node => addObservations(node, obs), now);
+    nodeId = existingForType._id!;
   } else {
-    const doc: MemoryNode = { name, slug, type: resolvedType, observations: obs, project: scope.id, invalidAt: null, supersededBy: null, createdAt: now, updatedAt: now };
+    const doc: MemoryNode = { trust, name, slug, type: resolvedType, observations: [], project: scope.id, invalidAt: null, supersededBy: null, createdAt: now, updatedAt: now };
+    doc.observations = addObservations(doc, obs);
     nodeId = (await MemoryNodes.insertOne(doc)).insertedId;
   }
   const nodeDoc = await MemoryNodes.findOne({ _id: nodeId });
 
-  // ---------- upsert edges: one currently-valid edge per (from, to, relation) triple ----------
-  // Never a blind overwrite (DAR-279 #2): a re-remember with no `source` leaves the stored source
-  // (and its history) untouched, and confidence only ever moves up, never down or back to the
-  // caller's default. `source` is kept as "the latest" for readers who just want one; `sources[]`
-  // is the full history, nothing in it ever replaced.
   const edgesOut: MemoryEdge[] = [];
   for (const e of pending) {
     const already = await MemoryEdges.findOne({ from: nodeId, to: e.toId, relation: e.relation, invalidAt: null });
-    const sentSource = hasSourceContent(e.source);
+    const evidence = {
+      trust,
+      ...(e.confidence !== undefined ? { confidence: e.confidence } : {}),
+      ...(hasSourceContent(e.source) ? { source: e.source } : {}),
+    };
     if (already) {
-      const nextConfidence = e.confidence !== undefined ? Math.max(already.confidence, e.confidence) : already.confidence;
-      const nextSource = sentSource ? e.source : already.source;
-      const update: Record<string, unknown> = { $set: { confidence: nextConfidence, source: nextSource } };
-      if (sentSource) update.$push = { sources: e.source };
-      await MemoryEdges.updateOne({ _id: already._id }, update);
-      edgesOut.push({ ...already, confidence: nextConfidence, source: nextSource } as MemoryEdge);
+      const updated = await updateEdgeEvidence(already, entries => [...entries, {
+        ...evidence,
+        ...(!entries.some(entry => entry.trust === trust) && evidence.confidence === undefined ? { confidence: 1 } : {}),
+      }]);
+      if (updated) edgesOut.push(updated);
     } else {
-      const initialConfidence = e.confidence ?? 1;
       const edgeDoc: MemoryEdge = {
+        ...edgeProjection([{ confidence: 1, ...evidence }]),
         from: nodeId, to: e.toId, relation: e.relation, validAt: now, invalidAt: null,
-        source: e.source, sources: sentSource ? [e.source] : [], confidence: initialConfidence,
       };
       const insertedId = (await MemoryEdges.insertOne(edgeDoc)).insertedId;
       edgesOut.push({ ...edgeDoc, _id: insertedId });
@@ -3915,7 +3970,7 @@ function memoryProjectMatch(scope: { id: ObjectId | null }, mode: MemoryScopeMod
   return mode === 'own' ? scope.id : { $in: [scope.id, null] };
 }
 
-const MEMORY_RECALL_QUERY = ['q', 'project', 'scope', 'type', 'hops', 'asOf', 'limit', 'includeSuperseded'] as const;
+const MEMORY_RECALL_QUERY = ['trust', 'q', 'project', 'scope', 'type', 'hops', 'asOf', 'limit', 'includeSuperseded'] as const;
 const MEMORY_RECALL_LIMIT_DEFAULT = 20;
 const MEMORY_RECALL_LIMIT_MAX = 50;
 
@@ -3924,6 +3979,11 @@ api.get('/memory/recall', async (c) => {
   if (local) return local;
   const badQuery = closedBody(c.req.query() as Record<string, unknown>, MEMORY_RECALL_QUERY, 'recall');
   if (badQuery) return c.json({ error: badQuery }, 400);
+  const trust = c.req.query('trust') ?? 'all';
+  if (!['all','observed','verified'].includes(trust)) return c.json({ error: 'invalid trust' }, 400);
+  const selectedTrust = trust as MemoryTrustFilter;
+  const trustFilter = memoryNodeTrustFilter(selectedTrust);
+  const edgeTrustFilter = memoryEdgeTrustFilter(selectedTrust);
   const q = c.req.query('q')?.trim();
   if (!q) return c.json({ error: 'q (search text) required' }, 400);
   const projectRef = c.req.query('project');
@@ -3962,7 +4022,7 @@ api.get('/memory/recall', async (c) => {
   }
   const includeSuperseded = includeSupersededRaw === 'true';
 
-  const match: Record<string, unknown> = { $text: { $search: q } };
+  const match: Record<string, unknown> = { ...trustFilter, $text: { $search: q } };
   // DAR-279 #4: `project` scopes to that project PLUS whatever is global; omitting it searches the
   // global scope only. Both MCP tool descriptions already say this — the filter now matches them
   // instead of the exact-equality bug that made ?project=P return [] on a global node.
@@ -3993,13 +4053,13 @@ api.get('/memory/recall', async (c) => {
     {
       $graphLookup: {
         from: 'memory_edges', startWith: '$_id', connectFromField: 'to', connectToField: 'from',
-        as: 'walkedOut', maxDepth: hops - 1, depthField: 'depth', restrictSearchWithMatch: edgeFilter,
+        as: 'walkedOut', maxDepth: hops - 1, depthField: 'depth', restrictSearchWithMatch: { ...edgeFilter, ...edgeTrustFilter },
       },
     },
     {
       $graphLookup: {
         from: 'memory_edges', startWith: '$_id', connectFromField: 'from', connectToField: 'to',
-        as: 'walkedIn', maxDepth: hops - 1, depthField: 'depth', restrictSearchWithMatch: edgeFilter,
+        as: 'walkedIn', maxDepth: hops - 1, depthField: 'depth', restrictSearchWithMatch: { ...edgeFilter, ...edgeTrustFilter },
       },
     },
   ]).toArray()) as Hit[];
@@ -4008,7 +4068,7 @@ api.get('/memory/recall', async (c) => {
   // direction), ranked by (the originating hit's text score, then hop depth). A node reached more
   // than once keeps its best occurrence (highest score, then shallowest depth).
   const ranked = new Map<string, { id: ObjectId; score: number; depth: number }>();
-  const walkedEdges = new Map<string, { from: ObjectId; to: ObjectId; relation: string; validAt: Date; invalidAt: Date | null; confidence: number; depth: number }>();
+  const walkedEdges = new Map<string, { id: string; trust: MemoryEdge['trust']; hasObserved: boolean; from: ObjectId; to: ObjectId; relation: string; validAt: Date; invalidAt: Date | null; confidence: number; depth: number }>();
   const touch = (id: ObjectId, score: number, depth: number) => {
     const key = id.toHexString();
     const cur = ranked.get(key);
@@ -4016,7 +4076,7 @@ api.get('/memory/recall', async (c) => {
   };
   const recordEdge = (edge: EdgeRow) => {
     walkedEdges.set(edge._id.toHexString(), {
-      from: edge.from, to: edge.to, relation: edge.relation, validAt: edge.validAt, invalidAt: edge.invalidAt, confidence: edge.confidence, depth: edge.depth,
+      id: edge._id.toHexString(), trust: edge.trust, hasObserved: edge.trust === 'observed' || !!edge.evidence?.some(e => e.trust === 'observed'), from: edge.from, to: edge.to, relation: edge.relation, validAt: edge.validAt, invalidAt: edge.invalidAt, confidence: edge.confidence, depth: edge.depth,
     });
   };
   for (const hit of hits) {
@@ -4042,7 +4102,7 @@ api.get('/memory/recall', async (c) => {
   };
 
   const ids = [...ranked.values()].map((r) => r.id);
-  const nodeDocs = ids.length ? (await MemoryNodes.find({ _id: { $in: ids } }).toArray()).filter(inCallerScope) : [];
+  const nodeDocs = ids.length ? (await MemoryNodes.find({ ...trustFilter, _id: { $in: ids } }).toArray()).filter(inCallerScope) : [];
   const byId = new Map(nodeDocs.map((n) => [n._id!.toHexString(), n]));
   // includeSuperseded=true can return a node whose replacement was never itself a hit or a walked
   // neighbour, so its name is not in byId yet: fetch those separately rather than showing null.
@@ -4052,7 +4112,7 @@ api.get('/memory/recall', async (c) => {
     ? nodeDocs.filter((n) => n.supersededBy && !byId.has(n.supersededBy.toHexString())).map((n) => n.supersededBy!)
     : [];
   if (supersededByIds.length) {
-    for (const n of await MemoryNodes.find({ _id: { $in: supersededByIds } }).toArray()) {
+    for (const n of await MemoryNodes.find({ ...trustFilter, _id: { $in: supersededByIds } }).toArray()) {
       if (inCallerScope(n)) byId.set(n._id!.toHexString(), n);
     }
   }
@@ -4064,7 +4124,7 @@ api.get('/memory/recall', async (c) => {
       const superseded = doc.invalidAt != null && new Date(doc.invalidAt).getTime() <= nodeCutoff.getTime();
       if (superseded && !includeSuperseded) return null;
       return {
-        name: doc.name, type: doc.type, project: doc.project, observations: doc.observations,
+        id: doc._id!.toHexString(), trust: doc.trust, name: doc.name, type: doc.type, project: doc.project, observations: projectMemoryNode(doc, selectedTrust).observations,
         score: r.score, depth: r.depth,
         ...(superseded ? { supersededBy: byId.get(doc.supersededBy?.toHexString() ?? '')?.name ?? null } : {}),
       };
@@ -4079,7 +4139,7 @@ api.get('/memory/recall', async (c) => {
   const edges = [...walkedEdges.values()]
     .filter((e) => byId.has(e.from.toHexString()) && byId.has(e.to.toHexString()))
     .map((e) => ({
-      from: byId.get(e.from.toHexString())?.name ?? null,
+      id: e.id, trust: e.trust, hasObserved: e.hasObserved, from: byId.get(e.from.toHexString())?.name ?? null,
       to: byId.get(e.to.toHexString())?.name ?? null,
       relation: e.relation, validAt: e.validAt, invalidAt: e.invalidAt, confidence: e.confidence, depth: e.depth,
     }));
@@ -4090,7 +4150,7 @@ api.get('/memory/recall', async (c) => {
 // DAR-303: recall requires q by design (text match, then walk) — that contract stays intact, so
 // browsing the graph with no search text is a separate route rather than an accepted-empty q on
 // recall. Same scope/type/includeSuperseded rules as recall, no walk, no edges, paged.
-const MEMORY_LIST_QUERY = ['project', 'scope', 'type', 'includeSuperseded', 'limit', 'offset'] as const;
+const MEMORY_LIST_QUERY = ['trust', 'project', 'scope', 'type', 'includeSuperseded', 'limit', 'offset'] as const;
 const MEMORY_LIST_LIMIT_DEFAULT = 50;
 const MEMORY_LIST_LIMIT_MAX = 200;
 
@@ -4099,6 +4159,10 @@ api.get('/memory/list', async (c) => {
   if (local) return local;
   const badQuery = closedBody(c.req.query() as Record<string, unknown>, MEMORY_LIST_QUERY, 'memory/list');
   if (badQuery) return c.json({ error: badQuery }, 400);
+  const trust = c.req.query('trust') ?? 'all';
+  if (!['all','observed','verified'].includes(trust)) return c.json({ error: 'invalid trust' }, 400);
+  const selectedTrust = trust as MemoryTrustFilter;
+  const trustFilter = memoryNodeTrustFilter(selectedTrust);
   const projectRef = c.req.query('project');
   const scope = await resolveMemoryScope(projectRef);
   if ('error' in scope) return c.json({ error: scope.error }, 404);
@@ -4134,7 +4198,7 @@ api.get('/memory/list', async (c) => {
 
   // same scope rule as recall/index: omitting project browses the global scope only; giving one
   // browses that project PLUS whatever is global, or only its own nodes under scope=own.
-  const match: Record<string, unknown> = {};
+  const match: Record<string, unknown> = { ...trustFilter };
   match.project = memoryProjectMatch(scope, scopeMode);
   if (type) match.type = type;
   // includeSuperseded=false excludes superseded nodes outright (list has no asOf to reinstate a
@@ -4142,7 +4206,7 @@ api.get('/memory/list', async (c) => {
   // `total` never counts a node the page could never show.
   if (!includeSuperseded) match.invalidAt = null;
 
-  const docs = (await MemoryNodes.find(match).toArray()) as (MemoryNode & { _id: ObjectId })[];
+  const docs = (await MemoryNodes.find(match).toArray()).map(node => projectMemoryNode(node, selectedTrust));
   const total = docs.length;
 
   // observations[] is append-only oldest-first (see the index route's comment on the same fact),
@@ -4160,7 +4224,7 @@ api.get('/memory/list', async (c) => {
     ? docs.filter((n) => n.supersededBy && !byId.has(n.supersededBy.toHexString())).map((n) => n.supersededBy!)
     : [];
   if (missingReplacementIds.length) {
-    for (const n of await MemoryNodes.find({ _id: { $in: missingReplacementIds } }).toArray()) byId.set(n._id!.toHexString(), n);
+    for (const n of await MemoryNodes.find({ ...trustFilter, _id: { $in: missingReplacementIds } }).toArray()) byId.set(n._id!.toHexString(), n);
   }
 
   // DAR-301-style ordering: own-project nodes first, then newest-observed first within each group.
@@ -4172,7 +4236,7 @@ api.get('/memory/list', async (c) => {
   const page = sorted.slice(offset, offset + limit);
 
   const nodes = page.map((doc) => ({
-    name: doc.name, type: doc.type, project: doc.project, observations: doc.observations,
+    id: doc._id!.toHexString(), trust: doc.trust, name: doc.name, type: doc.type, project: doc.project, observations: doc.observations,
     ...(doc.supersededBy ? { supersededBy: byId.get(doc.supersededBy.toHexString())?.name ?? null } : {}),
   }));
 
@@ -4184,7 +4248,7 @@ api.get('/memory/list', async (c) => {
 // run to kilobytes each, so nodes carry a short text excerpt, not the observations themselves;
 // the drawer fetches the full node). Edges are currently-valid ones with BOTH ends in the
 // returned set, so a capped-out, superseded or out-of-scope node is never implied by an edge.
-const MEMORY_GRAPH_QUERY = ['project', 'scope', 'type', 'includeSuperseded'] as const;
+const MEMORY_GRAPH_QUERY = ['trust', 'project', 'scope', 'type', 'includeSuperseded'] as const;
 export const MEMORY_GRAPH_NODE_CAP = 500;
 const MEMORY_GRAPH_TEXT_CHARS = 400;
 
@@ -4193,6 +4257,11 @@ api.get('/memory/graph', async (c) => {
   if (local) return local;
   const badQuery = closedBody(c.req.query() as Record<string, unknown>, MEMORY_GRAPH_QUERY, 'memory/graph');
   if (badQuery) return c.json({ error: badQuery }, 400);
+  const trust = c.req.query('trust') ?? 'all';
+  if (!['all','observed','verified'].includes(trust)) return c.json({ error: 'invalid trust' }, 400);
+  const selectedTrust = trust as MemoryTrustFilter;
+  const trustFilter = memoryNodeTrustFilter(selectedTrust);
+  const edgeTrustFilter = memoryEdgeTrustFilter(selectedTrust);
   const scope = await resolveMemoryScope(c.req.query('project'));
   if ('error' in scope) return c.json({ error: scope.error }, 404);
   const scopeMode = readMemoryScopeMode(c.req.query('scope'));
@@ -4207,10 +4276,10 @@ api.get('/memory/graph', async (c) => {
   }
   const includeSuperseded = includeSupersededRaw === 'true';
 
-  const match: Record<string, unknown> = { project: memoryProjectMatch(scope, scopeMode) };
+  const match: Record<string, unknown> = { ...trustFilter, project: memoryProjectMatch(scope, scopeMode) };
   if (type) match.type = type;
   if (!includeSuperseded) match.invalidAt = null;
-  const docs = (await MemoryNodes.find(match).toArray()) as (MemoryNode & { _id: ObjectId })[];
+  const docs = (await MemoryNodes.find(match).toArray()).map(node => projectMemoryNode(node, selectedTrust));
   const total = docs.length;
 
   // which nodes survive the cap: list's order (own project first, then newest-observed)
@@ -4227,21 +4296,21 @@ api.get('/memory/graph', async (c) => {
   const names = new Map(kept.map((n) => [n._id.toHexString(), n.name]));
   const missing = kept.filter((n) => n.supersededBy && !names.has(n.supersededBy.toHexString())).map((n) => n.supersededBy!);
   if (missing.length) {
-    for (const n of await MemoryNodes.find({ _id: { $in: missing } }).toArray()) names.set(n._id!.toHexString(), n.name);
+    for (const n of await MemoryNodes.find({ ...trustFilter, _id: { $in: missing } }).toArray()) names.set(n._id!.toHexString(), n.name);
   }
 
   const edgeDocs = keptIds.length
-    ? await MemoryEdges.find({ invalidAt: null, from: { $in: keptIds }, to: { $in: keptIds } }).toArray()
+    ? await MemoryEdges.find({ ...edgeTrustFilter, invalidAt: null, from: { $in: keptIds }, to: { $in: keptIds } }).toArray()
     : [];
   const edges = edgeDocs.map((e) => ({
-    id: e._id!.toHexString(), from: e.from.toHexString(), to: e.to.toHexString(),
+    trust: e.trust, id: e._id!.toHexString(), from: e.from.toHexString(), to: e.to.toHexString(),
     relation: e.relation, confidence: e.confidence, validAt: e.validAt,
   }));
 
   const nodes = kept.map((n) => {
     const joined = n.observations.map((o) => o.text).join(' \u00b7 ');
     return {
-      id: n._id.toHexString(), name: n.name, type: n.type, project: n.project,
+      trust: n.trust, id: n._id.toHexString(), name: n.name, type: n.type, project: n.project,
       observationCount: n.observations.length,
       text: joined.length > MEMORY_GRAPH_TEXT_CHARS ? `${joined.slice(0, MEMORY_GRAPH_TEXT_CHARS)}\u2026` : joined,
       updatedAt: n.updatedAt,
@@ -4251,6 +4320,30 @@ api.get('/memory/graph', async (c) => {
 
   return c.json({ nodes, edges, total, capped: total > kept.length, cap: MEMORY_GRAPH_NODE_CAP, scope: scopeMode });
 });
+
+export async function trustedContext({ project, limit }: { project?: string; limit: number }) {
+  const scope = await resolveMemoryScope(project);
+  if ('error' in scope) throw new Error(scope.error);
+  if (!Number.isInteger(limit) || limit < 0) throw new Error('limit must be a nonnegative integer');
+  const [global, own] = await Promise.all([trustedFacts(null, limit), scope.id ? trustedFacts(scope.id, limit) : []]);
+  const facts = [...own.map(fact => ({ ...fact, scope: project })), ...global.map(fact => ({ ...fact, scope: 'global' }))].slice(0, limit);
+  return '<memory>\n' + JSON.stringify(facts).replaceAll('<', '\\u003c') + '\n</memory>';
+}
+
+for (const action of ['verify', 'dismiss'] as const) {
+  api.post('/memory/' + action, async c => {
+    const local = requireLocal(c);
+    if (local) return local;
+    const b = await readBody(c);
+    if (!b || typeof b.id !== 'string' || !/^[a-f0-9]{24}$/i.test(b.id) || (b.kind !== 'observation' && b.kind !== 'edge')) {
+      return c.json({ error: 'expected kind observation or edge and a hex id' }, 400);
+    }
+    if (!await reviewMemoryFact(b.kind, b.id.toLowerCase(), action === 'verify' ? 'verified' : 'dismissed')) {
+      return c.json({ error: 'no observed fact found' }, 404);
+    }
+    return c.json({ ok: true });
+  });
+}
 
 const MEMORY_SUPERSEDE_FIELDS = ['edgeId', 'nodeName', 'by', 'project', 'source'] as const;
 
@@ -4312,7 +4405,7 @@ api.post('/memory/supersede', async (c) => {
     // never deleted: the edge stays in the collection, only invalidAt is stamped. The new
     // SUPERSEDES edge runs from the replacement to the node that made the now-invalid assertion.
     await MemoryEdges.updateOne({ _id: edge._id }, { $set: { invalidAt: now } });
-    const supersedesDoc: MemoryEdge = { from: byNode._id!, to: edge.from, relation: 'SUPERSEDES', validAt: now, invalidAt: null, source, sources: hasSourceContent(source) ? [source] : [], confidence: 1 };
+    const supersedesDoc: MemoryEdge = { ...edgeProjection([{ trust: 'verified', confidence: 1, ...(hasSourceContent(source) ? { source } : {}) }]), from: byNode._id!, to: edge.from, relation: 'SUPERSEDES', validAt: now, invalidAt: null };
     const insertedId = (await MemoryEdges.insertOne(supersedesDoc)).insertedId;
     await MemoryEpisodes.insertOne({ kind: 'manual', ref: edgeId, at: now, summary: `${by} supersedes edge ${edgeId} (${edge.relation})` });
     return c.json({ invalidated: { ...edge, invalidAt: now }, supersedes: { ...supersedesDoc, _id: insertedId } });
@@ -4329,7 +4422,7 @@ api.post('/memory/supersede', async (c) => {
   // and nothing pointed a caller at the replacement. The node is now stamped the same way an edge
   // is (invalidAt, plus supersededBy so a caller can follow it); recall excludes it by default.
   await MemoryNodes.updateOne({ _id: node._id }, { $set: { invalidAt: now, supersededBy: byNode._id! } });
-  const supersedesDoc: MemoryEdge = { from: byNode._id!, to: node._id!, relation: 'SUPERSEDES', validAt: now, invalidAt: null, source, sources: hasSourceContent(source) ? [source] : [], confidence: 1 };
+  const supersedesDoc: MemoryEdge = { ...edgeProjection([{ trust: 'verified', confidence: 1, ...(hasSourceContent(source) ? { source } : {}) }]), from: byNode._id!, to: node._id!, relation: 'SUPERSEDES', validAt: now, invalidAt: null };
   const insertedId = (await MemoryEdges.insertOne(supersedesDoc)).insertedId;
   await MemoryEpisodes.insertOne({ kind: 'manual', ref: node.slug, at: now, summary: `${by} supersedes ${nodeName} (${live.length} outgoing edge(s) invalidated)` });
   return c.json({
@@ -4349,7 +4442,7 @@ api.post('/memory/supersede', async (c) => {
 // check must not come out.
 const MEMORY_LOCAL_ONLY_WHY = 'the memory index/export routes are local-only: they render the whole graph for a project, which is a wider surface than any share link is meant to carry';
 function requireLocal(c: Context): Response | null {
-  if (c.req.header('x-forwarded-host')) return c.text(MEMORY_LOCAL_ONLY_WHY, 403);
+  if (c.req.header('x-forwarded-host') !== undefined) return c.text(MEMORY_LOCAL_ONLY_WHY, 403);
   return null;
 }
 
@@ -4449,14 +4542,15 @@ api.get('/memory/index', async (c) => {
 
   // same scope rule as recall: omitting project searches the global scope only; giving one searches
   // that project PLUS whatever is global.
-  const match: Record<string, unknown> = { invalidAt: null };
-  match.project = projectRef !== undefined ? { $in: [scope.id, null] } : null;
-  const nodes = await MemoryNodes.find(match).toArray();
+  const nodes = await verifiedMemoryNodes(scope.id ? [scope.id, null] : [null]);
 
   const inboundCounts = new Map<string, number>();
   if (nodes.length) {
     const rows = (await MemoryEdges.aggregate([
-      { $match: { invalidAt: null, to: { $in: nodes.map((n) => n._id!) } } },
+      { $match: {
+        invalidAt: null, trust: { $nin: ['observed', 'dismissed'] },
+        from: { $in: nodes.map(n => n._id) }, to: { $in: nodes.map(n => n._id) },
+      } },
       { $group: { _id: '$to', n: { $sum: 1 } } },
     ]).toArray()) as { _id: ObjectId; n: number }[];
     for (const r of rows) inboundCounts.set(r._id.toHexString(), r.n);

@@ -504,9 +504,11 @@ export type ParkedRead = {
 export type MemoryNodeType = 'decision' | 'gotcha' | 'person' | 'service' | 'repo' | 'project' | 'preference' | 'reference';
 
 /** one thing observed about a node, appended (never overwritten) by remember() */
-export type MemoryObservation = { text: string; at: Date; source: string };
+export type MemoryTrust = 'observed' | 'verified' | 'dismissed';
+export type MemoryObservation = { id: string; trust: MemoryTrust; text: string; at: Date; source: string };
 
 export type MemoryNode = {
+  trust: MemoryTrust;
   _id?: ObjectId;
   name: string;
   /** lowercase-kebab of name, unique within a project (or within the global scope when project is null) */
@@ -532,7 +534,10 @@ export type MemoryRelation = 'DECIDED_FOR' | 'BLOCKED_ON' | 'OWNS' | 'FIXES' | '
 
 export type MemoryEdgeSource = { session?: string; harness?: string; taskRef?: string };
 
+export type MemoryEdgeEvidence = { trust: MemoryTrust; confidence?: number; source?: MemoryEdgeSource };
+
 export type MemoryEdge = {
+  trust: MemoryTrust;
   _id?: ObjectId;
   from: ObjectId;
   to: ObjectId;
@@ -546,6 +551,7 @@ export type MemoryEdge = {
   /** every source a re-remember of this edge has ever cited, oldest first. Never overwritten:
    * a re-remember with no source leaves this (and `source` above) untouched */
   sources?: MemoryEdgeSource[];
+  evidence?: MemoryEdgeEvidence[];
   /** 0-1; how sure the writer was. A re-remember only ever raises this, never lowers it */
   confidence: number;
 };
@@ -671,6 +677,7 @@ export type SlackThreadDoc = {
   triage?: SlackInboxTriage | null;
   triageFail?: { forTs: string; n: number }; // unreadable model answers for this lastTs; capped retries
   forwarded?: SlackInboxForward | null;
+  itemTriage?: { through: string | null; failedForTs?: string; attempts?: number; reactionTs?: string; pending?: InboxItemTriagePlan };
   project: string | null;
   projectSource: 'manual' | 'feedback' | null; // sync only fills project when not 'manual'
   taskRef: string | null;
@@ -680,6 +687,63 @@ export type SlackThreadDoc = {
   createdAt: Date;
   updatedAt: Date;
 };
+export const INBOX_ITEM_STATES = ['needs_you', 'needs_routing', 'with_orchestrator', 'waiting', 'done'] as const;
+export type InboxItemState = typeof INBOX_ITEM_STATES[number];
+export type InboxItemClosure = 'owner' | 'merge' | 'orchestrator' | 'noise';
+export type InboxSlackSource = {
+  kind: 'slack';
+  id: string;
+  conversationId: string;
+  channel: string;
+  threadTs: string | null;
+  fromTs: string;
+  toTs: string;
+  messageTs?: string[]; // exact membership when groups in the same DM interleave
+  reviewPrs?: string[];
+  permalink: string;
+  label: string;
+  participantIds: string[];
+};
+export type InboxItemSource = InboxSlackSource
+  | { kind: 'github' | 'linear' | 'task'; id: string; permalink: string; label: string };
+
+export type InboxItemTriagePlan = {
+  through: string;
+  groups: {
+    source: InboxSlackSource;
+    itemId: string | null;
+    title: string | null;
+    summary: string | null;
+    state: InboxItemState;
+    why: string;
+    project: string | null;
+    taskRef: string | null;
+    handoff: boolean;
+  }[];
+};
+
+export type InboxItemDoc = {
+  _id: string;
+  title: string;
+  summary: string;
+  state: InboxItemState;
+  why: string;
+  project: string | null;
+  taskRef: string | null;
+  sources: InboxItemSource[];
+  lastActivityTs: string;
+  closedAt: Date | null;
+  closedBy: InboxItemClosure | null;
+  closedAtTs?: string | null;
+  reopenedAtTs?: string | null;
+  manualRouting?: boolean;
+  forwarded?: SlackInboxForward | null;
+  undo?: { token: string; expiresAt: Date; state: InboxItemState; why: string; reopenedAtTs: string | null };
+  move?: { kind: 'merge' | 'split'; targetId: string; sourceId?: string };
+  mergedInto?: string;
+  splitFrom?: string;
+};
+
 /** per-conversation poll cursor, so a restart resumes instead of refetching */
 export type SlackInboxCursor = {
   _id: string; // channel id

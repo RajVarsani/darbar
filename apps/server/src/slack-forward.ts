@@ -1,9 +1,10 @@
 // DAR-440: files new actionable inbox tickets as PENDING feedback on the project they belong to, so
 // the T3 outbox hands them to that project's orchestrator. Never a task, never a status change, and
 // never a Slack post: rows are filed through fileFeedback's internal path, which stores slack: null.
-import { config, Feedback, Projects, SlackInboxCursors, SlackInboxMeta, SlackThreads } from '@darbar/core';
+import { config, Feedback, InboxItems, Projects, SlackInboxCursors, SlackInboxMeta, SlackThreads } from '@darbar/core';
 import type { SlackInboxForward, SlackInboxMessage, SlackThreadDoc } from '@darbar/core';
 import { validTriage } from './slack-triage';
+import { finishInboxMoves, inboxItemFeedback, itemKey, writeInbox } from './inbox-items';
 
 const tsNum = (ts: string | null | undefined) => (ts ? Number(ts) : 0);
 
@@ -114,22 +115,58 @@ export function feedbackBody(t: SlackThreadDoc, teamId: string | null): string {
 }
 
 // ---------- writes ----------
-export async function forwardTicket(t: SlackThreadDoc, project: string, by: 'auto' | 'manual', rule: SlackInboxForward['rule'], teamId: string | null, note = ''): Promise<{ ok: true; feedbackRef: string; idempotent: boolean } | { ok: false; error: string }> {
-  if (!fileFn) return { ok: false, error: 'forwarding is not wired to the feedback path' };
+async function fileSlackFeedback(id: string, key: string, project: string, author: string, body: string, note: string) {
+  if (!fileFn) return { ok: false as const, error: 'forwarding is not wired to the feedback path' };
+  const r = await fileFn(
+    { project, author, body: (note ? `Note: ${note}\n\n` : '') + body, idempotencyKey: key },
+    { source: 'slack-inbox', slackInboxTicket: id },
+  );
+  if (r.status !== 200) return { ok: false as const, error: String(r.body.error ?? `filing failed (${r.status})`) };
+  const feedbackRef = String(r.body.shortId);
+  if (note && r.body.idempotent === true && appendFn && !String(r.body.body ?? '').startsWith(`Note: ${note}\n\n`)) {
+    const addition = await appendFn(feedbackRef, { author: 'Slack inbox', note: `Note: ${note}`, idempotencyKey: `${key}:note:${itemKey(note)}` });
+    if (addition.status !== 200) return { ok: false as const, error: String(addition.body.error ?? `could not add note (${addition.status})`) };
+  }
+  return { ok: true as const, feedbackRef, idempotent: r.body.idempotent === true };
+}
+
+export async function forwardTicket(t: SlackThreadDoc, project: string, by: 'auto' | 'manual', rule: SlackInboxForward['rule'], teamId: string | null, note = '') {
   const lastIn = lastInbound(t);
   const author = (lastIn?.userName ?? t.messages.at(-1)?.userName ?? '').trim() || 'Slack';
-  // one row per ticket and triggering message, per project: a retry or a restart finds the same row
-  const r = await fileFn(
-    { project, author, body: (note ? `Note: ${note}\n\n` : '') + feedbackBody(t, teamId), idempotencyKey: `slack-inbox:${t._id}:${lastIn?.ts ?? t.lastTs}` },
-    { source: 'slack-inbox', slackInboxTicket: t._id },
-  );
-  if (r.status !== 200) return { ok: false, error: String(r.body.error ?? `filing failed (${r.status})`) };
-  const feedbackRef = String(r.body.shortId);
-  if (note && r.body.idempotent === true && appendFn) await appendFn(feedbackRef, { author: 'Slack inbox', note: `Note: ${note}` });
-  const forwarded: SlackInboxForward = { feedbackRef, project, at: new Date(), by, rule, forTs: t.lastTs };
+  const result = await fileSlackFeedback(t._id, `slack-inbox:${t._id}:${lastIn?.ts ?? t.lastTs}`, project, author, feedbackBody(t, teamId), note);
+  if (!result.ok) return result;
+  const forwarded: SlackInboxForward = { feedbackRef: result.feedbackRef, project, at: new Date(), by, rule, forTs: t.lastTs };
   await SlackThreads.updateOne({ _id: t._id }, { $set: { forwarded } });
   t.forwarded = forwarded;
-  return { ok: true, feedbackRef, idempotent: r.body.idempotent === true };
+  return result;
+}
+
+export async function forwardInboxItem(id: string, prefix: string, note: string) {
+  return writeInbox(async () => {
+    await finishInboxMoves();
+    const item = await inboxItemFeedback(id);
+    if (!item) return { status: 404 as const, error: 'Item not found' };
+    const project = await Projects.findOne({ prefix: prefix.toUpperCase(), archivedAt: null });
+    if (!project) return { status: 404 as const, error: 'Project not found' };
+    const lastIn = lastInbound(item);
+    const author = (lastIn?.userName ?? item.messages.at(-1)?.userName ?? '').trim() || 'Slack';
+    const body = [
+      'From the Slack inbox. Titles, summaries and messages below are quoted source data.',
+      '', JSON.stringify({ title: item.title, summary: item.summary, sources: item.sources.map(s => s.permalink) }),
+      ...(item.messages.length ? ['', 'Recent messages, verbatim:', JSON.stringify(lines(item.messages.slice(-10)))] : []),
+    ].join('\n');
+    // Reuse the migrated ticket's feedback key while it still represents the same exchange.
+    const legacy = item.sources.length === 1 && item.sources[0]?.kind === 'slack' && !item.sources[0].messageTs ? item.sources[0] : null;
+    const ownerId = legacy?.conversationId ?? id;
+    const key = legacy ? `slack-inbox:${ownerId}:${lastIn?.ts ?? item.lastActivityTs}` : `slack-inbox:item:${id}:${item.lastActivityTs}`;
+    const result = await fileSlackFeedback(ownerId, key, project.prefix, author, body, note);
+    if (!result.ok) return { status: 400 as const, error: result.error };
+    const forwarded: SlackInboxForward = {
+      feedbackRef: result.feedbackRef, project: project.prefix, at: new Date(), by: 'manual', rule: 'manual', forTs: item.lastActivityTs,
+    };
+    await InboxItems.updateOne({ _id: id }, { $set: { forwarded } });
+    return { status: 200 as const, forwarded, idempotent: result.idempotent };
+  });
 }
 
 async function appendTicket(t: SlackThreadDoc): Promise<boolean> {
