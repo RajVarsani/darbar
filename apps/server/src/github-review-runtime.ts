@@ -1,6 +1,8 @@
 import { Database } from 'bun:sqlite';
 import { Projects, Tasks, config } from '@darbar/core';
 import { githubSubscriptions, type GithubSubscriptionConfig } from './github-subscriptions';
+import { githubReviewSource } from './item-source-events';
+import { triageItemSource } from './inbox-item-triage';
 import { sendGithubReview } from './t3';
 
 type Route = { projectId: string; threadId: string };
@@ -51,6 +53,15 @@ export function rateLimitedReader(request: (path:string)=>Promise<Response>, int
   return {get,nextDelay:() => Math.min(2147483647, Math.max(interval,resumeAt-Date.now()))};
 }
 
+export function routeGithubReview(deliver: GithubSubscriptionConfig['send']): GithubSubscriptionConfig['send'] {
+  return async (thread, event, key) => {
+    const [, , taskRef] = JSON.parse(key) as string[];
+    if (!taskRef) throw new Error('Missing subscription task');
+    await triageItemSource(githubReviewSource(event), event.occurredAt, { project: taskRef.replace(/-\d+$/, ''), taskRef });
+    await deliver(thread, event, key);
+  };
+}
+
 export function startGithubReviews() {
   if (!config.githubReviewsEnabled || !config.t3Enabled) return () => {};
   const { githubReviewAccount: accountId, githubReviewToken: token, githubReviewOwner: ownerId } = config;
@@ -70,7 +81,7 @@ export function startGithubReviews() {
       const user = await get('/user');
       const identity = user.ok ? await user.json() : null;
       if (!identity || typeof identity !== 'object' || !('id' in identity) || String(identity.id) !== accountId) throw new Error('GitHub review account mismatch');
-      await sweepLinkedReviews(db, { enabled: true, ownerId, reader: { accountId, get }, send: sendGithubReview }, projectRoute);
+      await sweepLinkedReviews(db, { enabled: true, ownerId, reader: { accountId, get }, send: routeGithubReview(sendGithubReview) }, projectRoute);
     } catch (error) { if (!controller.signal.aborted) console.error('GitHub review sweep failed', error); }
     finally {
       running = false;

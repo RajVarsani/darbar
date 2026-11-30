@@ -43,6 +43,8 @@
 // Counts. Backfilled rows are ordinary rows: completed -> done, canceled/duplicate -> cancelled,
 //   backlog/triage -> backlog, so the board header (which excludes backlog and cancelled) and the
 //   console card count them the same way as native rows.
+import { linearUpdateSource } from './item-source-events';
+import { triageItemSource } from './inbox-item-triage';
 import { Projects, Tasks, Feedback, nextShortId, config } from '@darbar/core';
 import type { ObjectId, Project, Task, TaskStatus, LinearLink, LinearProjectSync, LinearOutboxItem, LinearSideLocal, LinearSideRemote } from '@darbar/core';
 import { graphqlLinearClient } from './linear';
@@ -494,13 +496,26 @@ async function pollProject(p: Project) {
     for (const issue of page.issues) {
       if (!issue.labelIds.includes(ctx.sync.labelId)) continue; // never trust the filter alone
       seen.add(issue.id);
-      const row = await Tasks.findOne({ projectId: pid, 'linear.id': issue.id }, { projection: { _id: 1 } });
+      const row = await Tasks.findOne({ projectId: pid, 'linear.id': issue.id }, { projection: { shortId: 1, 'linear.remote.stateId': 1 } });
+      const route = { project: p.prefix, taskRef: row?.shortId ?? null };
+      if (row?.linear?.remote?.stateId && row.linear.remote.stateId !== issue.stateId) {
+        await triageItemSource(linearUpdateSource(issue, 'status', issue.stateType, issue.updatedAt, issue.url), issue.updatedAt, route);
+      }
       if (row) await enqueue(row._id.toHexString(), () => syncRow(row._id, { hint: issue }));
       else unlinked(issue, await tryLink(ctx, issue));
       if (!cursor || Date.parse(issue.updatedAt) > Date.parse(cursor)) cursor = issue.updatedAt;
     }
     if (!page.hasNextPage || !page.endCursor) break;
     after = page.endCursor;
+  }
+  const through = new Date().toISOString();
+  if (c.mentionsSince) {
+    const since = ctx.sync.mentionCursor ?? ctx.sync.lastRunAt?.toISOString() ?? ctx.sync.startedAt.toISOString();
+    for (const comment of await c.mentionsSince(ctx.sync.labelId, since, through)) {
+      const row = await Tasks.findOne({ projectId: pid, 'linear.id': comment.issue.id }, { projection: { shortId: 1 } });
+      await triageItemSource(linearUpdateSource(comment.issue, 'mention', 'mentioned you', comment.id, comment.url),
+        comment.createdAt, { project: p.prefix, taskRef: row?.shortId ?? null });
+    }
   }
   // issues an earlier poll could not link: retried from their snapshot (no Linear call), since the
   // cursor has moved past them; a fresher copy on this poll's pages already took their place
@@ -525,7 +540,7 @@ async function pollProject(p: Project) {
   }, { projection: { _id: 1 } }).toArray();
   for (const r of retry) await enqueue(r._id.toHexString(), () => syncRow(r._id));
   await Projects.updateOne({ _id: pid }, { $set: {
-    'linearSync.cursor': cursor, 'linearSync.pending': [...pending.values()], 'linearSync.lastRunAt': new Date(), 'linearSync.lastError': null,
+    ...(c.mentionsSince ? { 'linearSync.mentionCursor': through } : {}), 'linearSync.cursor': cursor, 'linearSync.pending': [...pending.values()], 'linearSync.lastRunAt': new Date(), 'linearSync.lastError': null,
   } });
 }
 

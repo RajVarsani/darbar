@@ -247,6 +247,7 @@ export type LinearProjectSync = {
   /** when THIS project's sync first ran (reset when linearUrl changes). Rows created before it are
    *  legacy: never pushed, only linked by the backfill match */
   startedAt: Date;
+  mentionCursor?: string;
   cursor: string | null; // max Linear updatedAt the inbound poll has seen
   /** labelled issues the backfill could not link yet (ambiguous, or the link write failed). Retried
    *  each poll from the snapshot, so the cursor can move past them without losing them. */
@@ -704,8 +705,15 @@ export type InboxSlackSource = {
   label: string;
   participantIds: string[];
 };
-export type InboxItemSource = InboxSlackSource
-  | { kind: 'github' | 'linear' | 'task'; id: string; permalink: string; label: string };
+type LinkedSource = { id: string; permalink: string; label: string };
+export type InboxGithubSource = LinkedSource & {
+  kind: 'github'; repo: string; prNumber: number; reviewId: string; author: string; state: string;
+};
+export type InboxLinearSource = LinkedSource & {
+  kind: 'linear'; issueId: string; identifier: string; event: 'status' | 'mention'; detail: string;
+};
+export type InboxItemSource = InboxSlackSource | InboxGithubSource | InboxLinearSource
+  | { kind: 'task'; id: string; permalink: string; label: string };
 
 export type InboxItemTriagePlan = {
   through: string;
