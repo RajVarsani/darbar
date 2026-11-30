@@ -4,7 +4,7 @@ import { api, req, reset, teardown } from './test-harness';
 import { config, Events, Feedback, SlackThreads, SlackInboxCursors, SlackInboxMeta } from '@darbar/core';
 import type { SlackInboxCursor, SlackInboxMessage, SlackInboxVerdict, SlackThreadDoc } from '@darbar/core';
 import { __test, clip, configureSlackInbox, listTickets, patchTicket, slackInboxStatus, syncOnce, ticketState } from './slack-inbox';
-import { __triageTest, parseAnswer, prLinks, triagePass, triageStats } from './slack-triage';
+import { TRIAGE_POLICY, __triageTest, parseAnswer, prLinks, triagePass, triageStats } from './slack-triage';
 import { __forwardTest, forwardPass, forwardStats } from './slack-forward';
 
 const msg = (ts: string, via: SlackInboxMessage['via']): SlackInboxMessage => ({ ts, user: 'U1', userName: 'x', text: 't', via });
@@ -132,7 +132,7 @@ describe('DM history cursor (finding 2)', () => {
     fake.history.get(D)!.push({ ts: ts(150), user: OTHER, text: 'between' });
     c = await poll(D);
     const dm = (await SlackThreads.findOne({ _id: `${D}:dm` }))!;
-    expect(dm.messages.map((m) => m.ts)).toEqual([ts(100), ts(150)]);
+    expect(dm.messages.map((m) => m.ts)).toEqual([ts(100), ts(150), ts(200)]);
     expect(c.latestTs).toBe(ts(150));
   });
 
@@ -382,11 +382,12 @@ describe('triage', () => {
     expect(model.calls).toBe(1);
   });
 
-  test('an owner reaction leaves an unanswered request open', async () => {
+  // Raj, 30 Nov: his own emoji on the newest message is how he closes a conversation
+  test('an owner reaction on the newest message closes it without a model call', async () => {
     await seed([m(1, { text: 'Can you send the export?', reactions: [{ name: 'white_check_mark', users: [OWNER] }] })]);
     await triagePass(OWNER, WS);
-    expect((await get()).triage).toMatchObject({ verdict: 'needs_reply', source: 'model' });
-    expect(model.calls).toBe(1);
+    expect((await get()).triage).toMatchObject({ verdict: 'no_action', source: 'reaction' });
+    expect(model.calls).toBe(0);
   });
 
   test('a bot sent the last inbound message: no_action', async () => {
@@ -470,7 +471,7 @@ describe('triage', () => {
     expect((await get()).triage ?? null).toBeNull();
     expect(model.calls).toBe(3);
     expect((await get()).triageFail).toMatchObject({ forTs: ts(1), n: 3 });
-    expect(slackInboxStatus().warnings.some((x) => x.includes('reached 3 attempts'))).toBe(true);
+    expect(slackInboxStatus().warnings.some((x) => x.includes('reached 3 attempts'))).toBe(false);
     await SlackThreads.updateOne({ _id: ID }, { $set: { messages: [m(1), m(2)], lastTs: ts(2) } });
     model.answer = JSON.stringify(modelVerdict('waiting'));
     await triagePass(OWNER, WS);
@@ -536,7 +537,7 @@ describe('forwarding to projects', () => {
       participants: [{ id: OTHER, name: 'Ada' }], messages, messageCount: messages.length, lastTs, lastInboundTs: lastTs, lastOutboundTs: null,
       reason: 'mention', closedAtTs: null, closedAt: null, project: null, projectSource: null, taskRef: null, feedbackRef: null,
       checkedAt: new Date(), createdAt: new Date(), updatedAt: new Date(),
-      triage: tr === null ? null : { ...(tr ?? tri()), forTs: lastTs }, ...rest,
+      triage: tr === null ? null : { policy: TRIAGE_POLICY, ...(tr ?? tri()), forTs: lastTs }, ...rest,
     };
     await SlackThreads.insertOne(doc);
     return doc._id;
@@ -613,9 +614,11 @@ describe('forwarding to projects', () => {
     expect(await rows()).toHaveLength(0);
     expect((await req('POST', `/slack-inbox/${encodeURIComponent(id)}/forward`, { project: { $ne: 1 } })).status).toBe(400);
     expect((await req('POST', `/slack-inbox/${encodeURIComponent(id)}/forward`, { project: 'NOPE' })).status).toBe(404);
-    const r = await req('POST', `/slack-inbox/${encodeURIComponent(id)}/forward`, { project: 'web' });
+    expect((await req('POST', `/slack-inbox/${encodeURIComponent(id)}/forward`, { project: 'web', note: 5 })).status).toBe(400);
+    const r = await req('POST', `/slack-inbox/${encodeURIComponent(id)}/forward`, { project: 'web', note: '  check the CRM project too  ' });
     expect(r.status).toBe(200);
     expect(r.body).toMatchObject({ forwarded: { project: 'WEB', by: 'manual', rule: 'manual' } });
+    expect((await rows())[0]!.body).toStartWith('Note: check the CRM project too\n\nFrom the Slack inbox');
     const viaTunnel = await api.request(`/slack-inbox/${encodeURIComponent(id)}/forward`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-host': 'x' }, body: '{"project":"WEB"}' });
     expect(viaTunnel.status).toBe(403);
   });
@@ -689,285 +692,54 @@ describe('forwarding to projects', () => {
   });
 });
 
-describe('DAR-446 DM asks', () => {
-  const D = 'D0DMITEMS';
-  const id = (n: number) => `${D}:dm:${ts(n)}`;
-  const endpoint = (n: number) => `/slack-inbox/${encodeURIComponent(id(n))}`;
-  const WS = ts(-1);
-  const savedConfig = {
-    anthropicApiKey: config.anthropicApiKey, slackUserToken: config.slackUserToken,
-    slackInboxTriagePerCycle: config.slackInboxTriagePerCycle, slackInboxForward: config.slackInboxForward,
-  };
-  let plans: number;
-  let fail: boolean;
-
-  function model() {
-    __triageTest.setModel(async ({ system, user, effort }) => {
-      if (system.startsWith('Group the fresh')) {
-        expect(effort).toBeUndefined();
-        plans++;
-        if (fail) return { text: '{"assignments":[]}', inputTokens: 0, outputTokens: 0 };
-        const { fresh } = JSON.parse(user);
-        return {
-          text: JSON.stringify({ assignments: fresh.map(({ ts: time }: { ts: string }) => ({
-            ts: time, anchor: time === ts(38) ? ts(38) : time === ts(37) ? ts(1) : time >= ts(28) ? ts(28) : time >= ts(14) ? ts(14) : ts(1),
-          })) }),
-          inputTokens: 0, outputTokens: 0,
-        };
-      }
-      const { facts, messages } = JSON.parse(user);
-      const anchoredAsset = messages[facts.scopeAnchor - 1]?.text === 'Can you attach the separate design asset?';
-      const completed = anchoredAsset && messages.some((m: { text: string }, index: number) =>
-        facts.speakers[index].role === 'owner' && m.text === 'the asset is attached');
-      const answer = completed ? modelVerdict('no_action', 'You attached the design asset') : modelVerdict('needs_reply');
-      return { text: JSON.stringify(answer), inputTokens: 0, outputTokens: 0 };
+test('Dennis DM triages the whole exchange and reopens on a new inbound message', async () => {
+  const channel = 'D0SAMPLE005';
+  const texts = ['where is the design file for the letter page?', '@Dennis can you send the file link', 'tagged', '👍'];
+  fake.history.set(channel, texts.map((text, i) => ({ ts: ts(i+1), user: i === 2 ? OTHER : OWNER, text })));
+  await SlackInboxCursors.insertOne(cursorDoc(channel));
+  await poll(channel);
+  const calls: string[][] = [];
+  const key = config.anthropicApiKey;
+  const token = config.slackUserToken;
+  config.slackUserToken = 'fake-user';
+  config.anthropicApiKey = 'test';
+  try {
+    __triageTest.setModel(async ({ user }) => {
+      const messages = JSON.parse(user).messages ?? [];
+      calls.push(messages.map((m: { text: string }) => m.text));
+      return {text: JSON.stringify(modelVerdict('no_action', 'Owner acknowledged the answer')), inputTokens: 0, outputTokens: 0};
     });
-  }
+    await triagePass(OWNER, ts(-1));
+    expect(calls).toEqual([texts]);
+    const id = channel + ':dm';
+    expect((await listTickets(null)).tickets.map(t => [t.id,t.state])).toEqual([[id,'done']]);
+    const close = await req('PATCH', '/slack-inbox/' + id, {done:'true', expectedLastTs:ts(4)});
+    expect(close.body.override).toBe('done');
+    const endpoint = '/slack-inbox/' + id;
+    expect((await req('PATCH', endpoint, {done:'false'})).body.override).toBe('reopened');
+    expect((await req('PATCH', endpoint, {undoToken:close.body.undoToken})).status).toBe(409);
+    const second = await req('PATCH', endpoint, {done:'true', expectedLastTs:ts(4)});
+    expect((await req('PATCH', endpoint, {undoToken:second.body.undoToken})).body.override).toBe('reopened');
+    expect((await req('PATCH', endpoint, {done:'true', expectedLastTs:ts(4)})).body.override).toBe('done');
+    fake.history.get(channel)!.push({ts:ts(5), user:OTHER, text:'One more question?'});
+    await poll(channel);
+    expect((await listTickets(null)).tickets[0]?.state).toBe('needs_reply');
+  } finally { config.anthropicApiKey = key; config.slackUserToken = token; __triageTest.restore(); }
+});
 
-  beforeEach(async () => {
-    plans = 0;
-    fail = false;
-    __triageTest.reset();
-    Object.assign(config, { anthropicApiKey: 'test-key', slackUserToken: 'fake-user', slackInboxTriagePerCycle: 20, slackInboxForward: false });
-    model();
-    __test.setIdentity(OWNER, '', 'T0SYNTH');
-    fake.historyPage = 200;
-    expect((await req('POST', '/projects', { name: 'Sample project', prefix: 'VIS' })).status).toBe(200);
-    expect((await req('POST', '/tasks', { project: 'VIS', title: 'Animation video', lanes: [] })).body.shortId).toBe('VIS-1');
-    expect((await req('POST', '/tasks', { project: 'VIS', title: 'Outcome visuals', lanes: [] })).body.shortId).toBe('VIS-2');
-    expect((await req('PATCH', '/tasks/VIS-1', { status: 'done' })).status).toBe(200);
-    expect((await req('PATCH', '/tasks/VIS-2', { status: 'in_progress' })).status).toBe(200);
-  });
-  afterEach(() => {
-    __triageTest.restore();
-    Object.assign(config, savedConfig);
-  });
-
-  const top = (n: number, text: string, user = OTHER) => ({ ts: ts(n), user, text });
-  const visible = async () => (await listTickets(null)).tickets;
-  const replay = async () => {
-    await poll(D);
-    await triagePass(OWNER, WS);
-  };
-  async function seedLongDm() {
-    const history = Array.from({ length: 35 }, (_, i) => top(i + 1, `Synthetic detail ${i + 1}`));
-    history[0] = top(1, 'Can you send the animation video for VIS-1?');
-    history[13] = top(14, 'Can you attach the separate design asset?');
-    history[26] = top(27, 'the asset is attached', OWNER);
-    history[27] = top(28, 'Can you make success, partial and error visuals for VIS-2?');
-    history[34] = top(35, 'Keep each state distinct');
-    Object.assign(history[3]!, { reply_count: 1, latest_reply: ts(36) });
-    fake.replies.set(`${D}:${ts(4)}`, [history[3]!, { ...top(36, 'Here is the animation video', OWNER), thread_ts: ts(4) }]);
-    fake.history.set(D, history);
-    await SlackInboxCursors.insertOne(cursorDoc(D));
-    await poll(D);
-    // Simulate a pre-upgrade record which kept only its last 30 top-level messages.
-    await SlackThreads.updateOne({ _id: `${D}:dm` }, { $unset: { dmHistory: '', dmHistoryBefore: '' } });
-  }
-
-  test('recovers clipped DM history, preserves identity over reprocessing and folds explicit replies into their ask', async () => {
-    await seedLongDm();
-    await replay();
-    const first = await visible();
-    expect(first.map(t => t.id).sort()).toEqual([id(1), id(14), id(28)].sort());
-    expect(first.find(t => t.id === id(1))).toMatchObject({
-      dmAnchor: ts(1), linkedTask: 'VIS-1', state: 'done', dmSources: [ts(4)], messageCount: 14,
-    });
-    expect(first.find(t => t.id === id(1))?.messages.at(-1)).toMatchObject({ ts: ts(36), sourceThreadTs: ts(4) });
-    expect(first.find(t => t.id === id(14))).toMatchObject({
-      state: 'done', linkedTask: null, triage: { source: 'model', reason: 'You attached the design asset' },
-    });
-    expect(first.find(t => t.id === id(28))).toMatchObject({ state: 'needs_reply', linkedTask: 'VIS-2', dmAnchor: ts(28) });
-    expect(plans).toBe(1);
-    const oldPlan = (await SlackThreads.findOne({ _id: `${D}:dm` }))!.dmThrough;
-    await replay();
-    expect((await visible()).map(t => [t.id, t.messageCount])).toEqual(first.map(t => [t.id, t.messageCount]));
-    expect(plans).toBe(1);
-    expect((await req('PATCH', endpoint(28), { project: 'VIS' })).status).toBe(200);
-    expect((await listTickets('VIS')).tickets.map(t => t.id)).toContain(id(28));
-    expect((await api.request(endpoint(28), {
-      method: 'PATCH', headers: { 'x-forwarded-host': 'test-tunnel', 'content-type': 'application/json' }, body: '{"done":"true"}',
-    })).status).toBe(403);
-
-    fake.history.get(D)!.push(top(37, 'Following up on the animation'));
-    await replay();
-    expect((await SlackThreads.findOne({ _id: `${D}:dm` }))!.dmThrough).not.toBe(oldPlan);
-    expect((await visible()).find(t => t.id === id(1))).toMatchObject({ messageCount: 15, dmAnchor: ts(1) });
-    expect((await visible()).find(t => t.id === id(28))).toMatchObject({ state: 'needs_reply', lastTs: ts(35) });
-    expect((await visible()).map(t => t.id).sort()).toEqual(first.map(t => t.id).sort());
-    // Replay a plan whose item was written before its conversation checkpoint.
-    const materialized = (await SlackThreads.findOne({ _id: id(1) }))!;
-    await SlackThreads.updateOne({ _id: `${D}:dm` }, {
-      $set: { dmThrough: oldPlan, dmPlan: { through: ts(37), groups: [{ anchor: ts(1), messages: [materialized.messages.at(-1)!] }] } },
-    });
-    await triagePass(OWNER, WS);
-    expect((await visible()).find(t => t.id === id(1))).toMatchObject({ messageCount: 15, dmAnchor: ts(1), lastTs: ts(37) });
-    expect(plans).toBe(2);
-    expect(calls('chat.postMessage')).toHaveLength(0);
-    expect(await Feedback.countDocuments({ source: 'slack-inbox' })).toBe(0);
-  });
-
-  test('Undo restores an exact Reopen and rejects stale, superseded and expired actions', async () => {
-    await seedLongDm();
-    await replay();
-    const close = (n: number, last: number) => req('PATCH', endpoint(n), { done: 'true', expectedLastTs: ts(last) });
-    const reopen = (n: number, last: number) => req('PATCH', endpoint(n), { done: 'false', expectedLastTs: ts(last) });
-    const undo = (n: number, token: unknown) => req('PATCH', endpoint(n), { undoToken: token });
-
-    expect((await reopen(1, 36)).body.override).toBe('reopened');
-    const prior = (await SlackThreads.findOne({ _id: id(1) }))!;
-    const token = (await close(1, 36)).body.undoToken;
-    expect((await close(1, 36)).status).toBe(409);
-    expect((await visible()).find(t => t.id === id(28))?.state).toBe('needs_reply');
-    expect((await undo(1, token)).body.override).toBe('reopened');
-    const restored = (await SlackThreads.findOne({ _id: id(1) }))!;
-    expect([restored.closedAt, restored.closedAtTs, restored.reopenedAtTs]).toEqual([prior.closedAt, prior.closedAtTs, prior.reopenedAtTs]);
-    expect((await undo(1, token)).status).toBe(409);
-
-    const first = (await close(1, 36)).body.undoToken;
-    await reopen(1, 36);
-    const second = (await close(1, 36)).body.undoToken;
-    expect((await undo(1, first)).status).toBe(409);
-    expect((await visible()).find(t => t.id === id(1))?.override).toBe('done');
-    fake.history.get(D)!.push(top(37, 'Following up on the animation'));
-    await replay();
-    expect((await undo(1, second)).status).toBe(409);
-    expect((await close(1, 36)).status).toBe(409);
-    fake.history.get(D)!.push(top(38, 'Separate ask: can you review the motion guidelines?'));
-    await replay();
-    expect((await visible()).find(t => t.id === id(38))).toMatchObject({ state: 'needs_reply', linkedTask: null });
-
-    const expired = (await close(28, 35)).body.undoToken;
-    await SlackThreads.updateOne({ _id: id(28) }, { $set: { 'doneUndo.expiresAt': new Date(0) } });
-    expect((await undo(28, expired)).status).toBe(409);
-    expect((await reopen(28, 35)).body.state).toBe('needs_reply');
-  });
-
-  test('retries invalid segmentation and falls back without merging independent inbound asks', async () => {
-    fail = true;
-    fake.history.set(D, [
-      top(1, 'Can you send the animation video for VIS-1?'),
-      top(14, 'Here is a separate design asset', OWNER),
-      top(28, 'Can you make the new visuals for VIS-2?'),
-    ]);
-    await SlackInboxCursors.insertOne(cursorDoc(D));
-    await poll(D);
-    for (let i = 0; i < 4; i++) await triagePass(OWNER, WS);
-    expect(plans).toBe(3);
-    expect((await visible()).map(t => t.id).sort()).toEqual([id(1), id(14), id(28)].sort());
-    fail = false;
-    await triagePass(OWNER, WS);
-    expect(plans).toBe(3);
-  });
-
-  test('keeps the pending suffix visible and resolves an exact Slack reference beyond the 12 latest asks', async () => {
-    const link = `https://example.slack.com/archives/${D}/p${ts(1).replace('.', '')}`;
-    let groupCalls = 0;
-    __triageTest.setModel(async ({ system, user }) => {
-      const { fresh } = JSON.parse(user);
-      if (system.startsWith('Group the fresh')) groupCalls++;
-      return {
-        text: JSON.stringify(system.startsWith('Group the fresh')
-          ? { assignments: fresh.map(({ ts: time }: { ts: string }) => ({ ts: time, anchor: time === ts(41) ? ts(1) : time })) }
-          : modelVerdict('needs_reply')),
-        inputTokens: 0, outputTokens: 0,
-      };
-    });
-    fake.history.set(D, [...Array.from({ length: 40 }, (_, i) => top(i + 1, `Can you do item ${i + 1}?`)),
-      top(41, `Please correct the output in <${link}|this request>`)]);
-    await SlackInboxCursors.insertOne(cursorDoc(D));
-    await replay();
-    expect((await visible()).find(t => t.id === `${D}:dm`)?.messages.map(m => m.ts)).toEqual([ts(41)]);
-    await triagePass(OWNER, WS);
-    expect((await visible()).find(t => t.id === id(1))).toMatchObject({ lastTs: ts(41), messageCount: 2 });
-    expect(groupCalls).toBe(1);
-    expect((await visible()).some(t => t.id === `${D}:dm` || t.id === id(41))).toBe(false);
-  });
-
-  test('keeps unprocessed messages beyond the retained history limit during a paged scan', async () => {
-    fake.history.set(D, Array.from({ length: 605 }, (_, i) => top(i + 1, `Ask ${i + 1}`)));
-    await SlackInboxCursors.insertOne(cursorDoc(D));
-    expect((await poll(D)).passFloor).toBeTruthy();
-    expect((await poll(D)).passFloor).toBeNull();
-    const { dmHistory } = (await SlackThreads.findOne({ _id: `${D}:dm` }))!;
-    expect(dmHistory?.map(m => m.ts)).toEqual(Array.from({ length: 605 }, (_, i) => ts(i + 1)));
-  });
-
-  test('segmentation and triage share the per-cycle model budget', async () => {
-    config.slackInboxTriagePerCycle = 1;
-    fake.history.set(D, [top(1, 'Can you send the animation?')]);
-    await SlackInboxCursors.insertOne(cursorDoc(D));
-    await replay();
-    expect(plans).toBe(1);
-    expect(triageStats.modelCallsLastCycle).toBe(1);
-    expect((await visible()).find(t => t.id === id(1))?.untriaged).toBe(true);
-    await triagePass(OWNER, WS);
-    expect(plans).toBe(1);
-    expect(triageStats.modelCallsLastCycle).toBe(1);
-  });
-
-  test('a renewed ask stays open after the completion transition even if the task was edited later', async () => {
-    const done = await Events.updateOne({ text: { $regex: '^VIS-1 updated.* → done$' } }, { $set: { at: new Date(Number(ts(20)) * 1000) } });
-    expect(done.matchedCount).toBe(1);
-    fake.history.set(D, [top(1, 'Can you send the animation video for VIS-1?')]);
-    await SlackInboxCursors.insertOne(cursorDoc(D));
-    await replay();
-    expect((await visible()).find(t => t.id === id(1))).toMatchObject({ linkedTask: 'VIS-1', taskDone: true });
-    fake.history.get(D)!.push(top(37, 'Could you correct the animation and resend it?'));
-    await replay();
-    expect((await req('PATCH', '/tasks/VIS-1', { notes: 'Edited later' })).status).toBe(200);
-    expect((await req('PATCH', '/tasks/VIS-1', { status: 'done' })).status).toBe(200);
-    expect((await visible()).find(t => t.id === id(1))).toMatchObject({ linkedTask: 'VIS-1', taskDone: false, state: 'needs_reply' });
-  });
-
-  test('a late original send and concurrent original/split sends reuse the same inbound identity per project', async () => {
-    const original = `/slack-inbox/${encodeURIComponent(`${D}:dm`)}/forward`;
-    const split = `${endpoint(1)}/forward`;
-    const send = (path: string, project = 'VIS') => req('POST', path, { project });
-    fake.history.set(D, [top(1, 'Can you send the animation?'), top(2, 'Working on it', OWNER)]);
-    await SlackInboxCursors.insertOne(cursorDoc(D));
-    await replay();
-    expect((await send(original)).body.idempotent).toBe(false);
-    expect((await send(split)).body.idempotent).toBe(true);
-    expect(await Feedback.countDocuments({ source: 'slack-inbox' })).toBe(1);
-
-    await req('POST', '/projects', { name: 'Second project', prefix: 'ALT' });
-    const responses = await Promise.all([send(original, 'ALT'), send(split, 'ALT'), send(split, 'ALT')]);
-    expect(responses.map(r => r.status)).toEqual([200, 200, 200]);
-    expect(responses.filter(r => r.body.idempotent === false)).toHaveLength(1);
-    expect(await Feedback.countDocuments({ source: 'slack-inbox' })).toBe(2);
-
-    fake.history.get(D)!.push(top(38, 'Can you check a separate design?'));
-    await replay();
-    expect((await send(original)).body.idempotent).toBe(false);
-    expect((await send(`${endpoint(38)}/forward`)).body.idempotent).toBe(true);
-    expect(await Feedback.countDocuments({ source: 'slack-inbox' })).toBe(3);
-  });
-
-  test('a split reply shares the forwarding key for its exact Slack thread', async () => {
-    const root = { ...top(1, 'Can you send the animation?'), reply_count: 1, latest_reply: ts(2) };
-    fake.history.set(D, [root]);
-    fake.replies.set(`${D}:${ts(1)}`, [root, { ...top(2, 'Can you include the original?'), thread_ts: ts(1) }]);
-    await SlackInboxCursors.insertOne(cursorDoc(D));
-    await replay();
-    const thread = `/slack-inbox/${encodeURIComponent(`${D}:${ts(1)}`)}/forward`;
-    expect((await req('POST', thread, { project: 'VIS' })).body.idempotent).toBe(false);
-    expect((await req('POST', `${endpoint(1)}/forward`, { project: 'VIS' })).body.idempotent).toBe(true);
-    expect(await Feedback.countDocuments({ source: 'slack-inbox' })).toBe(1);
-  });
-
-  test('unrelated and ambiguous task references do not close an ask', async () => {
-    config.anthropicApiKey = '';
-    fake.history.set(D, [
-      top(1, 'Can you send an animation for VIS-1?'),
-      top(14, 'Can you send a screenshot for VIS-1? This is unrelated.'),
-      top(28, 'Can you send a recording for VIS-1 and VIS-2?'),
-    ]);
-    await SlackInboxCursors.insertOne(cursorDoc(D));
-    await replay();
-    expect((await visible()).find(t => t.id === id(1))).toMatchObject({ state: 'done', linkedTask: 'VIS-1' });
-    for (const n of [14, 28]) {
-      expect((await visible()).find(t => t.id === id(n))).toMatchObject({ state: 'needs_reply', linkedTask: null });
-    }
-  });
+test('migration merges split DM messages and links once', async () => {
+  const channel = 'D0SAMPLE005';
+  fake.history.set(channel, [{ts:ts(1),user:OWNER,text:'first'}]);
+  await SlackInboxCursors.insertOne(cursorDoc(channel));
+  await poll(channel);
+  const base = (await SlackThreads.findOne({_id:channel + ':dm'}))!;
+  await SlackThreads.insertOne({...base, _id:base._id + ':' + ts(2), dmAnchor:ts(2), taskRef:'DAR-1', project:'DAR',
+    lastTs:ts(2), messages:[msg(ts(2),null)], closedAtTs:ts(1)});
+  await __test.migrateDmTickets();
+  await __test.migrateDmTickets();
+  const rows = await SlackThreads.find({channel}).toArray();
+  expect(rows).toHaveLength(1);
+  expect(rows[0]).toMatchObject({_id:base._id, project:'DAR', taskRef:'DAR-1', lastTs:ts(2)});
+  expect(rows[0]!.messages.map(m => m.ts)).toEqual([ts(1),ts(2)]);
+  expect(ticketState(rows[0]!)).toBe('needs_reply');
 });

@@ -150,6 +150,8 @@
   .send-form{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end}
   .send-form label{display:grid;gap:4px;font:600 10px/1.2 var(--mono);color:var(--muted)}
   .send-form .field{height:32px}
+  .send-form .send-note{grid-column:1/-1}
+  .send-form textarea.field{height:auto;min-height:52px;resize:vertical;padding:6px 8px;font:inherit}
   .sent{font:500 11px/1.4 var(--mono);color:var(--muted);overflow-wrap:anywhere}
   .sent a{color:var(--green);font-weight:700}
   .form-note{font-size:12px;color:var(--muted)}
@@ -201,7 +203,7 @@
     </div>
     <div id="off" hidden></div>
     <div id="live">
-      <div class="strip"><span class="coverage" id="coverage">Reading sync status…</span><span class="backfill" id="backfill" hidden></span></div>
+      <div class="strip"><span class="backfill" id="backfill" hidden></span></div>
       <div id="notice" class="notice" role="alert" hidden></div>
       <div class="filters">
         <div class="seg" role="group" aria-label="Filter by kind" id="seg"></div>
@@ -233,6 +235,7 @@
     <form class="send-form" id="p-send">
       <label>Send to project<select class="field" id="p-send-project"></select></label>
       <button type="submit" class="btn" id="p-send-btn">Send</button>
+      <label class="send-note">Note<textarea class="field" id="p-send-note" rows="2" placeholder="Optional, sent with the ticket"></textarea></label>
     </form>
     <p class="sent" id="p-sent" hidden></p>
     <div class="chips" id="p-chips"></div>
@@ -254,7 +257,7 @@ function messageId(channel, ts) {
 function sourceEvidence(source, records) {
   const ticket = records[0];
   const current = ticket.messages.findLast(m => !m.via) ?? ticket.messages.at(-1);
-  const root = messageId(ticket.channel, ticket.dmAnchor || ticket.threadTs);
+  const root = messageId(ticket.channel, ticket.threadTs);
   const latest = messageId(ticket.channel, ticket.lastTs);
   const focus = messageId(ticket.channel, current?.ts);
   const ids = new Set(root
@@ -268,7 +271,6 @@ function sourceEvidence(source, records) {
 }
 
 function groupingCause(a, b) {
-  if (a.ticket.dmAnchor && b.ticket.dmAnchor && a.ticket.channel === b.ticket.channel) return null;
   if (a.blocked || b.blocked || (a.ref && b.ref && a.ref !== b.ref)
     || (a.permalink && b.permalink && a.permalink !== b.permalink)) return null;
   if (a.root && b.root) {
@@ -292,7 +294,7 @@ function groupWorkItems(tickets, reductions = {}) {
   const bySource = new Map();
   const count = (cause, amount = 1) => { reductions[cause] = (reductions[cause] || 0) + amount; };
   for (const t of tickets) {
-    const anchor = t.dmAnchor || t.threadTs;
+    const anchor = t.threadTs;
     const source = (anchor ? messageId(t.channel, anchor) : t.channel && `stream:${t.channel}`) || `ticket:${t.id}`;
     if (!bySource.has(source)) bySource.set(source, []);
     bySource.get(source).push(t);
@@ -441,7 +443,7 @@ function cardHtml(item) {
   const t = item.lead;
   const last = t.messages[t.messages.length - 1] || {};
   const from = last.via ? viaChip(last.via) : `<span class="from" title="${esc(last.userName || '')}">${esc(last.userName || '')}</span>`;
-  const w = why(t), link = t.dmAnchor && slackLink(t);
+  const w = why(t), link = !t.threadTs && slackLink(t);
   const source = link ? `<a class="chip" href="${esc(link)}" aria-label="Open source message in Slack" title="Open source message in Slack">Slack source</a>` : '';
   return `<article class="card${item.threads.some(thread => thread.id === state.openId) ? ' selected' : ''}" data-id="${esc(t.id)}">
     <div class="card-top"><span class="where" title="${esc(kindLabel(t))}">${esc(t.channelName)}</span><time class="age" title="${esc(absTime(t.lastTs))}">${esc(rel(t.lastTs))}</time></div>
@@ -562,15 +564,6 @@ function drawStatus() {
   const when = age == null ? 'First sync running' : age < 90 ? `Synced ${age}s ago` : `Synced ${Math.round(age / 60)}m ago`;
   sync.innerHTML = `<i class="signal ${sig}" aria-hidden="true"></i><span>${esc(when)}${state.error ? ' · refresh failed, showing last data' : ''}</span>`;
   const dms = c.im.total + c.mpim.total;
-  $('coverage').innerHTML = st.searchEnabled
-    ? `<strong>Coverage</strong> last ${esc(st.windowDays)} days: your ${esc(dms)} DMs and group DMs read directly; channel threads you wrote in or were mentioned in, found by workspace search.`
-    : `<strong>Coverage</strong> last ${esc(st.windowDays)} days: your ${esc(dms)} DMs and group DMs and the ${esc(c.channel.total + c.group.total)} channels you are in. Workspace search is off, so channels you are not in are not covered.`;
-  const fw = st.forwarding;
-  if (fw) $('coverage').innerHTML += fw.enabled
-    ? ` <strong>Forwarding</strong> on${fw.cutoff ? ` for messages after ${esc(absTime(fw.cutoff))}` : ''}, catch-all ${esc(fw.defaultProject)}.`
-    : ' <strong>Forwarding</strong> off; Send to project still works.';
-  const tr = st.triage;
-  if (tr && tr.untriaged) $('coverage').innerHTML += ` <strong>Triage</strong> ${esc(tr.triaged)} of ${esc(tr.triaged + tr.untriaged)} thread records triaged across the inbox${tr.modelOn ? '' : ', model off'}.`;
   const bf = $('backfill');
   const bfTotal = st.searchEnabled ? dms : total;
   const bfDone = st.searchEnabled ? c.im.scanned + c.mpim.scanned : scanned;
@@ -578,8 +571,8 @@ function drawStatus() {
     const pct = Math.round(bfDone / bfTotal * 100);
     const label = st.searchEnabled ? `Backfill: ${bfDone}/${bfTotal} DMs${st.searchBackfilled ? '' : ', search running'}` : `Backfill ${bfDone}/${bfTotal}`;
     bf.innerHTML = `<span>${esc(label)}</span><span class="meter" aria-hidden="true"><i style="--level:${pct}%"></i></span>`;
-    bf.hidden = false;
-  } else bf.hidden = true;
+    bf.hidden = bf.parentElement.hidden = false;
+  } else bf.hidden = bf.parentElement.hidden = true;
 }
 
 function drawOff() {
@@ -606,7 +599,6 @@ function render() {
     drawNotices();
     if (state.error && !state.data) {
       drawStatus();
-      $('coverage').textContent = 'Coverage unknown';
       $('board').hidden = $('jump').hidden = true;
       return;
     }
@@ -661,7 +653,7 @@ const ticket = id => (state.data?.tickets || []).find(t => t.id === id);
 const itemFor = id => state.items.find(item => item.threads.some(t => t.id === id));
 
 function slackLink(t, sourceTs = null) {
-  const team = state.data?.status?.teamId, msg = sourceTs || t.dmAnchor || t.threadTs || t.lastTs;
+  const team = state.data?.status?.teamId, msg = sourceTs || t.threadTs || t.lastTs;
   if (!/^T[A-Z0-9]+$/.test(team || '') || !/^[CDG][A-Z0-9]+$/.test(t.channel || '') || !/^\d+\.\d+$/.test(msg || '')) return null;
   return `slack://channel?team=${team}&id=${t.channel}&message=${msg}`;
 }
@@ -672,10 +664,8 @@ function drawPanel(full) {
   const related = itemFor(t.id)?.threads || [t];
   const source = $('p-source');
   const entries = related.flatMap(thread => [
-    { id: thread.id, ts: null, when: thread.dmAnchor || thread.threadTs || thread.lastTs,
-      label: thread.dmAnchor ? 'DM ask' : thread.threadTs ? 'Thread' : 'DM', thread },
-    ...(thread.dmSources || []).filter(ts => ts !== thread.dmAnchor || thread.dmSources.length > 1)
-      .map(ts => ({ id: thread.id, ts, when: ts, label: 'Thread', thread })),
+    { id: thread.id, ts: null, when: thread.threadTs || thread.lastTs,
+      label: thread.threadTs ? 'Thread' : 'DM', thread },
   ]);
   $('p-related').hidden = entries.length < 2;
   const options = entries.map(({ id, ts, when, label, thread }) =>
@@ -703,6 +693,7 @@ function drawPanel(full) {
     task.value = t.taskRef || '';
     delete $('p-form').dataset.dirty;
   }
+  if (full) $('p-send-note').value = '';
   const send = $('p-send-project');
   if (full || (document.activeElement !== send && !$('p-send').dataset.dirty)) {
     send.innerHTML = (state.data.projects || []).map(p => `<option value="${esc(p.prefix)}">${esc(p.prefix)} · ${esc(p.name)}</option>`).join('');
@@ -893,9 +884,9 @@ $('p-form').addEventListener('input', () => { $('p-form').dataset.dirty = '1'; }
 $('p-send').addEventListener('input', () => { $('p-send').dataset.dirty = '1'; });
 $('p-send').addEventListener('submit', e => {
   e.preventDefault();
-  const t = ticket(state.openId), project = $('p-send-project').value;
+  const t = ticket(state.openId), project = $('p-send-project').value, note = $('p-send-note').value.trim();
   if (!t || !project) return;
-  patch(t.id, { project }, d => d && d.forwarded ? `${d.idempotent ? 'Already filed as' : 'Filed as'} ${d.forwarded.feedbackRef} on ${d.forwarded.project}.` : 'Sent.', $('p-send-btn'), '/forward', 'POST');
+  patch(t.id, note ? { project, note } : { project }, d => (d && ($('p-send-note').value = ''), d && d.forwarded) ? `${d.idempotent ? 'Already filed as' : 'Filed as'} ${d.forwarded.feedbackRef} on ${d.forwarded.project}.` : 'Sent.', $('p-send-btn'), '/forward', 'POST');
 });
 $('p-form').addEventListener('submit', e => {
   e.preventDefault();
