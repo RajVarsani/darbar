@@ -1343,11 +1343,12 @@ api.post('/slack-inbox/:id/forward', async (c) => {
   if (!TICKET_ID.test(id)) return c.json({ error: 'malformed ticket id' }, 400);
   const b = await readBody(c);
   if (!b) return c.json({ error: 'body must be a JSON object' }, 400);
-  const errs = typeErrors(b, { project: 'string' });
+  const errs = typeErrors(b, { project: 'string', note: 'string' });
   if (errs.length) return c.json({ error: errs.join('; ') }, 400);
   const project = str(b.project)?.trim();
   if (!project) return c.json({ error: 'project (prefix) required' }, 400);
-  const r = await forwardManually(id, project);
+  const note = (str(b.note) ?? '').trim().slice(0, 4000);
+  const r = await forwardManually(id, project, note);
   if (r.status !== 200) return c.json({ error: r.error }, r.status);
   return c.json({ ...r.ticket, idempotent: r.idempotent });
 });

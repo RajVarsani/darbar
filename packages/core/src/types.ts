@@ -613,6 +613,8 @@ export type SlackInboxTriage = {
   source: SlackInboxTriageSource;
   forTs: string; // the lastTs it was computed for; stale once lastTs moves
   at: Date;
+  policy?: number;
+  prStates?: string[];
   openPrs?: string[]; // linked PRs still open: re-checked every cycle so the ticket closes on merge
   pendingModel?: boolean; // owner spoke last: the model may still call it finished
   // DAR-440, from the same model call: is it real work, and which project it clearly belongs to
@@ -654,6 +656,8 @@ export type SlackThreadDoc = {
     closedAt: Date | null;
     reopenedAtTs?: string | null;
   };
+  mergedDmLinks?: { ticket: string; project: string | null; taskRef: string | null }[];
+  // Legacy split-ticket fields read by the startup migration.
   dmAnchor?: string;
   dmRoots?: string[];
   dmSources?: string[];

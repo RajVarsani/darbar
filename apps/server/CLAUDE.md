@@ -29,16 +29,18 @@ leave the rotation. The sync never writes `project`/`projectSource`/`taskRef`; f
 a separate update filtered on `projectSource != 'manual'`, and clearing a project resets the source to
 automatic. State (`needs_reply|waiting|done`) is derived by `ticketState()`, never stored.
 
-Triage (DAR-439, `src/slack-triage.ts`) decides whether anything is owed, once per `lastTs`
-(`triage.forTs`; a moved `lastTs` makes it stale = untriaged). Order, first hit wins: owner/Gabbar
-spoke last -> `waiting` (rule; the model may still call it finished); every linked GitHub PR merged
-or closed (`gh pr view` via `GH_CLI`, gh's default login with `GH_TOKEN`/`GITHUB_TOKEN` stripped,
-cached in `slack_inbox_meta` as `pr:<owner/repo#n>`: open re-checked after 10 min, merged/closed
-never) -> `no_action`; owner reacted to the last inbound message, or a bot sent it -> `no_action`;
-else one model call (`SLACK_INBOX_TRIAGE_MODEL`, at most `SLACK_INBOX_TRIAGE_PER_CYCLE` a cycle,
-newest first; text is passed as delimited JSON data). Tickets with open PRs are re-checked every
-cycle so a merge closes them. gh/model failures and unparsable answers leave the ticket untriaged
-(last-speaker fallback, `untriaged: true` in the payload) with one status warning, never a guess.
+DMs and group DMs keep one conversation ticket. Triage reads up to 30 recent messages in order, including replies and acknowledgements. Startup merges legacy split DM tickets and their messages before polling.
+
+Triage checks linked GitHub PRs with up to 40 gh calls per cycle. Merged states are cached
+permanently. Open and closed states refresh after ten minutes. A complete conversation containing
+only PR shares, review asks and acknowledgements from the owner or participants closes when every
+linked PR is merged or closed. An owner reaction on the newest message closes the ticket (source
+`reaction`; eyes/hourglass/thinking do not), and any reaction change clears the cached verdict. The
+model sees which reactions are the owner's and treats the owner's own closing message or emoji as
+settling; a promise to act later does not. An owner message that tags other people can be at most
+`waiting`. App-only notifications close automatically. Other conversations
+go to the model with linked PR states so independent asks can remain open. Cached model verdicts
+are reconsidered when messages, policy or PR states change.
 Manual Mark done (`closedAtTs`) and Reopen (`reopenedAtTs`, forces needs_reply) beat triage until
 a newer message. History/replies reads are `inclusive` so the last stored message's reactions refresh.
 Unreadable model answers are retried on later cycles, at most 3 times per `lastTs` (`triageFail`).
