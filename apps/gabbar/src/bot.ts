@@ -248,12 +248,16 @@ async function handle(args: any) {
   return runWithMessageBudget(() => handleMessage(args));
 }
 
+// DAR-481: one line per drop so a skipped message is diagnosable from gabbar.log; before this the log was silent on every non-error path
+const skip = (why: string, m: any) => console.log(`gabbar: skip ${why} ch=${m?.channel} ts=${m?.ts} user=${m?.user ?? m?.bot_id}`);
+
 async function handleMessage({ message, event, client, say, loopProject }: any) {
   const m = message ?? event;
-  if (m.subtype || m.user === SELF_USER || (!m.user && m.bot_id)) return; // edits, joins, our own replies
+  if (m.subtype || m.user === SELF_USER || (!m.user && m.bot_id)) { skip(m.subtype ? `subtype:${m.subtype}` : 'self-or-bot', m); return; } // edits, joins, our own replies
   const text: string = (m.text || '').replace(/<@[A-Z0-9]+>/g, '').trim();
   const threadTs: string | null = m.thread_ts && m.thread_ts !== m.ts ? m.thread_ts : null;
-  if (!text && !m.files?.length) return;
+  if (!text && !m.files?.length) { skip('empty', m); return; }
+  console.log(`gabbar: handle ${event?.type ?? 'message'} ch=${m.channel} ts=${m.ts} thread=${threadTs ?? '-'}${loopProject ? ' loop' : ''}`);
 
   eyesOn(client, m.channel, m.ts);
   const isIm = m.channel_type === 'im';
@@ -323,12 +327,13 @@ async function safeHandle(args: any) {
 app.message(async (args: any) => {
   const m = args.message;
   if (m.channel_type === 'im') { await safeHandle(args); return; }
-  if (m.subtype || m.user === SELF_USER || (!m.user && m.bot_id)) return;
-  if (SELF_USER && (m.text || '').includes(`<@${SELF_USER}>`)) return; // app_mention owns mentions
-  if (!(m.thread_ts && m.thread_ts !== m.ts)) return;
+  if (m.subtype || m.user === SELF_USER || (!m.user && m.bot_id)) { skip(m.subtype ? `subtype:${m.subtype}` : 'self-or-bot', m); return; }
+  if (SELF_USER && (m.text || '').includes(`<@${SELF_USER}>`)) { skip('mention-owned-by-app_mention', m); return; } // app_mention owns mentions
+  if (!(m.thread_ts && m.thread_ts !== m.ts)) { skip('channel-top-level-no-mention', m); return; }
   if (!(await existingInboxItem(m.channel, m.thread_ts)) && !(await existingFeedback(m.channel, m.thread_ts))) {
     const loopProject = await loopThreadProject(args.client, m.channel, m.thread_ts, SELF_USER);
     if (loopProject) await safeHandle({ ...args, loopProject });
+    else skip('untracked-thread', m);
     return;
   }
   await safeHandle(args);
