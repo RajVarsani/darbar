@@ -6,6 +6,7 @@ import {
   triageCycle, triageStats, triageWarnings, validProse,
 } from './slack-triage';
 import { trustedContext } from './memory-trust';
+import { handoffItem } from './inbox-handoff';
 import type { PrState } from './slack-triage';
 
 const ITEM_LIMIT = 24;
@@ -178,35 +179,55 @@ async function checkpoint(t: SlackThreadDoc, value: NonNullable<SlackThreadDoc['
 async function applyPlan(t: SlackThreadDoc, plan: InboxItemTriagePlan) {
   for (const group of plan.groups) {
     const { source } = group;
-    if (await InboxItems.findOne({ ...active, 'sources.id': source.id }, { projection: { _id: 1 } })) continue;
-    let previous = group.itemId ? await InboxItems.findOne({ _id: group.itemId }) : null;
+    const confident = group.canAutoRoute && group.state !== 'needs_routing';
+    const replay = await InboxItems.findOne({ ...active, 'sources.id': source.id });
+    if (replay) {
+      if (confident && group.project && !replay.taskRef && replay.state === 'needs_you' && !replay.manualRouting) {
+        await handoffItem(replay._id, group.project);
+      }
+      continue;
+    }
+    let previous = (group.itemId ? await InboxItems.findOne({ _id: group.itemId }) : null)
+      ?? await InboxItems.findOne({ ...active, sources: { $elemMatch: {
+        channel: source.channel, 'gabbarMessage.ts': { $in: source.messageTs ?? [] },
+      } } });
     while (previous?.mergedInto) previous = await InboxItems.findOne({ _id: previous.mergedInto });
-    const project = previous?.manualRouting ? previous.project : group.project ?? previous?.project ?? null;
-    const oldTask = previous?.project === project ? previous?.taskRef ?? null : null;
-    const taskRef = previous?.manualRouting ? previous.taskRef : group.taskRef ?? oldTask;
+    const project = previous?.taskRef || previous?.manualRouting ? previous.project
+      : confident ? group.project : null;
+    const taskRef = previous?.taskRef ?? (confident && !previous?.manualRouting ? group.taskRef : null);
     let state = group.state;
+    let why = group.why;
     if (state !== 'done' && group.handoff) state = 'waiting';
-    if (state === 'with_orchestrator' && !taskRef) state = project ? 'needs_you' : 'needs_routing';
-    if (state === 'needs_routing' && project) state = 'needs_you';
+    if (state === 'needs_you' || state === 'needs_routing' || state === 'with_orchestrator') {
+      if (previous?.taskRef) {
+        state = previous.state === 'done' ? 'needs_you' : previous.state;
+        if (previous.state !== 'done') why = previous.why;
+      } else {
+        state = taskRef ? 'with_orchestrator' : project ? 'needs_you' : 'needs_routing';
+      }
+    }
     const newer = !previous || Number(source.toTs) >= Number(previous.lastActivityTs);
     const olderManual = previous && Math.max(Number(previous.closedAtTs ?? 0), Number(previous.reopenedAtTs ?? 0)) >= Number(source.toTs);
     const set: Partial<InboxItemDoc> = newer && !olderManual ? {
-      state, why: group.why, project, taskRef, closedAt: state === 'done' ? new Date() : null,
+      state, why, project, taskRef, closedAt: state === 'done' ? new Date() : null,
       closedBy: state === 'done' ? 'owner' : null, closedAtTs: null, reopenedAtTs: null,
     } : {};
+    const id = previous?._id ?? itemKey('slack', source.id);
     if (previous) {
-      await InboxItems.updateOne({ _id: previous._id, 'sources.id': { $ne: source.id } }, {
+      await InboxItems.updateOne({ _id: id, 'sources.id': { $ne: source.id } }, {
         $push: { sources: source },
         ...(newer ? { $set: { ...set, lastActivityTs: source.toTs }, $unset: { undo: '' } } : {}),
       });
     } else {
-      const id = itemKey('slack', source.id);
       const doc: InboxItemDoc = {
         _id: id, title: group.title ?? 'Slack item', summary: group.summary ?? group.why,
-        state, why: group.why, project, taskRef, sources: [source], lastActivityTs: source.toTs,
+        state, why, project, taskRef, sources: [source], lastActivityTs: source.toTs,
         closedAt: state === 'done' ? new Date() : null, closedBy: state === 'done' ? 'owner' : null,
       };
       await InboxItems.updateOne({ _id: id }, { $setOnInsert: doc }, { upsert: true });
+    }
+    if (newer && !olderManual && state === 'needs_you' && confident && project && !taskRef && !previous?.manualRouting) {
+      await handoffItem(id, project);
     }
   }
   await SlackThreads.updateOne({ _id: t._id, 'itemTriage.pending.through': plan.through }, {
@@ -222,6 +243,9 @@ async function applyGroups(t: SlackThreadDoc, fresh: SlackInboxMessage[], owner:
     await finishInboxMoves();
     const last = t.messages.at(-1)!;
     const closingReactionTs = ownerClosed(last, owner) ? last.ts : t.itemTriage?.reactionTs;
+    const canAutoRoute = !!owner && (!config.gabbarOwnerId || owner === config.gabbarOwnerId) &&
+      (t.reason === 'dm' || t.reason === 'participant' || t.messages.some(message => message.user === owner) ||
+        !!await SlackInboxCursors.findOne({ _id: t.channel, member: true }));
     const plan: InboxItemTriagePlan = {
       through: t.lastTs,
       groups: groups.filter(g => g.action !== 'noise').map(group => {
@@ -231,7 +255,7 @@ async function applyGroups(t: SlackThreadDoc, fresh: SlackInboxMessage[], owner:
           summary: group.summary?.trim() ?? null,
           state: messages.at(-1)?.ts === closingReactionTs ? 'done' : group.state!,
           why: messages.at(-1)?.ts === closingReactionTs ? 'You closed it with a reaction' : group.why.trim(), project: group.project,
-          taskRef: group.taskRef, handoff: handedOff(messages.at(-1)!, owner),
+          taskRef: group.taskRef, canAutoRoute, handoff: handedOff(messages.at(-1)!, owner),
         };
       }).sort((a, b) => Number(a.source.toTs) - Number(b.source.toTs)),
     };

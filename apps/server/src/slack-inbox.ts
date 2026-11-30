@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { config, SlackThreads, SlackInboxCursors, SlackInboxMeta, Events, Projects, Tasks } from '@darbar/core';
 import type { SlackChannelKind, SlackInboxCursor, SlackInboxMessage, SlackInboxReaction, SlackInboxReason, SlackInboxState, SlackInboxTriage, SlackInboxVia, SlackThreadDoc, Task } from '@darbar/core';
 import { triageStats, triageWarnings, validTriage } from './slack-triage';
-import { configureForward, forwardStats, forwardTicket, forwardWarnings, pickProject, routeCtx } from './slack-forward';
+import { configureForward, forwardStats, forwardWarnings, pickProject, routeCtx } from './slack-forward';
 import { workItemEvidence } from './slack-work-item';
 import { itemTriagePass } from './inbox-item-triage';
 import { finishInboxMoves, migrateInboxItems, retainInboxMessages } from './inbox-items';
@@ -126,6 +126,7 @@ function nextCursor(j: SlackJson, seen: Set<string>, what: string): string {
 
 // ---------- identity + names ----------
 let ownerId = '';
+export const slackInboxOwnerId = () => ownerId;
 let ownerHandle = '';
 let botUserId = '';
 const names = new Map<string, string>();
@@ -776,16 +777,7 @@ async function presentUpdated(doc: SlackThreadDoc) {
 }
 
 // manual "Send to project": any ticket, old ones included, whatever the skip rules say
-export async function forwardManually(id: string, project: string, note = '') {
-  const t = await SlackThreads.findOne({ _id: id });
-  if (!t) return { status: 404 as const, error: 'ticket not found' };
-  const p = await Projects.findOne({ prefix: project.trim().toUpperCase(), archivedAt: null }, { projection: { prefix: 1 } });
-  if (!p) return { status: 404 as const, error: `no active project ${project}` };
-  const r = await forwardTicket(t, p.prefix, 'manual', 'manual', status.teamId, note);
-  if (!r.ok) return { status: 400 as const, error: r.error };
-  const doc = (await SlackThreads.findOne({ _id: id }))!;
-  return { status: 200 as const, ticket: await presentUpdated(doc), idempotent: r.idempotent };
-}
+
 
 async function migrateDmTickets() {
   const legacy = { channelKind: { $in: ['im', 'mpim'] as SlackChannelKind[] },

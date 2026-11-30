@@ -8,7 +8,7 @@ Mission control for agent-orchestrated projects: live boards + human feedback pi
 | Workspace | What | Entry |
 |---|---|---|
 | `apps/server` | Hono API + SSE + capability-URL boards on `127.0.0.1:4899` | `src/server.ts` |
-| `apps/gabbar` | Slack Socket Mode intake bot (writes pending feedback, nothing else) | `src/bot.ts` |
+| `apps/gabbar` | Slack Socket Mode intake bot (creates or joins inbox items) | `src/bot.ts` |
 | `apps/proxy` | Dynamic front door on `127.0.0.1:4800`; the tunnel fronts ONLY this | `src/server.ts` |
 | `apps/ctxwatch` | T3 context meter: `NN% ·` title prefix, handoff + fresh resume at the threshold | `src/watcher.ts` |
 | `apps/mcp` | stdio MCP tools wrapping the API (spawned by Claude sessions) | `src/server.ts` |
@@ -35,12 +35,15 @@ routes.json) and is gitignored.
 
 ## Invariants (do not break)
 
-- **Gabbar is intake-only.** It creates feedback rows at `pending` and confirms in
-  thread. It never creates tasks, never changes statuses, never executes anything.
-- **Only the orchestrator promotes feedback to tasks** (via MCP tools). Lanes and
-  humans file feedback; one promoter keeps the board coherent.
-- **Only the server touches Mongo and posts Slack replies.** Resolution replies live
-  in the server's feedback PATCH, not in the bot.
+- **Gabbar is intake-only.** It creates or joins inbox items with verified Slack identity
+  and confirms intake in the thread.
+- **Orchestrators receive tasks through item handoff.** Confident triage can route
+  work from conversations Raj belongs to. Raj can also send an item with a note.
+  Tasks carry a neutral summary and item ID. Orchestrators read the source evidence
+  and attributed notes through the local inbox API. Task transitions respect owner
+  closure and clarification.
+- **Raj sends Slack replies.** The inbox panel saves drafts, copies the text, and
+  opens the Slack thread. Raj pastes and sends in Slack.
 - **Nothing binds beyond loopback.** Outside traffic comes through the tunnel -> proxy,
   and the proxy's per-route `public` regex list defines the exposed surface
   (boards `/p/`, board API `/api/p/`, files `/files/` by default). The public/local
@@ -50,8 +53,6 @@ routes.json) and is gitignored.
   broke in DAR-252 — ngrok set it, zrok does not, and the API went world-readable.
 - **API bodies are string-typed** (guards in `apps/server/src/api.ts`). Keep them:
   they block Mongo operator injection and untyped garbage reaching the board.
-- **Every feedback state change that matters replies in the original Slack thread**;
-  reply failures are logged as board events, never swallowed.
 - **The review pipeline is server-side** (`spawnReviews`/`maybeAdvanceParent`/done-gate
   in `apps/server/src/api.ts`), so the rules hold for every writer (UI drag, MCP, curl):
   a dev task entering `in_review` spawns one `type=review` subtask per configured lane
@@ -60,8 +61,6 @@ routes.json) and is gitignored.
   parent to done unless `pipeline.autoAdvance` is false (then it waits for an explicit
   push). Never hand-create `type=review` tasks. Review tasks render as pips on the
   parent's kanban card, not as columns cards.
-- **The Slack inbox files pending feedback only** (DAR-440): never tasks, never status changes,
-  and never a Slack post (its rows carry no slack ref).
 - **Orchestrator sessions run the standing drain loop** — triage verbs, dispatch,
   board audit, resume contract: `docs/orchestrator-loop.md`.
 
@@ -71,8 +70,7 @@ routes.json) and is gitignored.
 free-text `blocker` field carrying why) and `cancelled`. Task `type`:
 `feature|bug|chore|review|regression`. Feedback lifecycle:
 `pending → triaged → accepted → in_progress → resolved | rejected | needs_clarification`
-(replies in-thread on resolved/rejected/needs_clarification; thread replies reopen
-rows to `pending`, never duplicate).
+for historical rows and review-lane findings.
 
 ## Test fixtures
 

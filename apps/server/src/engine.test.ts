@@ -432,21 +432,11 @@ const ROSTERED = {
   agents: [{ name: 'staff-engineer', kind: 'lane-manager', brief: 'reviews code' }],
 };
 
-test('with a stakeholder list, a filing with no author is refused instead of becoming "unknown"', async () => {
+test('legacy human feedback does not consult the stakeholder list', async () => {
   const p = await project(ROSTERED);
-  const filed = await req('POST', '/feedback', { project: p.prefix, body: 'the column folds' });
-  expect(filed.status).toBe(400);
-  expect(filed.error).toContain('author (non-empty string) required');
-  expect(filed.error).toContain('Raj');
-});
-
-test('an author nobody on the project has heard of is refused, and the 409 lists who it knows', async () => {
-  const p = await project(ROSTERED);
-  const filed = await req('POST', '/feedback', { project: p.prefix, author: 'probe', body: 'test test' });
-  expect(filed.status).toBe(400);
-  expect(filed.error).toContain('"probe" is not on');
-  expect(filed.error).toContain('stakeholders [Raj, Teammate]');
-  expect(filed.error).toContain('agents [staff-engineer]');
+  const filed = await req('POST', '/feedback', { project: p.prefix, author: 'Someone new', body: 'the column folds' });
+  expect(filed.status).toBe(200);
+  expect(filed.body.author).toBe('Someone new');
 });
 
 test('a name is a lookup key, so it matches trimmed and case-folded, and an agent counts', async () => {
@@ -486,27 +476,20 @@ test('an agent files on a project that has agents and no stakeholders', async ()
   expect(filed.body.author).toBe('review-agent');
 });
 
-test('probe litter is refused on an agent-only project, where it used to sail through', async () => {
+test('a review-lane author must be a registered agent', async () => {
   const p = await project(AGENTS_ONLY);
-  const filed = await req('POST', '/feedback', { project: p.prefix, author: 'probe', body: 'test test' });
-  expect(filed.status).toBe(400);
-  expect(filed.error).toContain('"probe" is not on');
-
-  // and the no-author door, which stored the literal "unknown"
-  const anon = await req('POST', '/feedback', { project: p.prefix, body: 'test test' });
-  expect(anon.status).toBe(400);
-  expect(anon.error).toContain('author (non-empty string) required');
+  for (const author of ['probe', undefined]) {
+    const filed = await req('POST', '/feedback', { project: p.prefix, author, authorType: 'agent', body: 'test test' });
+    expect(filed.status).toBe(400);
+    expect(filed.error).toContain('agents [orchestrator, review-agent]');
+  }
 });
 
-// the roster sentence is built from both halves; an empty stakeholder half must not leave a dangling
-// conjunction or a leading blank behind ("knows  and agents [...]")
-test('the roster sentence reads correctly with an empty stakeholder half', async () => {
-  const p = await project(AGENTS_ONLY);
-  const filed = await req('POST', '/feedback', { project: p.prefix, author: 'probe', body: 'x' });
-  expect(filed.error).toContain(`${p.prefix} knows agents [orchestrator, review-agent]`);
-  expect(filed.error).not.toContain('knows  ');
-  expect(filed.error).not.toContain(' and agents');
-  expect(filed.error).not.toContain('stakeholders []');
+test('legacy agent-authored feedback accepts a registered stakeholder', async () => {
+  const p = await project({ ...AGENTS_ONLY, stakeholders: [{ name: 'Original Reporter', slackUserId: 'U0REPORTER' }] });
+  expect(await req('POST', '/feedback', {
+    project: p.prefix, author: ' original reporter ', authorType: 'agent', body: 'Lane finding',
+  })).toMatchObject({ status: 200, body: { author: 'original reporter', authorType: 'agent' } });
 });
 
 // str() alone cannot tell a WRONG type from an ABSENT field, so {author: 42} used to read as "no
@@ -1280,12 +1263,7 @@ test('DAR-262: three explicit closes at once auto-resolve each promoted row exac
       }
       expect(events, `iteration ${i}: ${events.map((e) => e.text).join(' | ')}`).toHaveLength(rows.length);
 
-      // and one message into each reporter's thread. This is the assertion the row exists for.
-      for (const shortId of rows) {
-        const mine = posts.filter((m) => m.text.includes(`*${shortId} resolved.*`));
-        expect(mine, `iteration ${i} ${shortId}: ${mine.map((m) => m.text).join(' | ')}`).toHaveLength(1);
-      }
-      expect(posts, `iteration ${i}: ${posts.map((m) => m.text).join(' | ')}`).toHaveLength(rows.length);
+      expect(posts).toHaveLength(0);
     }
   });
 });
@@ -1332,7 +1310,7 @@ test('DAR-262: every concurrent closer keeps its own body, and is answered truth
       // the cascade still ran exactly once per row while all of that landed
       const events = (await eventsOf(p.prefix)).filter((e) => e.text.includes('auto-resolved'));
       expect(events, `iteration ${i}: ${events.map((e) => e.text).join(' | ')}`).toHaveLength(rows.length);
-      expect(posts, `iteration ${i}: ${posts.map((m) => m.text).join(' | ')}`).toHaveLength(rows.length);
+      expect(posts).toHaveLength(0);
     }
   });
 });

@@ -635,32 +635,14 @@ describe('forwarding to projects', () => {
     expect(slackInboxStatus().warnings.some((w) => w.includes('catch-all project NOSUCH does not exist'))).toBe(true);
   });
 
-  test('refiling is idempotent: a second pass, a lost forwarded mark and a manual send all find the same row', async () => {
+  test('legacy forwarding is idempotent after a lost forwarded mark', async () => {
     const id = await ticket();
     await forwardPass(ident, '0');
     await forwardPass(ident, '0');
     expect(forwardStats.lastCycle).toEqual({ 'skip:already_forwarded': 1 });
     await SlackThreads.updateOne({ _id: id }, { $unset: { forwarded: '' } }); // a crash between the insert and the mark
     await forwardPass(ident, '0');
-    const r = await req('POST', `/slack-inbox/${encodeURIComponent(id)}/forward`, { project: 'ONCALL' });
-    expect(r.status).toBe(200);
-    expect(r.body).toMatchObject({ idempotent: true, forwarded: { project: 'ONCALL', by: 'manual' } });
     expect(await rows()).toHaveLength(1);
-  });
-
-  test('manual send works on an old ticket the auto path skips, and validates its input', async () => {
-    const id = await ticket({ msgs: [{ ts: ts(2), user: OTHER, userName: 'Ada', text: 'old ask', via: null }] });
-    await forwardPass(ident, '0');
-    expect(await rows()).toHaveLength(0);
-    expect((await req('POST', `/slack-inbox/${encodeURIComponent(id)}/forward`, { project: { $ne: 1 } })).status).toBe(400);
-    expect((await req('POST', `/slack-inbox/${encodeURIComponent(id)}/forward`, { project: 'NOPE' })).status).toBe(404);
-    expect((await req('POST', `/slack-inbox/${encodeURIComponent(id)}/forward`, { project: 'web', note: 5 })).status).toBe(400);
-    const r = await req('POST', `/slack-inbox/${encodeURIComponent(id)}/forward`, { project: 'web', note: '  check the CRM project too  ' });
-    expect(r.status).toBe(200);
-    expect(r.body).toMatchObject({ forwarded: { project: 'WEB', by: 'manual', rule: 'manual' } });
-    expect((await rows())[0]!.body).toStartWith('Note: check the CRM project too\n\nFrom the Slack inbox');
-    const viaTunnel = await api.request(`/slack-inbox/${encodeURIComponent(id)}/forward`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-host': 'x' }, body: '{"project":"WEB"}' });
-    expect(viaTunnel.status).toBe(403);
   });
 
   test('a later message appends to the open row, once; after the row is resolved a new ask files a new row', async () => {
@@ -696,10 +678,10 @@ describe('forwarding to projects', () => {
       expect(calls('chat.postMessage')).toHaveLength(0);
       const [channel, threadTs] = id.split(':');
       expect((await req('GET', `/feedback/by-slack?channel=${channel}&ts=${threadTs}`)).status).toBe(404);
-      // control: the same PATCH on a row that carries a slack ref does post, so the assertion above can fail
+      // Historical Slack refs remain readable and state changes stay silent.
       const g = await req('POST', '/feedback', { project: 'ONCALL', author: 'Raj', body: 'via gabbar', slack: { channel, ts: threadTs } });
       await req('PATCH', `/feedback/${g.body.shortId}`, { status: 'resolved', resolution: 'fixed' });
-      expect(calls('chat.postMessage')).toHaveLength(1);
+      expect(calls('chat.postMessage')).toHaveLength(0);
     } finally { config.slackBotToken = ''; }
   });
 

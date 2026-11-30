@@ -337,3 +337,17 @@ test('the refused combination still holds what the sender wrote', async () => {
   expect(held[0]!.cause).toBe('bad_reference');
   expect(held[0]!.kind).toBe('addition');
 });
+
+test('Slack message posts are restricted to the item receipt sink', async () => {
+  const bot = await Bun.file(new URL('./bot.ts', import.meta.url)).text();
+  const agent = await Bun.file(new URL('./agent.ts', import.meta.url)).text();
+  expect(bot.match(/\b(?:say|chat\.postMessage)\??(?:\.)?\(/g)).toHaveLength(1);
+  expect(agent).not.toContain('chat.postMessage');
+  expect(bot).toContain('itemReceipt(ctx.recordedItem)');
+  const { itemReceipt } = await import('./agent');
+  expect(itemReceipt(undefined)).toBeNull();
+  expect(itemReceipt({ id: '<@everyone>', joined: false })).toBeNull();
+  const id = 'a'.repeat(32);
+  expect(itemReceipt({ id, joined: false })).toMatch(new RegExp(`^Recorded in <[^|]+/inbox\\?item=${id}\\|Raj’s inbox>\\.$`));
+  expect(itemReceipt({ id, joined: true })).toMatch(new RegExp(`^Added to <[^|]+/inbox\\?item=${id}\\|Raj’s inbox item>\\.$`));
+});

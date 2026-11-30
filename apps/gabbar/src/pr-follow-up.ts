@@ -50,6 +50,7 @@ export async function forwardPRFollowUp(
   client: { conversations: { replies(args: { channel: string; ts: string; limit: number }): Promise<{ messages?: Array<{ ts?: string; user?: string; bot_id?: string; subtype?: string; text?: string }> }> } },
   message: ReviewMention,
   selfUser: string,
+  recordItem?: (summary: string, project: string) => Promise<{ reply: string | null }>,
 ): Promise<{ reply: string | null } | null> {
   const { channel, ts, thread_ts: threadTs, user } = message;
   const raw = message.text ?? '';
@@ -83,6 +84,7 @@ export async function forwardPRFollowUp(
     offset = data.nextOffset;
   }
   if (!review) return null;
+  if (recordItem) return recordItem(`Re-review ${review.pr} (${review.taskRef}) after the author addressed the findings.`, REVIEW_PROJECT);
 
   const project = await fetchDarbar(`/projects/${REVIEW_PROJECT}/context`);
   const context = project.reachable && project.status === 200 ? project.json : null;

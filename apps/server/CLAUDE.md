@@ -1,13 +1,12 @@
 # @darbar/server
 
-Hono API + SSE + boards. The ONLY process that touches Mongo or posts Slack replies.
+Hono API + SSE + boards. The server owns Mongo and stores reply drafts for the local inbox panel.
 
 - `src/server.ts` — Bun.serve on `config.bindHost:config.port` (loopback). Serves
   `web/board.html` at `/p/:capId` (read per request, no restart for UI edits) and
   Slack-pulled files at `/files/:name` (non-image forced to download: XSS guard).
 - `src/api.ts` — all routes. Body parsing via `readBody` + `str/strOrNull/strArr`
-  guards; NEVER pass raw body values into Mongo operators. Feedback PATCH sends the
-  in-thread Slack reply and logs failures as events.
+  guards. Build Mongo updates from validated fields.
 - `src/sse.ts` — subscriber registry; `emit(capId, …)` after every mutation.
 - `web/board.html` — single-file cypherpunk board (lime/ink/beige, JetBrains Mono).
   Every interpolation goes through `esc()`; attachment URLs through `safeUrl()`.
@@ -32,20 +31,30 @@ Inclusive reads refresh reactions. Unreadable threads leave the refresh rotation
 
 `src/inbox-item-triage.ts` batches new messages with recent context, relevant open items, and
 active projects and tasks as delimited JSON. Join is the default, new items require a distinct ask,
-and only an exact open task match can set `with_orchestrator` automatically. Validated groups
-partition the fresh messages. A saved plan resumes after a partial write. Invalid responses
-retry up to three times per newest timestamp. Owner close reactions and terminal PR-only
-exchanges settle items, tagged handoffs wait, and app-only notifications become noise. PR checks
-share the 40-call gh budget and cache from `src/slack-triage.ts`. Task status feedback and Gabbar
-item intake are phase 2.
+and an exact open task match may link to that task. Validated groups partition the fresh messages.
+A saved plan resumes after a partial write. Invalid responses retry up to three times per newest
+timestamp. Owner reactions and terminal PR-only exchanges settle items. Tagged handoffs wait.
+App-only notifications become noise. PR checks use the shared 40-call gh budget and cache.
 
-`GET /api/inbox/items` lists items and merged messages. `PATCH /api/inbox/items/:id` supports manual
-done, reopen, undo, and project/task links. `POST /api/inbox/items/:id/merge` moves sources to
-`targetId`. `POST /api/inbox/items/:id/split-out` moves `sourceId` to a new item. A saved move
-resumes at startup. `POST /api/inbox/items/:id/forward` files pending feedback through
-`fileFeedback()` with the optional note and no Slack reply destination. Automatic ticket
-forwarding is disabled in P1. The legacy `/api/slack-inbox` routes remain available during the
-transition. The page and both API surfaces are local only and return 403 for forwarded requests.
+`src/inbox-handoff.ts` links one task per handoff. Confident Slack triage can route
+conversations Raj participates in, including synced Gabbar messages. Unverified or unclear
+ownership stays in Needs routing. Shared boards and SSE carry the task's neutral summary and
+item ID. Local item reads carry source evidence and notes with owner or orchestrator attribution.
+Task status transitions preserve owner closure, undo and clarification. Merge carries a linked
+task to the survivor and rejects items tied to different tasks. Original item IDs still resolve.
+
+| Local API | Behavior |
+|---|---|
+| `GET /api/inbox/items` and `GET /api/inbox/items/:id` | Read items with source links and messages. The panel list uses `view=panel` for reply drafts. |
+| `PATCH /api/inbox/items/:id` | Mark done, reopen, undo or link existing work. |
+| `POST /api/inbox/items/:id/merge` and `/split-out` | Move sources. Saved moves resume at startup. |
+| `POST /api/inbox/items/:id/send` | Send to an orchestrator by prefix. An optional note is attributed to the orchestrator. |
+| `POST /api/inbox/items/:id/send-from-panel` | Send from the same-origin inbox panel with an optional note from Raj. |
+| `POST /api/inbox/items/:id/settle` | Apply an outcome and optionally save a Slack reply draft. |
+| `GET /api/inbox/gabbar` and `POST /api/inbox/gabbar` | Find an item by thread and record a Slack message from Gabbar. |
+
+The inbox page and APIs refuse forwarded requests. The panel copies drafts and opens Slack
+for Raj to send. Feedback tools support historical rows and review-lane findings.
 
 Statuses and types come from `@darbar/core`.
 

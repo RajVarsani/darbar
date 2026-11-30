@@ -83,6 +83,7 @@ export async function ensureIndexes(colls: {
     await colls.InboxItems.createIndex({ lastActivityTs: -1 });
     await colls.InboxItems.createIndex({ project: 1, lastActivityTs: -1 });
     await colls.InboxItems.createIndex({ state: 1, lastActivityTs: -1 });
+    await colls.InboxItems.createIndex({ taskRef: 1 });
     await colls.InboxItems.createIndex({ 'sources.id': 1 });
     await colls.InboxItems.createIndex({ 'sources.conversationId': 1 });
     await colls.InboxItems.createIndex({ 'sources.participantIds': 1 });

@@ -5,7 +5,7 @@
 // nothing can drive them without connecting to the real workspace, and DAR-235 was a bug in exactly
 // these two calls that survived a fix and a review because neither could be exercised. The transport
 // still owns them, it just imports them now.
-import { fetchDarbar, notifyOwnerGated, type AgentContext } from './agent';
+import { fetchDarbar } from './agent';
 import { parkIdFor, parkReport, readParked } from './parked';
 
 /**
@@ -136,14 +136,7 @@ export async function fileLoopThreadReply(
   const fb = f.json as { shortId?: string; error?: string };
   if (fb.shortId) return fb.shortId;
   const gap = f.status === 400;
-  const { item, fresh } = park(gap ? 'stakeholder_gap' : 'outage', gap ? 'not_stakeholder' : 'write_failed', `${f.status}: ${fb.error ?? 'refused'}`, name, body);
-  if (gap && fresh) {
-    await notifyOwnerGated(
-      { senderId: m.user, senderName: name, channel: m.channel, channelType: 'channel', threadTs: m.thread_ts, messageTs: m.ts } as AgentContext,
-      `replied in a Gabbar-posted thread on *${project.name ?? project.prefix}* but is not on its roster. nothing was filed. their reply is parked as \`${item.parkId}\`, add them as a stakeholder and it files on their next message to me.`,
-      text,
-    );
-  }
+  const { item } = park(gap ? 'stakeholder_gap' : 'outage', gap ? 'not_stakeholder' : 'write_failed', `${f.status}: ${fb.error ?? 'refused'}`, name, body);
   return item.parkId;
 }
 
@@ -163,4 +156,27 @@ export async function prThreadFor(client: any, channel: string, threadTs: string
     if (hit) return { url: hit[0] };
   }
   return null;
+}
+
+
+export async function slackSenderName(client: any, userId: string): Promise<string> {
+  const info = await client.users.info({ user: userId }).catch(() => null);
+  return info?.user?.profile?.display_name || info?.user?.real_name || userId;
+}
+
+export async function existingInboxItem(channel: string, threadTs: string | null) {
+  if (!threadTs) return null;
+  const result = await fetchDarbar(`/inbox/gabbar?channel=${encodeURIComponent(channel)}&ts=${encodeURIComponent(threadTs)}`);
+  return result.reachable && typeof result.json.id === 'string' ? { id: result.json.id } : null;
+}
+
+export async function loopThreadProject(client: any, channel: string, threadTs: string, selfUser: string): Promise<string | null> {
+  if (!selfUser) return null;
+  const result = await fetchDarbar('/projects');
+  if (!result.reachable || !Array.isArray(result.json)) return null;
+  const project = result.json.find((p: { slackChannel: string }) => p.slackChannel === channel);
+  if (!project?.prefix) return null;
+  const root = await client.conversations.replies({ channel, ts: threadTs, limit: 1, inclusive: true })
+    .then((reply: any) => reply?.messages?.[0]).catch(() => null);
+  return root?.ts === threadTs && root?.user === selfUser ? project.prefix : null;
 }
