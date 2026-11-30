@@ -35,6 +35,9 @@ Root `.env` (gitignored) drives every value through `packages/core/src/config.ts
 No default lives anywhere else; `.env.example` documents all vars. Never hardcode a
 port, URL, db name, or token in an app. `data/` holds runtime state (files, logs,
 routes.json) and is gitignored.
+The root `.gitignore` ignores every `data/` directory at any depth, so never name a source folder `data` (apps/web/src/lib/data was silently dropped from a patch once).
+The server reads `apps/server/web/*.html` from disk per request: edits there are live mid-edit, so UI builders work in a worktree.
+`apps/web` is served from its build output: run `bun run web:build`, then restart the server, before checking `/app`.
 
 ## Invariants (do not break)
 
