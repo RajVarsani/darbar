@@ -1,0 +1,30 @@
+.tile {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  min-height: 100%;
+  padding: var(--card-pad);
+  border-radius: 40px;
+  corner-shape: squircle;
+  overflow: hidden;
+  background: var(--gradient-photo);
+  color: var(--gradient-photo-fg);
+  box-shadow: var(--card-shadow);
+}
+/* film grain keeps the gradient from looking digital */
+.tile::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  opacity: 0.22;
+  mix-blend-mode: overlay;
+  background-image: repeating-radial-gradient(circle at 17% 23%, color-mix(in srgb, var(--neutral-white) 30%, transparent) 0 1px, transparent 1px 3px);
+  pointer-events: none;
+}
+.chip { justify-self: start; display: inline-grid; grid-auto-flow: column; align-items: center; gap: var(--space-3); height: 36px; padding: 0 var(--space-7); border: 1px solid color-mix(in srgb, var(--neutral-white) 45%, transparent); border-radius: 14px; background: color-mix(in srgb, var(--neutral-white) 18%, transparent); backdrop-filter: blur(8px); font: var(--text-label); font-size: var(--size-14); }
+.bottom { align-self: end; display: grid; gap: var(--space-3); }
+.value { font: var(--text-hero); font-size: 88px; letter-spacing: -0.045em; font-weight: var(--weight-light); }
+.sub { font: var(--text-label); font-size: var(--size-14); opacity: 0.9; }
+.value { font-variant-numeric: tabular-nums; }

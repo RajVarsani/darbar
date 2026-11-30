@@ -14,3 +14,6 @@ data/watchdog-state/
 # session snapshot + watchdog bookkeeping: machine state, not source
 data/handoff.md
 __pycache__/
+
+# apps/web build output; served by @darbar/server at /app after `bun run web:build`
+apps/web/dist/

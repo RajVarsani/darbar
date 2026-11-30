@@ -1,0 +1,66 @@
+/* primitive palette: neutral-blue (default). Near-monochrome; blue only for data. */
+:root:where(:not([data-palette]), [data-palette="neutral-blue"]) {
+  --p1: #2453ff;
+  --p2: #1f9d4c;
+  --p3: #ec4a8c;
+  --p-ok: #1f9d4c;
+  --p-warn: #c27a12;
+  --p-bad: #e5484d;
+  --p-info: #2453ff;
+  --canvas-base: #f1f1f1;
+  --surface: #fbfbfb;
+  --surface-2: #f4f4f4;
+  --ink: #0f0f10;
+  --ink-2: #3f3f44;
+  --muted: #8a8a90;
+  --line: #e7e7e7;
+  --dot-idle: #e2e2e4;
+  --b1: #c9d6ff;
+  --b2: #bfe8cc;
+  --b3: #fbc7dc;
+  --bloom: 0%;
+  --accent: #0f0f10;
+  --on-accent: #fbfbfb;
+
+  --chart-blue: #2453ff;
+  --chart-blue-2: #5b82ff;
+  --chart-blue-soft: #dfe6ff;
+  --chart-green: #1f9d4c;
+  --chart-green-soft: #a9dcb8;
+  --chart-pink: #ec4a8c;
+  --chart-pink-soft: #f8c9dc;
+
+  --grad-a1: radial-gradient(80% 90% at 85% 10%, #f0a16b 0%, transparent 60%),
+    radial-gradient(70% 80% at 10% 95%, #3b6fd8 0%, transparent 65%),
+    radial-gradient(60% 70% at 70% 80%, #8ab4e8 0%, transparent 60%),
+    #b8c7d9;
+  --grad-a1-fg: #ffffff;
+  --grad-a1-glow: #3b6fd833;
+  --grad-a1-hot: #ffffff;
+  --grad-a2: linear-gradient(#eef7f1, #dcefe3);
+  --grad-a2-fg: #0f0f10;
+  --grad-a2-glow: transparent;
+  --grad-a3: linear-gradient(#fdeef4, #f8dbe7);
+  --grad-a3-fg: #0f0f10;
+  --grad-a3-glow: transparent;
+
+  &[data-theme="dark"] {
+    --canvas-base: #0b0b0c;
+    --surface: #141415;
+    --surface-2: #1a1a1c;
+    --ink: #f2f2f3;
+    --ink-2: #c6c6cb;
+    --muted: #8b8b93;
+    --line: #262629;
+    --dot-idle: #2a2a2e;
+    --accent: #f2f2f3;
+    --on-accent: #0f0f10;
+    --chart-blue: #4a72ff;
+    --chart-blue-2: #7d9bff;
+    --chart-blue-soft: #1c2440;
+    --chart-green: #35c06a;
+    --chart-green-soft: #1f4a2e;
+    --chart-pink: #f06a9f;
+    --chart-pink-soft: #4a2032;
+  }
+}

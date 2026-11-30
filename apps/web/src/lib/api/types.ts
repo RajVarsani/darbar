@@ -1,0 +1,142 @@
+export type ItemState = 'needs_you' | 'needs_routing' | 'with_orchestrator' | 'waiting' | 'done';
+export type TaskStatus = 'backlog' | 'todo' | 'in_progress' | 'in_review' | 'qa' | 'blocked' | 'done' | 'cancelled';
+export type TaskType = 'feature' | 'bug' | 'chore' | 'review' | 'regression';
+export type Outcome = 'resolved' | 'rejected' | 'needs_clarification';
+
+export interface ItemSource {
+  kind: 'slack' | 'linear' | 'github' | string;
+  id: string;
+  label: string;
+  permalink?: string;
+  channel?: string;
+  threadTs?: string;
+  fromTs?: string;
+  toTs?: string;
+  identifier?: string;
+  event?: string;
+  detail?: string;
+}
+
+export interface ItemMessage {
+  ts: string;
+  user?: string;
+  userName?: string;
+  text?: string;
+  via?: 'raj' | 'gabbar' | null;
+  sourceId?: string;
+  bot?: boolean;
+}
+
+export interface ReplyDraft { sourceId: string; outcome: Outcome; text: string; sentAt?: string }
+
+export interface InboxItem {
+  id: string;
+  title: string;
+  summary: string;
+  why?: string | null;
+  state: ItemState;
+  project: string | null;
+  orchestrator: string | null;
+  taskRef: string | null;
+  sources: ItemSource[];
+  messages: ItemMessage[];
+  lastActivityTs: string;
+  closedAt: string | null;
+  closedBy: string | null;
+  replyDraft?: ReplyDraft;
+}
+
+export interface OrchestratorRef { prefix: string; name: string; capId: string }
+
+export interface InboxStatus {
+  enabled: boolean;
+  lastSyncAt: string | null;
+  lastError: string | null;
+  backfillComplete: boolean;
+  warnings?: string[];
+  triage?: { untriaged?: number };
+}
+
+export interface InboxPayload {
+  items: InboxItem[];
+  orchestrators: OrchestratorRef[];
+  status: InboxStatus;
+  names: Record<string, string>;
+}
+
+export interface ReviewLane { lane: string; label?: string; manager: string }
+export interface CrewMember { name: string; kind: string; brief?: string; trigger?: string }
+
+export interface Orchestrator {
+  _id: string;
+  name: string;
+  prefix: string;
+  capId: string;
+  repos: string[];
+  crew?: CrewMember[];
+  pipeline?: { autoAdvance?: boolean; reviews?: ReviewLane[] };
+  counts: { tasks: number; done: number; cancelled: number; pendingFb: number };
+  t3Link?: string | null;
+  t3ThreadId?: string | null;
+  linearUrl?: string | null;
+  archivedAt?: string | null;
+  createdAt: string;
+  rank?: number;
+}
+
+export interface Task {
+  _id: string;
+  projectId: string;
+  shortId: string;
+  parentTaskId: string | null;
+  title: string;
+  description?: string;
+  status: TaskStatus;
+  type: TaskType;
+  lane: string | null;
+  lanes?: string[];
+  assignee: string | null;
+  assigneeType?: 'agent' | 'human';
+  blocker: string | null;
+  notes?: string;
+  commits?: string[];
+  dispatchedAt?: string | null;
+  t3Link?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Feedback {
+  _id: string;
+  shortId: string;
+  taskShortId?: string | null;
+  author: string;
+  authorType: 'human' | 'agent';
+  type: string;
+  body: string;
+  status: string;
+  createdAt: string;
+  updatedAt: string;
+  resolvedTaskShortId?: string | null;
+}
+
+export interface BoardEvent { _id: string; taskId?: string | null; text: string; at: string }
+
+export interface BoardPayload {
+  rev: number;
+  project: Orchestrator & { stakeholders?: unknown[] };
+  tasks: Task[];
+  feedback: Feedback[];
+  events: BoardEvent[];
+}
+
+export interface TaskPage { total: number; truncated: boolean; tasks: Task[] }
+
+export interface SystemService { name: string; ok: boolean; detail: string }
+export interface CtxThread { threadId: string; title: string; pct: number; phase: string; label: string; project: string | null; updatedAt: string }
+export interface SystemPayload { at: string; services: SystemService[]; ctxwatch?: { heartbeatAgeSec: number; threads: CtxThread[] } }
+
+export type Trust = 'observed' | 'verified';
+export interface MemoryObservation { id: string; at: string; trust: Trust; text: string; source?: string }
+export interface MemoryNode { id: string; trust: Trust; name: string; type: string; project: string | null; observations: MemoryObservation[] }
+export interface MemoryList { nodes: MemoryNode[]; total: number; limit: number; offset: number }

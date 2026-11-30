@@ -1,0 +1,86 @@
+/* semantic, app: what components are allowed to mean. */
+:root {
+  --bg-canvas: var(--canvas);
+  --bg-surface: var(--surface);
+  --bg-sunken: var(--surface-2);
+  --bg-hover: color-mix(in srgb, var(--ink) 3.5%, var(--surface));
+  --bg-selected: color-mix(in srgb, var(--ink) 5.5%, var(--surface));
+  --bg-inverse: var(--ink);
+
+  --text-primary: var(--ink);
+  --text-secondary: var(--ink-2);
+  --text-tertiary: var(--muted);
+  --text-faint: color-mix(in srgb, var(--muted) 55%, var(--surface));
+  --text-inverse: var(--surface);
+  --text-link: var(--ink);
+
+  --line-subtle: color-mix(in srgb, var(--line) 70%, var(--surface));
+  --line-default: var(--line);
+  --line-strong: color-mix(in srgb, var(--muted) 35%, var(--line));
+  --highlight-inner: color-mix(in srgb, var(--neutral-white) 90%, transparent);
+
+  --accent-fill: var(--accent);
+  --accent-soft: color-mix(in srgb, var(--chart-blue, var(--p1)) 10%, var(--surface));
+  --focus-ring: color-mix(in srgb, var(--chart-blue, var(--p1)) 45%, transparent);
+
+  --tone-ok: var(--ok);
+  --tone-ok-soft: color-mix(in srgb, var(--ok) 11%, var(--surface));
+  --tone-warn: var(--warn);
+  --tone-warn-soft: color-mix(in srgb, var(--warn) 12%, var(--surface));
+  --tone-bad: var(--bad);
+  --tone-bad-soft: color-mix(in srgb, var(--bad) 10%, var(--surface));
+  --tone-info: var(--chart-blue, var(--info));
+  --tone-info-soft: color-mix(in srgb, var(--chart-blue, var(--info)) 10%, var(--surface));
+  --tone-neutral: var(--muted);
+
+  --data-blue: var(--chart-blue, var(--p1));
+  --data-blue-2: var(--chart-blue-2, color-mix(in srgb, var(--p1) 70%, var(--surface)));
+  --data-blue-soft: var(--chart-blue-soft, color-mix(in srgb, var(--p1) 14%, var(--surface)));
+  --data-green: var(--chart-green, var(--p-ok));
+  --data-green-soft: var(--chart-green-soft, color-mix(in srgb, var(--p-ok) 35%, var(--surface)));
+  --data-pink: var(--chart-pink, var(--p3));
+  --data-pink-soft: var(--chart-pink-soft, color-mix(in srgb, var(--p3) 28%, var(--surface)));
+  --dot-off: var(--dot-idle);
+
+  /* hatched fill: thin diagonal stripes over a fading tint */
+  --hatch-blue:
+    repeating-linear-gradient(135deg, var(--data-blue) 0 2px, transparent 2px 9px),
+    linear-gradient(180deg, color-mix(in srgb, var(--data-blue) 28%, transparent), color-mix(in srgb, var(--data-blue) 4%, transparent));
+  --hatch-blue-solid: linear-gradient(160deg, var(--data-blue-2), var(--data-blue) 60%, color-mix(in srgb, var(--data-blue) 80%, var(--ink)));
+  --hatch-green: repeating-linear-gradient(120deg, var(--data-green) 0 2px, color-mix(in srgb, var(--data-green) 45%, transparent) 2px 6px);
+  --hatch-pink: repeating-linear-gradient(120deg, var(--data-pink) 0 2px, color-mix(in srgb, var(--data-pink) 45%, transparent) 2px 6px);
+  --hatch-ink: repeating-linear-gradient(120deg, var(--muted) 0 2px, color-mix(in srgb, var(--muted) 35%, transparent) 2px 6px);
+  --glow-column: linear-gradient(180deg, color-mix(in srgb, var(--data-blue) 0%, transparent), color-mix(in srgb, var(--data-blue) 14%, transparent) 55%, color-mix(in srgb, var(--data-blue) 4%, transparent));
+
+  --shadow-1: 0 1px 2px color-mix(in srgb, var(--neutral-shadow) 4%, transparent);
+  --shadow-2: 0 1px 2px color-mix(in srgb, var(--neutral-shadow) 4%, transparent), 0 12px 32px -16px color-mix(in srgb, var(--neutral-shadow) 10%, transparent);
+  --shadow-3: 0 2px 6px color-mix(in srgb, var(--neutral-shadow) 5%, transparent), 0 24px 48px -20px color-mix(in srgb, var(--neutral-shadow) 18%, transparent);
+  --shadow-pop: var(--shadow-3);
+  --shadow-sheet: 0 -16px 40px -20px color-mix(in srgb, var(--neutral-shadow) 14%, transparent);
+  --scrim-fill: color-mix(in srgb, var(--neutral-shadow) 30%, transparent);
+  --scrollbar-thumb: color-mix(in srgb, var(--muted) 40%, transparent);
+
+  --gradient-photo: var(--grad-a1);
+  --gradient-photo-fg: var(--grad-a1-fg);
+
+  --text-body: var(--weight-regular) var(--size-14) / var(--leading-normal) var(--font-sans);
+  --text-meta: var(--weight-regular) var(--size-13) / var(--leading-normal) var(--font-sans);
+  --text-label: var(--weight-regular) var(--size-13) / var(--leading-tight) var(--font-sans);
+  --text-strong: var(--weight-medium) var(--size-14) / var(--leading-tight) var(--font-sans);
+  --text-card-title: var(--weight-regular) var(--size-22) / 1.15 var(--font-sans);
+  --text-page-title: var(--weight-regular) var(--size-56) / 1 var(--font-sans);
+  --text-metric: var(--weight-regular) var(--size-36) / 1 var(--font-sans);
+  --text-hero: var(--weight-regular) var(--size-72) / 0.95 var(--font-sans);
+  --text-id: var(--weight-regular) 11.5px / 1 var(--font-mono);
+  --tracking-display: -0.035em;
+  --tracking-metric: -0.025em;
+  --tracking-title: -0.012em;
+}
+
+:root[data-theme="dark"] {
+  --highlight-inner: color-mix(in srgb, var(--neutral-white) 5%, transparent);
+  --shadow-1: 0 1px 2px color-mix(in srgb, var(--neutral-shadow) 40%, transparent);
+  --shadow-2: 0 1px 2px color-mix(in srgb, var(--neutral-shadow) 40%, transparent), 0 16px 36px -18px color-mix(in srgb, var(--neutral-shadow) 70%, transparent);
+  --shadow-3: 0 2px 8px color-mix(in srgb, var(--neutral-shadow) 45%, transparent), 0 28px 60px -24px color-mix(in srgb, var(--neutral-shadow) 80%, transparent);
+  --scrim-fill: color-mix(in srgb, var(--neutral-shadow) 55%, transparent);
+}

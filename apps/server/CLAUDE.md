@@ -5,6 +5,8 @@ Hono API + SSE + boards. The server owns Mongo and stores reply drafts for the l
 - `src/server.ts` — Bun.serve on `config.bindHost:config.port` (loopback). Serves
   `web/board.html` at `/p/:capId` (read per request, no restart for UI edits) and
   Slack-pulled files at `/files/:name` (non-image forced to download: XSS guard).
+- `src/web-app.ts` — serves `apps/web/dist` at `/app` (SPA shell) and `/app/assets/:name`.
+  Local only: 403 on `x-forwarded-host`, like `/inbox`. 503 until `bun run web:build`.
 - `src/api.ts` — all routes. Body parsing via `readBody` + `str/strOrNull/strArr`
   guards. Build Mongo updates from validated fields.
 - `src/sse.ts` — subscriber registry; `emit(capId, …)` after every mutation.

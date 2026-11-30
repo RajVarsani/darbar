@@ -13,10 +13,12 @@
     "proxy": "bun run --filter @darbar/proxy dev",
     "mcp": "bun --env-file=.env apps/mcp/src/server.ts",
     "tunnel": "sh scripts/tunnel.sh",
-    "typecheck": "bunx tsc --noEmit",
+    "typecheck": "bunx tsc --noEmit && bunx tsc --noEmit -p apps/web",
     "clean-test-dbs": "bun run --filter @darbar/server clean-test-dbs",
     "ctxwatch": "bun run --filter @darbar/ctxwatch dev",
-    "ctxwatch:optout": "bun --env-file=.env apps/ctxwatch/src/optout.ts"
+    "ctxwatch:optout": "bun --env-file=.env apps/ctxwatch/src/optout.ts",
+    "web": "bun run --filter @darbar/web dev",
+    "web:build": "bun run --filter @darbar/web build"
   },
   "devDependencies": {
     "@types/bun": "^1.2.0",

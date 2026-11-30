@@ -1,0 +1,19 @@
+.page { display: grid; grid-template-columns: minmax(440px, 0.92fr) minmax(520px, 1.08fr); grid-template-rows: auto minmax(0, 1fr); gap: var(--space-9) var(--space-9); min-height: 0; min-width: 0; }
+.band { grid-column: 1 / -1; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: end; gap: var(--space-12); padding-top: var(--space-4); }
+.titles { display: grid; gap: var(--space-5); }
+.title { font: var(--text-page-title); letter-spacing: var(--tracking-display); }
+.sync { display: grid; grid-auto-flow: column; justify-content: start; align-items: center; gap: var(--space-4); font: var(--text-label); font-size: var(--size-14); color: var(--text-tertiary); white-space: nowrap; }
+.sync i { width: 6px; height: 6px; border-radius: var(--radius-round); background: var(--data-green); }
+.sync[data-bad] { color: var(--tone-bad); }
+.sync[data-bad] i { background: var(--tone-bad); }
+.metrics { min-width: 0; }
+.listPane { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-height: 0; min-width: 0; border: 1px solid var(--card-border); border-radius: 40px; corner-shape: squircle; background: var(--card-bg); box-shadow: var(--card-shadow); overflow: hidden; }
+.listSlot { display: grid; min-height: 0; }
+@media (max-width: 1280px) { .band { grid-template-columns: minmax(0, 1fr); gap: var(--space-6); } }
+@media (max-width: 760px) {
+  .page { grid-template-columns: minmax(0, 1fr); gap: var(--space-6); }
+  .title { font-size: var(--size-36); }
+  .metrics { overflow-x: auto; scrollbar-width: none; }
+  .metrics > * { min-width: 760px; }
+  .listPane { border-radius: 28px; }
+}

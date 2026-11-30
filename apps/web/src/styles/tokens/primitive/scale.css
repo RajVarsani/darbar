@@ -1,0 +1,67 @@
+/* primitive: type, space, radius, motion, fixed neutrals. No semantics here. */
+:root {
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'Geist Mono Variable', ui-monospace, 'SF Mono', Menlo, monospace;
+
+  --size-11: 11px;
+  --size-12: 12px;
+  --size-13: 13px;
+  --size-14: 14px;
+  --size-15: 15px;
+  --size-17: 17px;
+  --size-20: 20px;
+  --size-22: 22px;
+  --size-28: 28px;
+  --size-36: 36px;
+  --size-48: 48px;
+  --size-56: 56px;
+  --size-72: 72px;
+
+  --weight-light: 330;
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+
+  --leading-tight: 1.2;
+  --leading-normal: 1.45;
+  --leading-relaxed: 1.55;
+
+  --space-1: 2px;
+  --space-2: 4px;
+  --space-3: 6px;
+  --space-4: 8px;
+  --space-5: 10px;
+  --space-6: 12px;
+  --space-7: 16px;
+  --space-8: 20px;
+  --space-9: 24px;
+  --space-10: 32px;
+  --space-11: 40px;
+  --space-12: 56px;
+
+  --radius-1: 6px;
+  --radius-2: 10px;
+  --radius-3: 14px;
+  --radius-4: 20px;
+  --radius-5: 28px;
+  --radius-round: 999px;
+
+  --duration-fast: 120ms;
+  --duration-base: 200ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+
+  --neutral-night-canvas: #0b0b0c;
+  --neutral-night-surface: #141415;
+  --neutral-night-surface-2: #1a1a1c;
+  --neutral-night-ink: #f2f2f3;
+  --neutral-night-ink-2: #c6c6cb;
+  --neutral-night-muted: #8b8b93;
+  --neutral-night-line: #262629;
+  --neutral-night-dot: #2a2a2e;
+  --neutral-shadow: #000000;
+  --neutral-nav: #151821;
+  --neutral-nav-text: #f6f7fa;
+  --neutral-highlight-ink: #080b10;
+  --neutral-white: #ffffff;
+  --neutral-black: #0f0f10;
+}

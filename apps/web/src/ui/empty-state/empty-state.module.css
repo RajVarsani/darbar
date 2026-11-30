@@ -1,0 +1,3 @@
+.empty { display: grid; gap: var(--space-3); place-content: center; justify-items: center; padding: var(--space-11) var(--space-8); text-align: center; min-height: 180px; }
+.title { font: var(--text-card-title); font-size: var(--size-20); letter-spacing: var(--tracking-title); color: var(--text-primary); }
+.body { font: var(--text-body); color: var(--text-tertiary); max-width: 42ch; }

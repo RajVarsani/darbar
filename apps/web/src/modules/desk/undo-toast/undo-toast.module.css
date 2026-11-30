@@ -1,0 +1,5 @@
+.anchor { position: fixed; left: 50%; bottom: var(--space-9); transform: translateX(-50%); z-index: 40; pointer-events: none; }
+.toast { display: grid; grid-auto-flow: column; align-items: center; gap: var(--space-7); padding: var(--space-3) var(--space-3) var(--space-3) var(--space-8); border-radius: var(--radius-round); background: var(--toast-bg); color: var(--toast-fg); box-shadow: var(--shadow-pop); pointer-events: auto; font: var(--text-label); }
+.toast button { display: grid; grid-auto-flow: column; gap: var(--space-3); align-items: center; height: 26px; padding: 0 var(--space-4); border: 0; border-radius: var(--radius-2); background: transparent; color: var(--toast-fg); font: var(--text-label); }
+.toast button:hover { background: color-mix(in srgb, var(--toast-fg) 12%, transparent); }
+@media (max-width: 760px) { .anchor { bottom: calc(80px + env(safe-area-inset-bottom)); } }
