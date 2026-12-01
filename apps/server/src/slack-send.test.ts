@@ -201,3 +201,34 @@ test('switched off by default: the routes answer 404 before any check and nothin
   expect((await send('/desk/slack/reply', reply(), { 'x-darbar-intent': null })).status).toBe(404);
   expect(slackCalls).toEqual([]);
 });
+
+// DAR-513: an item an older writer left with two sources for one thread
+const DUP = 'f'.repeat(32);
+async function seedDuplicate() {
+  await InboxItems.insertOne(item(DUP, [
+    { ...slackSrc(CH, `${CH}:${root}`, root, [ts(1)]), id: 'first' },
+    { ...slackSrc(CH, `${CH}:${root}`, root, [ts(3)]), id: 'second', sourceMessages: [{ ts: ts(3), user: 'U0OTHER', userName: 'Ada', text: 'only the second source holds this', via: null }] },
+  ]));
+}
+
+test('Raj\'s reply joins the existing thread source: one source per thread afterwards, duplicates folded', async () => {
+  await seedDuplicate();
+  expect((await send('/desk/slack/reply', reply({ itemId: DUP }))).status).toBe(200);
+  const sources = (await InboxItems.findOne({ _id: DUP }))!.sources as InboxSlackSource[];
+  expect(sources).toHaveLength(1);
+  expect(sources[0]).toMatchObject({ id: 'first', messageTs: [ts(1), ts(3), ts(9)], absorbedIds: expect.arrayContaining(['second']) });
+  expect(slackCalls[0]!.body).toMatchObject({ channel: CH, thread_ts: root });
+  // a plain item keeps its single source too
+  expect((await send('/desk/slack/reply', reply())).status).toBe(200);
+  expect((await InboxItems.findOne({ _id: ITEM }))!.sources.filter(s => s.kind === 'slack' && s.channel === CH)).toHaveLength(1);
+});
+
+test('a reaction finds any message of the thread: one only a later source holds, and Raj\'s own reply', async () => {
+  await seedDuplicate();
+  const react = (over: Record<string, unknown>) => send('/desk/slack/reaction', { itemId: DUP, sourceKey: KEY, ts: ts(3), name: 'eyes', ...over });
+  expect((await react({})).status).toBe(200);
+  expect(slackCalls.at(-1)).toMatchObject({ method: 'reactions.add', body: { timestamp: ts(3) } });
+  expect((await send('/desk/slack/reply', reply({ itemId: DUP }))).status).toBe(200);
+  expect((await react({ ts: ts(9), name: 'white_check_mark' })).status).toBe(200);
+  expect((await react({ ts: ts(77) })).status).toBe(404);
+});
