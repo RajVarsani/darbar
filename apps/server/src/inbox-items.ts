@@ -172,7 +172,12 @@ function presentItem(doc: InboxItemDoc, threads = new Map<string, SlackInboxMess
   const sorted = [...messages.entries()].sort((a, b) => Number(a[1].ts) - Number(b[1].ts));
   const askOpen = !!doc.taskRef && openAsks.has(doc.taskRef);
   const { turn, why: turnWhy, waitingOn } = itemTurn(doc, sorted.map(([key, m]) => ({ ...m, intake: intake.has(key) })), config.gabbarOwnerId, askOpen);
-  return { ...item, orchestrator: item.project, turn, turnWhy, needsYou: turn === 'you',
+  // DAR-521: the living summary is what the Desk shows as `summary`; the ask summary triage stored stays as `askSummary`
+  const { aiSummary, aiBasis, aiAt, ...rest } = item;
+  return { ...rest, ...(aiSummary ? { summary: aiSummary, askSummary: item.summary } : { askSummary: item.summary }),
+    // a closed item has nobody to act next, whatever it was last written with
+    ...(doc.state === 'done' && doc.nextOwner ? { nextOwner: 'none' } : {}),
+    ...(aiAt ? { summaryAt: aiAt.toISOString() } : {}), orchestrator: item.project, turn, turnWhy, needsYou: turn === 'you',
     waitingOn: waitingOn ? { who: waitingOn.who, userId: waitingOn.userId, since: waitingOn.since } : null,
     ...(askOpen ? { openAsk: doc.taskRef } : {}),
     ...(includeDraft && replyDraft ? { replyDraft } : {}), sources: item.sources.map(source => {

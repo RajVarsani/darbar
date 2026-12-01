@@ -2,8 +2,11 @@ const ENTITY: Record<string, string> = { amp: '&', lt: '<', gt: '>' };
 const decode = (s: string) => s.replace(/&(amp|lt|gt);/g, (_, e: string) => ENTITY[e] ?? _);
 
 // Slack mrkdwn tokens read as their labels; React escapes the result
+// a token some writers store HTML-escaped (&lt;@U123&gt;); only Slack's own token shapes are restored
+const ESCAPED_TOKEN = /&lt;((?:@[UW][A-Z0-9]+|#[CG][A-Z0-9]+|![a-z^A-Z0-9]+|https?:\/\/[^\s&|]+)(?:\|[^&<>]*)?)&gt;/g;
+
 export function slackText(raw: string | undefined, names: Record<string, string>): string {
-  return String(raw ?? '').split(/(<[^<>]*>)/).map(part => {
+  return String(raw ?? '').replace(ESCAPED_TOKEN, '<$1>').split(/(<[^<>]*>)/).map(part => {
     if (!/^<[^<>]*>$/.test(part)) return decode(part);
     const inner = part.slice(1, -1);
     const bar = inner.indexOf('|');

@@ -76,6 +76,16 @@ appended to the thread cache and the item source, so `turn` recomputes ("You spo
 `addSource` folds every duplicate source of a key into one on each write, and a reaction `ts` may be any message of any source of that thread.
 PR detail (DAR-508): `GET /api/desk/items/:id/sources/:sourceId/pr` returns a PR source's GitHub conversation (`src/pr-detail.ts`, one
 `gh api graphql` call under gh's own login, cached 5 minutes, `?refresh=1` at most every 15 seconds). Repo and number come from the stored source.
+Linear detail (DAR-517): `GET /api/desk/items/:id/sources/:sourceId/linear` returns a Linear source's issue or project detail (`src/linear-detail.ts`,
+through the sync's own `LinearClient` and key, cached 5 minutes, `?refresh=1` at most every 15 seconds; 503 when Linear is not configured). Linear project
+URLs are sources too (`entity: 'project'`, `slugId`) and never block an auto-close.
+Topic and living summary (DAR-521): `src/item-summaries.ts` writes `topic` (2 to 6 words), `aiSummary` (one sentence, at most 140 characters, "you" for Raj) and
+`nextOwner` (`raj`, `agent`, `none` or a name) on every open item from all its threads and PR/Linear state, at the end of each triage cycle on the shared model
+budget (at most 12 items per cycle, debounced 2 minutes, only when the content changed, previous values kept on failure). Topics are 2 to 6 words. A closed item shows `nextOwner: none` (`closeOwnerSweep` stores it each cycle). The Desk API shows the living one as
+`summary` and the stored ask summary as `askSummary`. `scripts/backfill-item-summaries.ts` is the one-time pass.
+Tunnel health (DAR-522): `tunnel()` in `src/system.ts` marks the tunnel down only after two failed probes in a row (the first keeps it up as "<error> (re-checking)" and is re-probed after 10 seconds); a missing ZROK_NAME or board is down at once.
+Slack lists (DAR-519): `GET /api/desk/slack-directory` (all) and `/slack-directory/{users,usergroups,channels,emoji}` return the composer's autocomplete lists
+(`src/slack-lists.ts`, Raj's user token, cached 15 minutes in memory and `slack_inbox_meta`, stale copy served while one background refresh runs). Local only.
 
 | Local API | Behavior |
 |---|---|

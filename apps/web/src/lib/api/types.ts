@@ -79,6 +79,8 @@ export interface InboxItem {
   // DAR-521: the AI topic (2-6 words), the living one-line summary and who owes the next move; present once the server half lands
   topic?: string | null;
   nextOwner?: string | null;
+  summaryAt?: string | null; // set when topic/summary/nextOwner were written; then `summary` is the living one
+  askSummary?: string;
   // DAR-493: resolve <@U..> and <#C..> in message text
   users?: Record<string, SlackPerson>;
   channels?: Record<string, { name: string }>;

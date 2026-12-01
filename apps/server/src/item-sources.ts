@@ -170,6 +170,7 @@ export function collapseItemSources(sources: InboxItemSource[], receiptTs: Map<s
 // DAR-506: every PR and Linear issue a thread links is a source of the item.
 export const MENTION_CAP = 30;
 const PR_URL = /https?:\/\/(?:www\.)?github\.com\/([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))\/([A-Za-z0-9._-]{1,100})\/pull\/([1-9]\d{0,9})(?![\d])/g;
+const LINEAR_PROJECT_URL = /https?:\/\/linear\.app\/[A-Za-z0-9-]+\/project\/([A-Za-z0-9-]+)-([0-9a-f]{12})(?![\w])/g;
 const LINEAR_URL = /https?:\/\/linear\.app\/[A-Za-z0-9-]+\/issue\/([A-Za-z][A-Za-z0-9]{0,9}-[1-9]\d{0,8})(?![\w])/g;
 
 /** PR and Linear sources for the links in `texts`: plain URLs and Slack <url|label> both match. Deduped, capped, in first-seen order. */
@@ -188,6 +189,14 @@ export function mentionSources(texts: string[]): (InboxGithubSource | InboxLinea
       if (!out.has(key)) out.set(key, { kind: 'linear', id: itemKey('linear-link', identifier), identifier, event: 'mention',
         detail: 'linked in Slack', permalink: `https://linear.app/issue/${identifier}`, label: identifier });
     }
+    for (const [url, slug, slugId] of text.matchAll(LINEAR_PROJECT_URL)) {
+      const key = 'linear:PROJECT:' + slugId!.toUpperCase();
+      if (!out.has(key)) {
+        const name = slug!.split('-').filter(Boolean).map(w => w[0]!.toUpperCase() + w.slice(1)).join(' ').slice(0, 120);
+        out.set(key, { kind: 'linear', id: itemKey('linear-link', 'project', slugId!), identifier: 'project:' + slugId, entity: 'project', slugId: slugId!,
+          event: 'mention', detail: 'linked in Slack', permalink: url.split(/[?#]/)[0]!.replace(/^http:/, 'https:'), label: name || 'Linear project' });
+      }
+    }
   }
   return [...out.values()].slice(0, MENTION_CAP);
 }
@@ -201,6 +210,7 @@ export const linearFinished = (s: InboxLinearSource) =>
 /** The close rule: PR sources exist and every one is finished, and every Linear source is done or canceled. */
 export function prsFinished(sources: InboxItemSource[]) {
   const prs = sources.filter((s): s is InboxGithubSource => s.kind === 'github');
-  const issues = sources.filter((s): s is InboxLinearSource => s.kind === 'linear');
+  // a linked project is context, not something that gets done
+  const issues = sources.filter((s): s is InboxLinearSource => s.kind === 'linear' && s.entity !== 'project');
   return prs.length > 0 && prs.every(prFinished) && issues.every(linearFinished);
 }

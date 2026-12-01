@@ -19,6 +19,8 @@ import { ctxGate } from './ctx-gate';
 import { systemStatus } from './system';
 import { configureSlackInbox, inboxMentionNames, listTickets, patchTicket, slackInboxStatus, TICKET_ID } from './slack-inbox';
 import { getPrDetail, PrDetailError } from './pr-detail';
+import { getSlackList, SLACK_KINDS, SlackListError } from './slack-lists';
+import { getLinearDetail, LinearDetailError } from './linear-detail';
 import { slackSend } from './slack-send';
 import { ITEM_ID, clearWaitingOn, findInboxItem, getInboxItem, itemKey, listInboxItems, moveInboxItem, patchInboxItem, setWaitingOn } from './inbox-items';
 import { answerNote, askIsOpen, deliverAnswer, listOpenAsks } from './asks';
@@ -1309,6 +1311,14 @@ desk.use('/items/*', async (c, next) => {
   if (c.req.header('x-forwarded-host') !== undefined) return c.json({ error: SLACK_INBOX_LOCAL }, 403);
   await next();
 });
+desk.use('/slack-directory', async (c, next) => {
+  if (c.req.header('x-forwarded-host') !== undefined) return c.json({ error: SLACK_INBOX_LOCAL }, 403);
+  await next();
+});
+desk.use('/slack-directory/*', async (c, next) => {
+  if (c.req.header('x-forwarded-host') !== undefined) return c.json({ error: SLACK_INBOX_LOCAL }, 403);
+  await next();
+});
 desk.use('/asks', async (c, next) => {
   if (c.req.header('x-forwarded-host') !== undefined) return c.json({ error: SLACK_INBOX_LOCAL }, 403);
   await next();
@@ -1408,6 +1418,24 @@ for (const [kind, route, key] of [['merge', 'merge', 'targetId'], ['split', 'spl
     return c.json({ id: result.id });
   });
 }
+// DAR-519: lists for the Slack composer (users, user groups, channels, custom emoji), read with Raj's user token and cached
+desk.get('/slack-directory', async c => {
+  const out: Record<string, unknown> = {};
+  await Promise.all(SLACK_KINDS.map(async kind => {
+    try { out[kind] = await getSlackList(kind); } catch (e) {
+      out[kind] = { items: [], fetchedAt: null, stale: false, error: e instanceof SlackListError ? e.message : 'unavailable' };
+    }
+  }));
+  return c.json(out);
+});
+desk.get('/slack-directory/:kind', async c => {
+  const kind = SLACK_KINDS.find(k => k === c.req.param('kind'));
+  if (!kind) return c.json({ error: 'kind is users, usergroups, channels or emoji' }, 404);
+  try { return c.json({ kind, ...await getSlackList(kind) }); } catch (e) {
+    if (e instanceof SlackListError) return c.json({ error: e.message }, e.status);
+    throw e;
+  }
+});
 // DAR-508: a PR source's GitHub conversation. Repo and number come from the stored source, never the request.
 desk.get('/items/:id/sources/:sourceId/pr', async c => {
   const id = c.req.param('id'), sourceId = c.req.param('sourceId');
@@ -1419,6 +1447,23 @@ desk.get('/items/:id/sources/:sourceId/pr', async c => {
     return c.json({ itemId: item._id, sourceId: source.id, ...await getPrDetail(source.repo, source.prNumber, c.req.query('refresh') === '1') });
   } catch (e) {
     if (e instanceof PrDetailError) return c.json({ error: e.message }, e.status);
+    throw e;
+  }
+});
+// DAR-517: a Linear source's issue or project detail. The ref comes from the stored source, never the request.
+desk.get('/items/:id/sources/:sourceId/linear', async c => {
+  const id = c.req.param('id'), sourceId = c.req.param('sourceId');
+  if (!ITEM_ID.test(id) || !ITEM_ID.test(sourceId)) return c.json({ error: 'malformed id' }, 400);
+  const item = await findInboxItem(id);
+  const source = item?.sources.find(x => x.kind === 'linear' && (x.id === sourceId || !!x.absorbedIds?.includes(sourceId)));
+  if (!item || !source || source.kind !== 'linear') return c.json({ error: 'Linear source not found on this item' }, 404);
+  try {
+    const detail = source.entity === 'project' && source.slugId
+      ? await getLinearDetail('project', source.slugId, c.req.query('refresh') === '1')
+      : await getLinearDetail('issue', source.identifier, c.req.query('refresh') === '1');
+    return c.json({ itemId: item._id, sourceId: source.id, ...detail });
+  } catch (e) {
+    if (e instanceof LinearDetailError) return c.json({ error: e.message }, e.status);
     throw e;
   }
 });

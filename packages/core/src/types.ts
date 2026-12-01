@@ -747,7 +747,9 @@ export type InboxGithubSource = LinkedSource & {
   prState?: 'open' | 'draft' | 'merged' | 'closed';
 };
 export type InboxLinearSource = LinkedSource & {
-  kind: 'linear'; issueId?: string; identifier: string; event: 'status' | 'mention'; detail: string;
+  kind: 'linear'; issueId?: string; identifier: string;
+  /** DAR-517: a linked Linear project (identifier is 'project:<slugId>'); absent means an issue */
+  entity?: 'project'; slugId?: string; event: 'status' | 'mention'; detail: string;
   /** DAR-506: Linear workflow state type (started, completed, canceled, ...), refreshed on the triage cycle */
   stateType?: string;
   updates?: { event: 'status' | 'mention'; detail: string; permalink: string }[];
@@ -779,6 +781,13 @@ export type InboxItemDoc = {
   title: string;
   /** a model-written short title is stored; items without it are titled by the next triage cycle */
   titled?: boolean;
+  /** DAR-521: the subject in a few words, the living one-sentence status and who acts next (raj, agent, none or a name), written by the triage model */
+  topic?: string;
+  aiSummary?: string;
+  nextOwner?: string;
+  /** hash of what the three fields were written from, and when; they are regenerated when it changes */
+  aiBasis?: string;
+  aiAt?: Date;
   /** DAR-506: the PR keys this item was auto-closed for; a reopen sticks until the set changes */
   autoClosedFor?: string[];
   summary: string;
