@@ -9,7 +9,7 @@ import { rise } from '../../../lib/motion/spec';
 import { useInbox } from '../../../lib/queries/use-inbox';
 import { useOpenTasks } from '../../../lib/queries/use-orchestrators';
 import { useAgentLines } from '../../../lib/work/agents';
-import { askLine } from '../../desk/model/desk-model';
+import { headline } from '../../desk/model/desk-model';
 import useSWR from 'swr';
 import { fetcher } from '../../../lib/api/fetcher';
 import { closePalette, usePalette } from './palette-store';
@@ -81,7 +81,7 @@ function Results({ scope }: { scope: 'all' | 'orchestrators' }) {
           <ListBox.Section>
             <Header className={styles.head}>Desk items</Header>
             {(inbox?.items ?? []).map(i => {
-              const line = askLine(i, inbox?.names ?? {});
+              const line = headline(i, inbox?.names ?? {});
               return (
                 <ListBox.Item key={i.id} id={`item:${i.id}`} textValue={`${line} ${i.title} ${i.taskRef ?? ''} ${i.sources.map(s => s.label).join(' ')}`}>
                   <span className={styles.ref}>{i.taskRef ?? ''}</span><span className={styles.main}>{line}</span><span className={styles.side}>{i.state === 'done' ? 'Done' : i.sources[0]?.label ?? ''}</span>

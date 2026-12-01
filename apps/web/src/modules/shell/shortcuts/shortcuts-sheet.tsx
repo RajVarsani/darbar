@@ -5,9 +5,9 @@ import { Kbd } from '../../../ui/kbd/kbd';
 import styles from './shortcuts-sheet.module.css';
 
 const GROUPS: { title: string; keys: [string, string][] }[] = [
-  { title: 'Anywhere', keys: [['⌘ K', 'Search and go'], ['g d', 'Desk'], ['g o', 'Orchestrator'], ['g m', 'Memory'], ['?', 'This sheet']] },
-  { title: 'Desk', keys: [['j / k', 'Next / previous card'], ['h / l', 'Previous / next column'], ['1 to 4', 'Jump to a column'], ['enter', 'Open'], ['r', 'Reply draft or answer'], ['s', 'Send to orchestrator'], ['w', 'Waiting on'], ['e', 'Done or reopen'], ['z', 'Undo done'], ['o', 'Open source'], ['t', 'Open T3'], ['/', 'Search'], ['esc', 'Back']] },
-  { title: 'Orchestrator', keys: [['j / k', 'Next / previous task'], ['enter', 'Open task'], ['t', 'Open T3'], [',', 'Settings'], ['esc', 'Back']] },
+  { title: 'Anywhere', keys: [['⌘ K', 'Search and go'], ['g d', 'Desk'], ['g o', 'Orchestrator'], ['g m', 'Memory'], ['g a', 'Archive (on a board)'], ['?', 'This sheet']] },
+  { title: 'Desk', keys: [['j / k', 'Next / previous card'], ['h / l', 'Previous / next column'], ['1 to 3', 'Jump to a column'], ['enter', 'Open'], ['r', 'Reply draft or answer'], ['s', 'Send to orchestrator'], ['w', 'Waiting on'], ['e', 'Done or reopen'], ['z', 'Undo done'], ['o', 'Open source'], ['t', 'Open T3'], ['/', 'Search'], ['esc', 'Back']] },
+  { title: 'Orchestrator', keys: [['j / k', 'Next / previous task'], ['l', 'Log'], ['enter', 'Open task'], ['t', 'Open T3'], [',', 'Settings'], ['esc', 'Back']] },
 ];
 
 const SHEET = rise(14);

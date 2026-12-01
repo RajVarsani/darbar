@@ -198,3 +198,30 @@ export type Trust = 'observed' | 'verified';
 export interface MemoryObservation { id: string; at: string; trust: Trust; text: string; source?: string }
 export interface MemoryNode { id: string; trust: Trust; name: string; type: string; project: string | null; observations: MemoryObservation[] }
 export interface MemoryList { nodes: MemoryNode[]; total: number; limit: number; offset: number }
+
+// DAR-508: GET /desk/items/:id/sources/:sourceId/pr (local only). Fields may be missing on older servers.
+export interface PrPerson { login: string; avatarUrl: string | null }
+export interface PrReviewComment { id: string; author: PrPerson; body: string; createdAt: string; url: string; diffHunk: string }
+export interface PrReviewThread { id: string; path: string; line: number | null; startLine: number | null; resolved: boolean; outdated: boolean; comments: PrReviewComment[] }
+export type PrReviewState = 'approved' | 'changes_requested' | 'commented' | 'dismissed' | 'pending';
+export type PrTimelineEntry =
+  | { type: 'comment'; id: string; at: string; author: PrPerson; body: string; url: string }
+  | { type: 'review'; id: string; at: string; author: PrPerson; state: PrReviewState; body: string; url: string; threads: PrReviewThread[] }
+  | { type: 'review_threads'; id: string; at: string; threads: PrReviewThread[] }
+  | { type: 'commit'; at: string; sha: string; message: string; author: PrPerson; url: string }
+  | { type: 'force_push'; at: string; actor: PrPerson; before: string | null; after: string | null }
+  | { type: 'merged' | 'closed' | 'reopened' | 'ready_for_review' | 'converted_to_draft'; at: string; actor: PrPerson | null; commit?: string | null };
+export interface PrDetail {
+  pr: {
+    repo: string; number: number; url: string; title: string; body: string;
+    state: 'open' | 'draft' | 'merged' | 'closed'; draft: boolean; merged: boolean;
+    author: PrPerson; mergedBy: PrPerson | null; base: string; head: string;
+    createdAt: string; updatedAt: string; mergedAt: string | null; closedAt: string | null;
+    additions: number; deletions: number; changedFiles: number; labels?: { name: string; color: string }[];
+  };
+  timeline?: PrTimelineEntry[];
+  files?: { path: string; additions: number; deletions: number; changeType: string }[];
+  checks?: { state: string | null; total: number; runs: { name: string; status: string; conclusion: string | null; url: string | null }[] };
+  truncated?: Partial<Record<'comments' | 'reviews' | 'threads' | 'commits' | 'files' | 'events', boolean>>;
+  fetchedAt?: string;
+}

@@ -2,18 +2,17 @@ import { AnimatePresence, LayoutGroup } from 'motion/react';
 import type { RefObject } from 'react';
 import { Kbd } from '../../../ui/kbd/kbd';
 import { Search } from '../../../ui/field/field';
-import { LaneBoard, LaneColumn, LaneEmpty, LaneNote, LaneRail, LaneSub } from '../../../ui/kanban/lane';
-import { VIEW_LABEL, VIEWS, type DeskColumns, type DeskView } from '../model/desk-model';
+import { ArchiveButton } from '../../../ui/archive/archive';
+import { LaneBoard, LaneColumn, LaneEmpty, LaneSub } from '../../../ui/kanban/lane';
+import { BOARD, VIEW_LABEL, type BoardView, type DeskColumns, type DeskView } from '../model/desk-model';
 import { DeskCard } from './desk-card';
 import styles from './board.module.css';
 
 type Props = {
   columns: DeskColumns;
   counts: Record<DeskView, number>;
-  doneTotal: number;
-  doneOpen: boolean;
-  onDone: (open: boolean) => void;
-  activeColumn: DeskView | null;
+  onArchive: () => void;
+  activeColumn: BoardView | null;
   query: string;
   onQuery: (q: string) => void;
   searchRef: RefObject<HTMLInputElement | null>;
@@ -22,25 +21,24 @@ type Props = {
   names: Record<string, string>;
 };
 
-const EMPTY: Record<DeskView, string> = {
+const EMPTY: Record<BoardView, string> = {
   mine: 'Nothing needs you.',
   agents: 'Nothing is with an orchestrator.',
   people: 'You are not waiting on anyone.',
-  done: 'Nothing settled yet.',
 };
 
 export function DeskBoard(p: Props) {
-  const template = VIEWS.map(v => v === 'done' && !p.doneOpen ? '44px' : 'minmax(var(--desk-col-min), var(--desk-col-max))').join(' ');
+  const template = BOARD.map(() => 'minmax(var(--desk-col-min), var(--desk-col-max))').join(' ');
   return (
     <section className={styles.pane} aria-label="Desk">
       <header className={styles.header}>
         <Search label="Search desk" className={styles.search} value={p.query} onChange={p.onQuery} inputRef={p.searchRef} placeholder="Search" end={<Kbd>/</Kbd>} />
+        <ArchiveButton count={p.counts.done} onPress={p.onArchive} />
       </header>
       <LayoutGroup id="desk-board">
         <LaneBoard className={styles.board} columns={template} label="Desk board">
-          {VIEWS.map(v => {
+          {BOARD.map(v => {
             const rows = p.columns[v];
-            if (v === 'done' && !p.doneOpen) return <LaneRail key={v} label={VIEW_LABEL[v]} count={p.counts.done} onOpen={() => p.onDone(true)} />;
             return (
               <LaneColumn
                 key={v}
@@ -48,7 +46,6 @@ export function DeskBoard(p: Props) {
                 label={VIEW_LABEL[v]}
                 count={p.counts[v] || null}
                 active={p.activeColumn === v}
-                onFold={v === 'done' ? () => p.onDone(false) : undefined}
               >
                 <AnimatePresence initial={false}>
                   {rows.flatMap((r, i) => {
@@ -57,7 +54,6 @@ export function DeskBoard(p: Props) {
                   })}
                 </AnimatePresence>
                 {!rows.length ? <LaneEmpty>{p.query ? 'No matches.' : EMPTY[v]}</LaneEmpty> : null}
-                {v === 'done' && p.doneTotal > rows.length ? <LaneNote>Latest {rows.length} of {p.doneTotal}</LaneNote> : null}
               </LaneColumn>
             );
           })}
