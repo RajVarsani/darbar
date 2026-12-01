@@ -95,12 +95,13 @@ export type SummaryProposal = { id: string; was: { topic?: string; summary?: str
  * Regenerate the topic, summary and nextOwner of open items whose content changed since they were written (debounced per item).
  * `write: false` stores nothing (the backfill dry run). A failed or invalid answer keeps the previous values.
  */
-export async function summarizeOpenItems(run: Run, opts: { write: boolean; limit?: number; force?: boolean; now?: number }) {
+export async function summarizeOpenItems(run: Run, opts: { write: boolean; limit?: number; force?: boolean; now?: number; ids?: string[] }) {
   const stats: SummaryStats = { candidates: 0, written: 0, skipped: 0, failed: 0 };
   const proposals: SummaryProposal[] = [];
   const now = opts.now ?? Date.now();
-  const open = await InboxItems.find({ mergedInto: { $exists: false }, state: { $ne: 'done' } }).sort({ lastActivityTs: -1 }).toArray();
-  const fresh = open.filter(i => (tries.get(i._id) ?? 0) < MAX_TRIES && (opts.force || !i.aiAt || now - i.aiAt.getTime() >= DEBOUNCE_MS || !i.aiBasis));
+  const open = await InboxItems.find({ mergedInto: { $exists: false }, state: { $ne: 'done' }, ...(opts.ids ? { _id: { $in: opts.ids } } : {}) }).sort({ lastActivityTs: -1 }).toArray();
+  // force (a backfill, or Raj's own merge/move, DAR-530) also lifts the per-item failure cap
+  const fresh = open.filter(i => (opts.force || (tries.get(i._id) ?? 0) < MAX_TRIES) && (opts.force || !i.aiAt || now - i.aiAt.getTime() >= DEBOUNCE_MS || !i.aiBasis));
   const gathered = (await gather(fresh)).filter(g => g.basis !== g.item.aiBasis).slice(0, opts.limit ?? Infinity);
   stats.candidates = gathered.length;
   for (let at = 0; at < gathered.length; at += BATCH) {

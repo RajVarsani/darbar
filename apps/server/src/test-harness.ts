@@ -22,6 +22,7 @@ import * as core from '@darbar/core';
 import { __directoryTest } from './slack-directory';
 import { __triageTest } from './slack-triage';
 import { __decideTest } from './item-decide';
+import { __refreshTest } from './item-refresh';
 
 // Minimal structural types: apps/server does not depend on the mongodb package, and this needs four
 // methods off it, so the driver's types are not worth pulling in.
@@ -98,6 +99,7 @@ export async function req<T = AnyDoc>(method: string, path: string, body?: unkno
 /** every collection emptied; call it in beforeEach so one test's rows can never explain another's */
 export async function reset() {
   __decideTest.setDebounce(0);
+  await __refreshTest.idle(); // DAR-530: a refresh queued by the previous test finishes before its data goes
   for (const coll of [Projects, Tasks, Feedback, Events, MemoryNodes, MemoryEdges, MemoryEpisodes, InboxItems, SlackThreads, SlackInboxCursors, SlackInboxMeta]) await coll.deleteMany({});
   // SCRATCH is one pid-scoped database SHARED by every test file in this bun run, and teardown()
   // (dropDatabase) from a file that finishes before this one starts drops EVERY index out from

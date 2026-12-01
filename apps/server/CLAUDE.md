@@ -97,6 +97,11 @@ that says nothing is needed unless the ask is newer than it (`openRefusal`);
 a failed, invalid or budget-refused call changes nothing (3 failures drop the signals with a logged decision). Every decision, applied or refused,
 is pushed to the item's `decisions` (last 30) and logged as `audit item-decision {...}`. `decisions` and `pendingSignals` are served on `GET /api/desk/items/:id` only, never in the list. AI closes carry `closedBy: triage`. Task-linked items still
 mirror their task (`syncLinkedItems`), and Raj's Desk Done, Reopen, settle, merge and split stay manual. `scripts/backfill-item-decisions.ts` is the one-time re-decision of rule closes.
+Rewrite on merge/move (DAR-530): after a merge, split, source move or copy, or removal of a copy, `refreshTouched` (`src/item-refresh.ts`) rewrites the
+touched matters' topic, summary and nextOwner and re-decides them at once (both debounces bypassed, at most 2 model calls per matter within the per-cycle
+cap, out-of-cycle so cycle stats stay; failures keep the old values), one refresh at a time after the request returns. `GET /api/desk/stream` (local only,
+SSE, keepalive pings) sends default data frames `{kind: "item.summary", phase: "started"|"finished", itemId}` per matter on the `#desk` key through
+`emitOnly`, which never reaches '*' board subscribers; `finished` is always sent, even when the rewrite fails.
 Slack edits and deletes (DAR-538): `src/slack-edits.ts` `applySlackEdit` rewrites an edited message's text (marked `edited`) or removes a deleted one from the
 thread cache and from every item holding it (thread sources, `messageTs`, `sourceMessages`, Gabbar `gabbarMessage`/`intakeTs`; a source a delete empties goes unless
 it is the item's last), clears `aiBasis` so the summary is rewritten, and raises an `edited`/`deleted` signal. Inputs: `POST /api/desk/gabbar/edit`

@@ -27,6 +27,7 @@ import { answerNote, askIsOpen, deliverAnswer, listOpenAsks } from './asks';
 import { configureItemHandoff, inboxTaskCopy, sendItemToOrchestrator, syncLinkedItems } from './inbox-handoff';
 import { gabbarThreadItem, recordGabbarItem } from './gabbar-inbox';
 import { applySlackEdit } from './slack-edits';
+import { DESK_KEY, refreshTouched } from './item-refresh';
 import { ITEM_OUTCOMES, settleItem } from './inbox-replies';
 import { config, pathPatternError, PATH_PATTERN_FORM, isParkId, MEMORY_NODE_TYPES, slugify } from '@darbar/core';
 import type { Crew, FeedbackDoc, ParkedRead, ParkedSummary, Pipeline, Project, ProjectAgent, ProjectProxy, PublishedRoute, Stakeholder, Task, TaskStatus, TaskType, FeedbackStatus, MemoryNode, MemoryEdge, MemoryEdgeSource, MemoryNodeType, MemoryObservation } from '@darbar/core';
@@ -1416,6 +1417,7 @@ for (const [kind, route, key] of [['merge', 'merge', 'targetId'], ['split', 'spl
     if (!ITEM_ID.test(id) || !ref || !ITEM_ID.test(ref)) return c.json({ error: `Expected valid item id and ${key}` }, 400);
     const result = await moveInboxItem(id, kind, ref);
     if (result.status !== 200) return c.json({ error: result.error }, result.status);
+    void refreshTouched(kind === 'merge' ? [result.id] : [id, result.id], kind === 'merge' ? 'Raj merged another matter into this one' : 'Raj split a source out of this matter');
     return c.json({ id: result.id });
   });
 }
@@ -1431,6 +1433,7 @@ for (const mode of ['move', 'copy'] as const) {
     if (errs.length || !ITEM_ID.test(targetId)) return c.json({ error: errs.join('; ') || 'targetId must be an item id' }, 400);
     const result = await transferSource(id, sourceId, targetId, mode);
     if (result.status !== 200) return c.json({ error: result.error }, result.status);
+    void refreshTouched([result.itemId, result.targetId], `Raj ${mode === 'move' ? 'moved' : 'copied'} a source between matters`);
     const { status: _status, ...ok } = result;
     return c.json(ok);
   });
@@ -1441,6 +1444,7 @@ desk.delete('/items/:id/sources/:sourceId', async c => {
   if (!ITEM_ID.test(id) || !ITEM_ID.test(sourceId)) return c.json({ error: 'malformed id' }, 400);
   const result = await removeCopiedSource(id, sourceId);
   if (result.status !== 200) return c.json({ error: result.error }, result.status);
+  void refreshTouched([result.itemId], 'Raj removed a copied source from this matter');
   const { status: _status, ...ok } = result;
   return c.json(ok);
 });
@@ -1562,6 +1566,20 @@ desk.post('/gabbar', async c => {
   }));
 });
 
+// DAR-530: the Desk's own event stream (summary rewrite started/finished). Local only; board streams never carry these.
+desk.get('/stream', c => {
+  if (c.req.header('x-forwarded-host') !== undefined) return c.json({ error: SLACK_INBOX_LOCAL }, 403);
+  return streamSSE(c, async stream => {
+    let open = true;
+    const off = subscribe(DESK_KEY, { send: data => { stream.writeSSE({ data }).catch(close); } });
+    function close() { if (!open) return; open = false; off(); }
+    stream.onAbort(close);
+    while (open) {
+      await stream.writeSSE({ event: 'ping', data: 'keepalive' }).catch(close);
+      await stream.sleep(config.sseKeepaliveMs);
+    }
+  });
+});
 // DAR-538: a Slack edit or delete Gabbar saw (message_changed / message_deleted). Local only, string-typed; never calls Slack.
 desk.post('/gabbar/edit', async c => {
   if (c.req.header('x-forwarded-host') !== undefined) return c.json({ error: SLACK_INBOX_LOCAL }, 403);
