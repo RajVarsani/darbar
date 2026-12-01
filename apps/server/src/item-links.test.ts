@@ -79,15 +79,16 @@ test('Gabbar intake links the PRs and issues in the message, and a later reply a
   expect(kinds.sort()).toEqual(['github', 'linear', 'slack']);
 });
 
-test('close rule: every PR merged or closed and every Linear issue done or canceled', () => {
+test('close rule: every PR merged or closed; a Linear issue never blocks it', () => {
   expect(prsFinished([pr(1, { prState: 'merged' }), pr(2, { prState: 'closed' })])).toBe(true);
   expect(prsFinished([pr(1, { prState: 'merged' }), pr(2, { prState: 'open' })])).toBe(false);
   expect(prsFinished([pr(1, { prState: 'merged' }), pr(2, { prState: 'draft' })])).toBe(false);
   expect(prsFinished([pr(1)])).toBe(false);
   expect(prsFinished([slackSource([ts(1)])])).toBe(false);
-  expect(prsFinished([pr(1, { prState: 'merged' }), issue('CORE-1', { stateType: 'started' })])).toBe(false);
+  expect(prsFinished([pr(1, { prState: 'merged' }), issue('CORE-1', { stateType: 'started' })])).toBe(true);
+  expect(prsFinished([pr(1, { prState: 'merged' }), issue('CORE-1')])).toBe(true);
   expect(prsFinished([pr(1, { prState: 'merged' }), issue('CORE-1', { stateType: 'completed' }), issue('CORE-2', { stateType: 'canceled' })])).toBe(true);
-  expect(prsFinished([pr(1, { prState: 'merged' }), issue('CORE-1')])).toBe(false);
+  expect(prsFinished([pr(1, { prState: 'open' }), issue('CORE-1', { stateType: 'completed' })])).toBe(false);
 });
 
 test('an item whose PRs are all merged is closed with PRs merged; held, open and task-linked items are not', async () => {
@@ -97,11 +98,12 @@ test('an item whose PRs are all merged is closed with PRs merged; held, open and
     item('b', [slackSource([ts(1)]), pr(1, { prState: 'merged' }), pr(3, { prState: 'open' })]),
     item('c', [slackSource([ts(1)]), ...merged], { state: 'with_orchestrator', taskRef: 'DAR-9', project: 'DAR' }),
     item('d', [slackSource([ts(1)]), pr(1, { prState: 'merged' }), issue('CORE-5', { stateType: 'started' })]),
+    item('f', [slackSource([ts(1)]), pr(1, { prState: 'merged' }), pr(3, { prState: 'draft' }), issue('CORE-6', { stateType: 'completed' })]),
     item('e', [slackSource([ts(1)], null), ...merged]),
   ]);
-  expect(await closeFinishedItems()).toEqual([id('a')]);
+  expect((await closeFinishedItems()).sort()).toEqual([id('a'), id('d')]);
   expect(await InboxItems.findOne({ _id: id('a') })).toMatchObject({ state: 'done', why: 'PRs merged', closedBy: 'merge', autoClosedFor: ['acme/api#1', 'acme/api#2'] });
-  for (const c of ['b', 'c', 'd', 'e']) expect((await InboxItems.findOne({ _id: id(c) }))!.state).not.toBe('done');
+  for (const c of ['b', 'c', 'e', 'f']) expect((await InboxItems.findOne({ _id: id(c) }))!.state).not.toBe('done');
 });
 
 test('a reopen sticks: no second auto-close for the same PRs, and a hand reopen is respected', async () => {

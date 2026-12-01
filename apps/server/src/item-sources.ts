@@ -207,10 +207,8 @@ export const prFinished = (s: InboxGithubSource) => s.prState === 'merged' || s.
 export const linearFinished = (s: InboxLinearSource) =>
   TERMINAL_LINEAR.has(s.stateType ?? '') || (s.stateType === undefined && s.event === 'status' && TERMINAL_LINEAR.has(s.detail));
 
-/** The close rule: PR sources exist and every one is finished, and every Linear source is done or canceled. */
+/** The close rule: PR sources exist and every one is merged or closed. Linear never blocks it: an issue routinely stays open until prod (DAR-528). */
 export function prsFinished(sources: InboxItemSource[]) {
   const prs = sources.filter((s): s is InboxGithubSource => s.kind === 'github');
-  // a linked project is context, not something that gets done
-  const issues = sources.filter((s): s is InboxLinearSource => s.kind === 'linear' && s.entity !== 'project');
-  return prs.length > 0 && prs.every(prFinished) && issues.every(linearFinished);
+  return prs.length > 0 && prs.every(prFinished);
 }
