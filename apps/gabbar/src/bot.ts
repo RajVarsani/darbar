@@ -6,6 +6,7 @@ import path from 'node:path';
 import { config } from '@darbar/core';
 import { recordInboxItem, runAgent, runWithMessageBudget, type AgentContext } from './agent';
 import { existingFeedback, existingInboxItem, loopThreadProject, slackSenderName } from './lookups';
+import { forwardSlackEdit } from './edits';
 import { forwardPRFollowUp } from './pr-follow-up';
 import { NO_ATTACHMENTS, prepareAttachments, safeName, type Attachments, type Upload } from './media';
 
@@ -277,6 +278,10 @@ async function safeHandle(args: any) {
 // Requires message.channels/message.groups events + channels:history/groups:history scopes on the app.
 app.message(async (args: any) => {
   const m = args.message;
+  // DAR-538: edits and deletes go to the stored threads, never to the agent
+  if (m.subtype === 'message_changed' || m.subtype === 'message_deleted') {
+    try { if (await forwardSlackEdit(m)) return; } catch (e) { console.error('gabbar edit forward error:', e); return; }
+  }
   if (m.channel_type === 'im') { await safeHandle(args); return; }
   if (m.subtype || m.user === SELF_USER || (!m.user && m.bot_id)) { skip(m.subtype ? `subtype:${m.subtype}` : 'self-or-bot', m); return; }
   if (SELF_USER && (m.text || '').includes(`<@${SELF_USER}>`)) { skip('mention-owned-by-app_mention', m); return; } // app_mention owns mentions

@@ -26,6 +26,7 @@ import { ITEM_ID, clearWaitingOn, findInboxItem, getInboxItem, itemKey, listInbo
 import { answerNote, askIsOpen, deliverAnswer, listOpenAsks } from './asks';
 import { configureItemHandoff, inboxTaskCopy, sendItemToOrchestrator, syncLinkedItems } from './inbox-handoff';
 import { gabbarThreadItem, recordGabbarItem } from './gabbar-inbox';
+import { applySlackEdit } from './slack-edits';
 import { ITEM_OUTCOMES, settleItem } from './inbox-replies';
 import { config, pathPatternError, PATH_PATTERN_FORM, isParkId, MEMORY_NODE_TYPES, slugify } from '@darbar/core';
 import type { Crew, FeedbackDoc, ParkedRead, ParkedSummary, Pipeline, Project, ProjectAgent, ProjectProxy, PublishedRoute, Stakeholder, Task, TaskStatus, TaskType, FeedbackStatus, MemoryNode, MemoryEdge, MemoryEdgeSource, MemoryNodeType, MemoryObservation } from '@darbar/core';
@@ -1558,6 +1559,24 @@ desk.post('/gabbar', async c => {
     channel, channelType: str(body.channelType), ts, threadTs, senderId,
     senderName: (str(body.senderName)?.trim() || senderId).slice(0, 120),
     text, attachments, summary: (str(body.summary)?.trim() ?? '').slice(0, 500),
+  }));
+});
+
+// DAR-538: a Slack edit or delete Gabbar saw (message_changed / message_deleted). Local only, string-typed; never calls Slack.
+desk.post('/gabbar/edit', async c => {
+  if (c.req.header('x-forwarded-host') !== undefined) return c.json({ error: SLACK_INBOX_LOCAL }, 403);
+  const body = await readBody(c);
+  if (!body) return c.json({ error: 'body must be a JSON object' }, 400);
+  const fields = typeErrors(body, { channel: 'string', channelType: 'string', ts: 'string', threadTs: 'string', text: 'string', deleted: 'string' });
+  const channel = str(body.channel) ?? '', ts = str(body.ts) ?? '', threadTs = str(body.threadTs), deleted = str(body.deleted), text = str(body.text);
+  if (fields.length || !slackChannelId.test(channel) || !slackMessageTs.test(ts) || (threadTs && !slackMessageTs.test(threadTs)) ||
+    (deleted !== 'true' && deleted !== 'false') || (deleted === 'false' && !text?.trim())) {
+    return c.json({ error: 'Expected channel, ts, deleted "true" or "false", and text for an edit' }, 400);
+  }
+  const channelType = str(body.channelType);
+  return c.json(await applySlackEdit({
+    channel, ts, threadTs: threadTs ?? null, dm: channelType === 'im' || channelType === 'mpim',
+    deleted: deleted === 'true', ...(deleted === 'false' ? { text: text!.slice(0, 40000) } : {}),
   }));
 });
 

@@ -765,3 +765,39 @@ test('migration merges split DM messages and links once', async () => {
   expect(rows[0]!.messages.map(m => m.ts)).toEqual([ts(1),ts(2)]);
   expect(ticketState(rows[0]!)).toBe('needs_reply');
 });
+
+// DAR-538: the sync reconciles Slack deletes and edits it finds on refresh
+test('a refresh drops a message deleted in Slack and rewrites an edited one, in the thread and on items holding it', async () => {
+  const C = 'C0FAKE538';
+  const conv = { id: C, kind: 'channel' as const, name: '#chan' };
+  const P = ts(0);
+  fake.replies.set(`${C}:${P}`, [
+    { ts: P, user: OTHER, text: 'parent', reply_count: 2 },
+    { ts: ts(1), user: OWNER, text: 'helo', thread_ts: P },
+    { ts: ts(2), user: OTHER, text: 'reply', thread_ts: P },
+  ]);
+  await __test.refreshThread(conv, P, null);
+  const stored = (await SlackThreads.findOne({ _id: `${C}:${P}` }))!;
+  expect(stored.messages.map(m => m.text)).toEqual(['parent', 'helo', 'reply']);
+  await InboxItems.insertOne({ _id: 'e'.repeat(32), title: 't', summary: 's', state: 'needs_you', why: 'w', project: null, taskRef: null,
+    sources: [{ kind: 'slack', id: 'f'.repeat(32), conversationId: `${C}:${P}`, channel: C, threadTs: P, fromTs: P, toTs: ts(2), messageTs: [P, ts(1), ts(2)],
+      sourceMessages: stored.messages, permalink: 'x', label: '#chan', participantIds: [OTHER] }], lastActivityTs: ts(2), closedAt: null, closedBy: null });
+  // Raj deletes "helo"; the other reply is edited
+  fake.replies.set(`${C}:${P}`, [
+    { ts: P, user: OTHER, text: 'parent', reply_count: 1 },
+    { ts: ts(2), user: OTHER, text: 'reply, edited', thread_ts: P },
+  ]);
+  __test.reset();
+  __test.setIdentity(OWNER);
+  __test.beginCycle(Infinity);
+  await __test.refreshThread(conv, P, (await SlackThreads.findOne({ _id: `${C}:${P}` }))!);
+  const t = (await SlackThreads.findOne({ _id: `${C}:${P}` }))!;
+  expect(t.messages.map(m => m.text)).toEqual(['parent', 'reply, edited']);
+  expect(t.messageCount).toBe(2);
+  const it = (await InboxItems.findOne({ _id: 'e'.repeat(32) }))!;
+  const s = it.sources[0] as import('@darbar/core').InboxSlackSource;
+  expect(s.messageTs).toEqual([P, ts(2)]);
+  expect(s.sourceMessages!.map(m => m.text)).toEqual(['parent', 'reply, edited']);
+  expect(it.pendingSignals!.map(x => x.kind).sort()).toEqual(['deleted', 'edited']);
+  expect(fake.calls.every(c => c.method === 'conversations.replies')).toBe(true);
+});
