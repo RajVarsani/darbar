@@ -35,7 +35,7 @@ Inclusive reads refresh reactions. Unreadable threads leave the refresh rotation
 active orchestrators and tasks as delimited JSON. Join is the default, new items require a distinct ask,
 and an exact open task match may link to that task. Validated groups partition the fresh messages.
 A saved plan resumes after a partial write. Invalid responses retry up to three times per newest
-timestamp. Owner reactions and terminal PR-only exchanges settle items. Tagged handoffs wait.
+timestamp. Reactions, merged PRs and handoffs are evidence for the model, not rules.
 App-only notifications become noise. PR checks use the shared 40-call gh budget and cache.
 
 `src/inbox-handoff.ts` links one task per handoff. Confident Slack triage can route
@@ -51,7 +51,7 @@ One source per thread (DAR-493): `src/item-sources.ts` keys a source by Slack ch
 receipts are never stored or shown. Desk reads add `author` per message and `users`/`channels` maps
 (`src/slack-directory.ts`, bot token, cached). `scripts/collapse-item-sources.ts` is the one-time migration.
 One thread, one item (DAR-497): a message in a thread an item already owns (any state, DM streams excepted)
-joins that item and reopens it when it was done or waiting, whatever the triage model chose
+joins that item whatever the triage model chose, and the central decision (DAR-534) rules on its state
 (`threadOwner` in `src/inbox-item-triage.ts`, `gabbarThreadItem` for intake). `scripts/merge-thread-items.ts`
 merges items that already share a thread.
 PR cards (DAR-500): GitHub sources carry `title` and `prState` (open, draft, merged, closed), refreshed at the end of
@@ -61,11 +61,9 @@ Triage writes it on `new` (`cleanTitle` in `src/item-titles.ts` coerces it), and
 without `titled: true` at the end of each cycle, batched, on the shared model budget. `scripts/backfill-item-titles.ts` is the one-time pass.
 Linked sources and auto-close (DAR-506): every GitHub PR and Linear issue URL in an item's stored messages becomes a source
 (`mentionSources`, capped at 30 per item; `syncMentionSources` runs after every join and Gabbar intake; Linear is keyed by identifier).
-At the end of each triage cycle `src/item-autoclose.ts` refreshes Linear state and closes an item when it has PR sources, all
-merged or closed (Linear state never blocks it, DAR-528): `done`, why "PRs merged", `closedBy: merge`. A thread with a non-review
-ask (no `reviewPrs` on its Slack source and not in the PR review channel, e.g. "please deploy <PR>") stays open, as before. Items with a linked task
-are left to the task, a hand reopen stands, and a reopen after a close sticks until the PR set changes (`autoClosedFor`). It never
-posts anywhere. `scripts/backfill-linked-sources.ts` is the one-time pass.
+At the end of each triage cycle `src/item-autoclose.ts` refreshes Linear state (a change is a `linear` signal) and raises one
+`prs_finished` signal per PR set when an open item's PRs are all merged or closed (`prSignaledFor`; Linear never blocks it; task-linked
+items follow their task). It closes nothing and never posts anywhere. `scripts/backfill-linked-sources.ts` is the one-time pass.
 Desk send (DAR-504): `src/slack-send.ts` posts as Raj with `SLACK_USER_TOKEN`: `POST /api/desk/slack/reply`
 `{itemId, sourceKey, text, alsoToChannel?}` and `POST`/`DELETE /api/desk/slack/reaction` `{itemId, sourceKey, ts, name}`,
 mounted on `/desk/slack` only (not the `/inbox` alias). `sourceKey` is the source's thread key (`slack:<conversationId>`). Channel and
@@ -85,9 +83,20 @@ budget (at most 12 items per cycle, debounced 2 minutes, only when the content c
 `summary` and the stored ask summary as `askSummary`. `scripts/backfill-item-summaries.ts` is the one-time pass.
 Move and copy a source (DAR-529): `POST /api/desk/items/:id/sources/:sourceId/move` and `/copy` `{targetId}` fold a source into another item (a move never takes an item's last
 source; a copy gets its own id and lets one thread live on several items), `DELETE /api/desk/items/:id/sources/:sourceId` undoes a copy. A new message in a thread held by
-several items joins all of them (triage, Gabbar intake) and Raj's Desk reply is added to all of them, each under the usual reopen rule. One `audit desk-source` line per change.
+several items joins all of them (triage, Gabbar intake) and Raj's Desk reply is added to all of them, each getting a signal for the central decision (DAR-534). One `audit desk-source` line per change.
 PR poll (DAR-528): `src/pr-poll.ts` re-reads every open PR source of every open item every `PR_POLL_MS` (60 s, 0 = off) in batched `gh api graphql` queries
-(one alias per PR, 40 per query, about 1 GraphQL point each), writes only changes, then runs the close rule at once. Separate from the triage gh budget.
+(one alias per PR, 40 per query, about 1 GraphQL point each), writes only changes, then raises the `prs_finished` signals at once. Separate from the triage gh budget.
+Central item decision (DAR-534): `src/item-decide.ts` owns every AI open, close, reopen, waiting and routing-state change. Former rules are
+signals queued on the item (`pendingSignals`: reaction, prs_finished, linear, message, gabbar, event, reply) by triage, Gabbar intake, the PR poll,
+Linear refresh, provider events and Raj's Desk reply. `decidePending` runs each triage cycle before titles and summaries (debounced 20 s per item,
+one item per call so no thread can steer another item's decision, at most 3 calls, shared model budget) and returns `{action, openAsk, owedAsk, reason, nextOwner}` per item under a strict schema; the
+grouping model's state for the item it chose goes through the same `applyDecision`. Rails: while a manual Desk Done/Reopen (`closedAtTs`/`reopenedAtTs`) stands, no AI state change applies;
+it stands until someone other than Raj writes after it; no close while `openAsk` or the last human message asks Raj something (`lastHumanAsksRaj`);
+reopening a closed item needs `owedAsk` quoted from the thread, never "unrouted", "no task" or "no explicit close" as the reason, and never against a living summary
+that says nothing is needed unless the ask is newer than it (`openRefusal`);
+a failed, invalid or budget-refused call changes nothing (3 failures drop the signals with a logged decision). Every decision, applied or refused,
+is pushed to the item's `decisions` (last 30) and logged as `audit item-decision {...}`. `decisions` and `pendingSignals` are served on `GET /api/desk/items/:id` only, never in the list. AI closes carry `closedBy: triage`. Task-linked items still
+mirror their task (`syncLinkedItems`), and Raj's Desk Done, Reopen, settle, merge and split stay manual. `scripts/backfill-item-decisions.ts` is the one-time re-decision of rule closes.
 Tunnel health (DAR-522): `tunnel()` in `src/system.ts` marks the tunnel down only after two failed probes in a row (the first keeps it up as "<error> (re-checking)" and is re-probed after 10 seconds); a missing ZROK_NAME or board is down at once.
 Slack lists (DAR-519): `GET /api/desk/slack-directory` (all) and `/slack-directory/{users,usergroups,channels,emoji}` return the composer's autocomplete lists
 (`src/slack-lists.ts`, Raj's user token, cached 15 minutes in memory and `slack_inbox_meta`, stale copy served while one background refresh runs). Local only.

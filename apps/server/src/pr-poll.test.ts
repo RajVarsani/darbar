@@ -52,7 +52,7 @@ test('facts: merged wins, closed, draft and open map to the four states; unknown
   expect(factsOf(null)).toBeNull();
 });
 
-test('one poll reads every open PR in ONE query, writes only changes, and closes the merged item at once', async () => {
+test('one poll reads every open PR in ONE query, writes only changes, and signals the finished item at once (DAR-534: never closes)', async () => {
   await InboxItems.insertMany([
     item('a', [slack(REVIEW_CH), pr(1206, { prState: 'open' }), issue]),               // the DAR-528 shape: merged PR, Linear still started
     item('b', [slack(REVIEW_CH), pr(1206, { prState: 'open' }), pr(7, { prState: 'open' })]),
@@ -65,8 +65,10 @@ test('one poll reads every open PR in ONE query, writes only changes, and closes
   expect(batches).toHaveLength(1);
   expect(batches[0]!.map(p => p.number).sort((x, y) => x - y)).toEqual([7, 8, 1206]);
   expect(stats).toMatchObject({ prs: 3, queries: 1, cost: 1 });
-  expect(stats.closed.sort()).toEqual([id('a'), id('d')]);
-  expect(await InboxItems.findOne({ _id: id('a') })).toMatchObject({ state: 'done', why: 'PRs merged', closedBy: 'merge' });
+  expect(stats.signalled.sort()).toEqual([id('a'), id('d')]);
+  const a = await InboxItems.findOne({ _id: id('a') });
+  expect(a!.state).toBe('waiting');
+  expect(a!.pendingSignals!.map(x => x.kind)).toEqual(['prs_finished']);
   expect((await src('a'))[0]).toMatchObject({ prState: 'merged', title: 'Hotfix' });
   expect((await InboxItems.findOne({ _id: id('b') }))!.state).toBe('waiting');
   expect((await src('b')).map(s => s.prState)).toEqual(['merged', 'open']);
@@ -75,10 +77,10 @@ test('one poll reads every open PR in ONE query, writes only changes, and closes
   // the same answer again changes nothing
   batches = [];
   const again = await pollPrStates();
-  expect(again).toMatchObject({ changed: 0, closed: [], prs: 2 });
-  // b closes the moment its last PR merges
+  expect(again).toMatchObject({ changed: 0, signalled: [], prs: 2 });
+  // b is signalled the moment its last PR merges
   runner({ 'api#7': { state: 'MERGED', merged: true } });
-  expect((await pollPrStates()).closed).toEqual([id('b')]);
+  expect((await pollPrStates()).signalled).toEqual([id('b')]);
 });
 
 test('45 open PRs take two queries; a PR gh cannot see stays as it was; a failing gh changes nothing and does not throw', async () => {
@@ -97,11 +99,11 @@ test('45 open PRs take two queries; a PR gh cannot see stays as it was; a failin
 test('nothing to poll costs nothing: no gh call without open PR sources', async () => {
   await InboxItems.insertOne(item('a', [slack(REVIEW_CH)]));
   runner({});
-  expect(await pollPrStates()).toMatchObject({ prs: 0, queries: 0, changed: 0, closed: [] });
+  expect(await pollPrStates()).toMatchObject({ prs: 0, queries: 0, changed: 0, signalled: [] });
   expect(batches).toEqual([]);
 });
 
-test('close rule: Linear never blocks; a PR-review-channel thread closes; a non-review ask elsewhere stays open', async () => {
+test('signal rule: Linear never blocks; every finished PR set is signalled once and nothing closes; the decision reads the thread', async () => {
   const merged = pr(1, { prState: 'merged' });
   await InboxItems.insertMany([
     item('a', [slack(REVIEW_CH), merged, issue]),                 // review channel, Linear started
@@ -109,8 +111,9 @@ test('close rule: Linear never blocks; a PR-review-channel thread closes; a non-
     item('c', [slack(OTHER_CH), merged]),                         // "please deploy": not a review
   ]);
   runner({});
-  expect((await pollPrStates()).closed.sort()).toEqual([id('a'), id('b')]);
-  expect((await InboxItems.findOne({ _id: id('c') }))!.state).toBe('waiting');
+  expect((await pollPrStates()).signalled.sort()).toEqual([id('a'), id('b'), id('c')]);
+  expect((await pollPrStates()).signalled).toEqual([]);
+  for (const c of ['a', 'b', 'c']) expect((await InboxItems.findOne({ _id: id(c) }))!.state).toBe('waiting');
 });
 
 test('the poll timer is off at 0 and the interval is the configured one', async () => {

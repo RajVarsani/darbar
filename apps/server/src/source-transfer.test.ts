@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeEach, expect, spyOn, test } from 'bun:test';
 import { config, InboxItems, SlackThreads } from '@darbar/core';
 import type { InboxGithubSource, InboxItemDoc, InboxSlackSource, SlackThreadDoc } from '@darbar/core';
-import { api, req, reset, teardown } from './test-harness';
+import { api, req, reset, stubTriage, teardown } from './test-harness';
 import { itemTriagePass } from './inbox-item-triage';
 import { __triageTest } from './slack-triage';
 import { __slackSendTest } from './slack-send';
@@ -41,7 +41,7 @@ test('move: the source leaves item A, lands on item B under its own id, and A ke
   const lines = log.mock.calls.map(c => String(c[0])).filter(l => l.startsWith('audit desk-source'));
   log.mockRestore();
   expect(ok.status).toBe(200);
-  expect(ok.body).toEqual({ mode: 'move', itemId: A, targetId: B, sourceId: id('6') });
+  expect(ok.body).toEqual({ mode: 'move', itemId: A, targetId: B, sourceId: id('6'), folded: false });
   expect((await doc(A)).sources.map(s => s.kind)).toEqual(['slack']);
   expect((await doc(B)).sources.map(s => s.kind)).toEqual(['slack', 'github']);
   expect(lines).toHaveLength(1);
@@ -110,14 +110,15 @@ test('validation: ids and the string-typed body, both items must exist and diffe
   expect((await doc(A)).sources).toHaveLength(2);
 });
 
-test('multi-owner: a new message in a thread held by several items joins all of them and reopens each per the rule', async () => {
+test('multi-owner: a new message in a thread held by several items joins all of them and the decision rules on each', async () => {
   await InboxItems.insertMany([
     item(A, [thread([ts(1)])], { state: 'done', closedBy: 'owner', closedAtTs: ts(1) }),
     item(B, [thread([ts(1)], 'b')], { state: 'waiting' }),
     item(C, [thread([ts(1)], 'c')], { state: 'needs_you' }),
   ]);
   await SlackThreads.insertOne({ ...cache(2), itemTriage: { through: ts(1) } });
-  __triageTest.setModel(async () => ({ text: JSON.stringify({ groups: [{ messages: [1], action: 'new', itemId: null, title: 'Review worker', summary: 'Ada wants a review', state: 'needs_you', why: 'You owe a review', project: null, taskRef: null }] }), inputTokens: 1, outputTokens: 1 }));
+  stubTriage(() => [{ messages: [1], action: 'new', itemId: null, title: 'Review worker', summary: 'Ada wants a review', state: 'needs_you', why: 'You owe a review', project: null, taskRef: null }],
+    () => ({ action: 'needs_routing', openAsk: true, reason: 'Ada asks for a review', nextOwner: 'raj', owedAsk: 'Can you review this please?' }));
   await itemTriagePass(OWNER, '0');
   expect(await InboxItems.countDocuments({})).toBe(3);
   for (const i of [A, B, C]) {
@@ -138,8 +139,11 @@ test('multi-owner: a Gabbar message and Raj\'s Desk reply reach every item that 
   expect(g.status).toBe(200);
   for (const i of [A, B]) {
     const d = await doc(i);
-    expect([i, d.state, (d.sources[0] as InboxSlackSource).messageTs]).toEqual([i, 'needs_routing', [ts(1), ts(2), ts(3)]]);
+    expect([i, d.state, (d.sources[0] as InboxSlackSource).messageTs, d.pendingSignals!.map(x => x.kind)]).toEqual([i, i === A ? 'done' : 'waiting', [ts(1), ts(2), ts(3)], ['gabbar']]);
   }
+  stubTriage(null, () => ({ action: 'needs_routing', openAsk: true, reason: 'Ada wants an update', nextOwner: 'raj', owedAsk: 'any update?' }));
+  await itemTriagePass(OWNER, '0');
+  for (const i of [A, B]) expect((await doc(i)).state).toBe('needs_routing');
   config.deskSlackSend = true;
   config.slackUserToken = 'synthetic';
   __slackSendTest.setSlack(async () => ({ ok: true, ts: ts(9), message: { user: OWNER } }));
@@ -147,4 +151,34 @@ test('multi-owner: a Gabbar message and Raj\'s Desk reply reach every item that 
   const r = await api.request('/desk/slack/reply', { method: 'POST', headers: H, body: JSON.stringify({ itemId: A, sourceKey: `slack:${CH}:${root}`, text: 'on it' }) });
   expect(r.status).toBe(200);
   for (const i of [A, B]) expect(((await doc(i)).sources[0] as InboxSlackSource).messageTs).toContain(ts(9));
+});
+
+test('DAR-536 #1: a copy that folds into a thread the target already held is flagged and its undo cannot delete the target\'s own thread', async () => {
+  await InboxItems.insertMany([item(A, [thread([ts(1)])]), item(B, [thread([ts(2)], 'bsrc'), pr])]);
+  const res = await post(`/desk/items/${A}/sources/${thread([ts(1)]).id}/copy`, { targetId: B });
+  expect(res.status).toBe(200);
+  expect(res.body).toMatchObject({ mode: 'copy', sourceId: id('8'), folded: true });
+  const undo = await req<any>('DELETE', `/desk/items/${B}/sources/${id('8')}`);
+  expect(undo.status).toBe(409);
+  expect((await doc(B)).sources.map(s => s.id)).toEqual([id('8'), id('6')]);
+  // a real copy is not folded and its undo still works
+  await InboxItems.insertOne(item(C, [pr]));
+  const fresh = await post(`/desk/items/${A}/sources/${thread([ts(1)]).id}/copy`, { targetId: C });
+  expect(fresh.body.folded).toBe(false);
+  expect((await req('DELETE', `/desk/items/${C}/sources/${fresh.body.sourceId}`)).status).toBe(200);
+});
+
+test('DAR-536 #2: a PR source moved away is not re-added by mention sync on later joins, until Raj moves it back', async () => {
+  const link = 'please review https://github.com/acme/worker/pull/415';
+  await SlackThreads.insertOne({ ...cache(1), messages: [{ ts: ts(1), user: 'U0ADA', userName: 'Ada', text: link, via: null }], messageCount: 1, lastTs: ts(1) });
+  await InboxItems.insertMany([item(A, [thread([ts(1)]), pr]), item(B, [{ ...thread([ts(9)], 'other'), conversationId: 'C0OTHER001:1.000000', channel: 'C0OTHER001' }])]);
+  expect((await post(`/desk/items/${A}/sources/${pr.id}/move`, { targetId: B })).status).toBe(200);
+  const gabbar = (n: number) => post('/desk/gabbar', { channel: CH, channelType: 'channel', ts: ts(n), threadTs: root, senderId: 'U0ADA', senderName: 'Ada', text: 'any update? ' + link });
+  expect((await gabbar(3)).status).toBe(200);
+  expect((await doc(A)).sources.map(s => s.kind)).toEqual(['slack']);
+  expect((await doc(B)).sources.map(s => s.kind)).toEqual(['slack', 'github']);
+  // moved back by hand: the suppression clears and it stays through the next join
+  expect((await post(`/desk/items/${B}/sources/${pr.id}/move`, { targetId: A })).status).toBe(200);
+  expect((await gabbar(4)).status).toBe(200);
+  expect((await doc(A)).sources.map(s => s.kind)).toEqual(['slack', 'github']);
 });

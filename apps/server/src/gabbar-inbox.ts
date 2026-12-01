@@ -1,6 +1,7 @@
 import { config, InboxItems } from '@darbar/core';
 import type { InboxItemDoc, InboxSlackSource, SlackInboxMessage } from '@darbar/core';
 import { finishInboxMoves, itemKey, joinSource, releaseWaiting, slackMessageLink, syncMentionSources, writeInbox } from './inbox-items';
+import { signalItem } from './item-decide';
 
 type Report = {
   channel: string;
@@ -58,17 +59,11 @@ export function recordGabbarItem(report: Report) {
     const previous = owners[0] ?? null;
     const id = previous?._id ?? itemKey('gabbar-item', channel, ts);
     if (previous) {
-      // the message joins every item that holds the thread, each under the same reopen rule
+      // the message joins every item that holds the thread; whether it reopens one is the central decision's call (DAR-534)
       for (const owner of owners) {
         const newer = Number(ts) > Number(owner.lastActivityTs);
-        const reopen = newer && (owner.state === 'done' || owner.state === 'waiting');
-        await joinSource(owner._id, source, newer ? {
-          set: {
-            lastActivityTs: ts,
-            ...(reopen ? { state: owner.taskRef ? 'needs_you' : 'needs_routing', why: 'New reply via Gabbar',
-              closedAt: null, closedBy: null, closedAtTs: null } : {}),
-          }, unset: { undo: '' },
-        } : {});
+        const joined = await joinSource(owner._id, source, newer ? { set: { lastActivityTs: ts }, unset: { undo: '' } } : {});
+        if (joined && newer) await signalItem(owner._id, 'gabbar', `New message via Gabbar from ${senderName}: ${text}`);
         await releaseWaiting(owner._id, [message]);
         if (owner._id !== id) await syncMentionSources(owner._id);
       }

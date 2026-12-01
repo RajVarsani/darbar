@@ -65,10 +65,13 @@ export function itemMessages(doc: Pick<InboxItemDoc, 'sources'>, threads: Map<st
   return [...seen.values()].sort((a, b) => Number(a.ts) - Number(b.ts));
 }
 
-/** DAR-506: the item's sources plus a source for every PR and Linear issue its messages link. Pure. */
-export function withMentionSources(doc: Pick<InboxItemDoc, 'sources'>, threads: Map<string, SlackInboxMessage[]>) {
+/** DAR-506: the item's sources plus a source for every PR and Linear issue its messages link, except ones moved away (DAR-536). Pure. */
+export function withMentionSources(doc: Pick<InboxItemDoc, 'sources' | 'suppressedKeys'>, threads: Map<string, SlackInboxMessage[]>) {
   let sources = doc.sources;
-  for (const link of mentionSources(itemMessages(doc, threads).map(m => m.text))) sources = addSource(sources, link).sources;
+  const suppressed = new Set(doc.suppressedKeys ?? []);
+  for (const link of mentionSources(itemMessages(doc, threads).map(m => m.text))) {
+    if (!suppressed.has(sourceKey(link))) sources = addSource(sources, link).sources;
+  }
   return { sources, added: sources.length - doc.sources.length };
 }
 
@@ -125,21 +128,33 @@ export function transferSource(fromRef: string, sourceId: string, targetRef: str
     if (mode === 'move' && from.sources.length < 2) return { status: 400 as const, error: 'An item needs at least one source' };
     // a copy gets its own id so ids stay unique per source; a retry of the same copy is a no-op through absorbedIds
     const incoming: InboxItemSource = mode === 'copy' ? { ...source, id: itemKey('copy', to._id, source.id) } : source;
-    const joined = addSource(to.sources, incoming);
     const key = sourceKey(incoming);
+    // DAR-536: folded = the target already held this thread or PR; the result is its own source, never an undoable copy
+    const copyRetry = mode === 'copy' && !!to.copies?.some(c => c.key === key && c.sourceId === incoming.id);
+    const folded = !copyRetry && to.sources.some(s => sourceKey(s) === key);
+    const joined = addSource(to.sources, incoming);
     const landed = joined.sources.find(s => sourceKey(s) === key)!;
     const last = (sources: InboxItemSource[], fallback: string) => laterSourceTs(sources, fallback);
-    await InboxItems.updateOne({ _id: to._id }, { $set: {
-      sources: joined.sources, lastActivityTs: newestTs(to.lastActivityTs, source.kind === 'slack' ? source.toTs : to.lastActivityTs),
-    } });
+    await InboxItems.updateOne({ _id: to._id }, {
+      $set: { sources: joined.sources, lastActivityTs: newestTs(to.lastActivityTs, source.kind === 'slack' ? source.toTs : to.lastActivityTs) },
+      // Raj bringing a source here lifts a mention suppression from an earlier move away
+      $pull: { suppressedKeys: key },
+    });
+    if (mode === 'copy' && !folded && !copyRetry) {
+      await InboxItems.updateOne({ _id: to._id }, { $push: { copies: { key, sourceId: landed.id, from: from._id, at: new Date() } } });
+    }
     if (mode === 'move') {
       const rest = from.sources.filter(s => s !== source);
       const draftMoves = from.replyDraft?.sourceId === source.id || (source.kind === 'slack' && !!from.replyDraft && source.absorbedIds?.includes(from.replyDraft.sourceId));
-      await InboxItems.updateOne({ _id: from._id }, { $set: { sources: rest, lastActivityTs: last(rest, from.lastActivityTs) }, ...(draftMoves ? { $unset: { replyDraft: '', undo: '' } } : { $unset: { undo: '' } }) });
+      await InboxItems.updateOne({ _id: from._id }, {
+        $set: { sources: rest, lastActivityTs: last(rest, from.lastActivityTs) },
+        $addToSet: { suppressedKeys: key }, $pull: { copies: { key } },
+        ...(draftMoves ? { $unset: { replyDraft: '', undo: '' } } : { $unset: { undo: '' } }),
+      });
       if (draftMoves && from.replyDraft && !to.replyDraft) await InboxItems.updateOne({ _id: to._id }, { $set: { replyDraft: { ...from.replyDraft, sourceId: landed.id } } });
     }
-    console.log('audit desk-source ' + JSON.stringify({ kind: mode, from: from._id, to: to._id, source: landed.id, key, at: new Date().toISOString() }));
-    return { status: 200 as const, mode, itemId: from._id, targetId: to._id, sourceId: landed.id };
+    console.log('audit desk-source ' + JSON.stringify({ kind: mode, from: from._id, to: to._id, source: landed.id, key, folded, at: new Date().toISOString() }));
+    return { status: 200 as const, mode, itemId: from._id, targetId: to._id, sourceId: landed.id, folded };
   });
 }
 
@@ -153,13 +168,16 @@ export function removeCopiedSource(itemRef: string, sourceId: string) {
     if (!source) return { status: 404 as const, error: 'Source not found on this item' };
     if (item.sources.length < 2) return { status: 400 as const, error: 'An item needs at least one source' };
     const key = sourceKey(source);
-    const others = await InboxItems.find({ ...activeItem, _id: { $ne: item._id }, sources: { $exists: true } }).toArray();
-    if (!others.some(o => o.sources.some(s => sourceKey(s) === key))) {
+    // DAR-536: only a source this item gained by a copy; a thread it held before (a copy folded into it) stays
+    if (!item.copies?.some(c => c.key === key)) {
       return { status: 409 as const, error: 'Only a copied source can be removed; move it to another item instead' };
     }
     const rest = item.sources.filter(s => s !== source);
     const draftGoes = !!item.replyDraft && (item.replyDraft.sourceId === source.id || ('absorbedIds' in source && !!source.absorbedIds?.includes(item.replyDraft.sourceId)));
-    await InboxItems.updateOne({ _id: item._id }, { $set: { sources: rest, lastActivityTs: laterSourceTs(rest, item.lastActivityTs) }, $unset: { undo: '', ...(draftGoes ? { replyDraft: '' } : {}) } });
+    await InboxItems.updateOne({ _id: item._id }, {
+      $set: { sources: rest, lastActivityTs: laterSourceTs(rest, item.lastActivityTs) }, $pull: { copies: { key } },
+      $unset: { undo: '', ...(draftGoes ? { replyDraft: '' } : {}) },
+    });
     console.log('audit desk-source ' + JSON.stringify({ kind: 'remove', from: item._id, source: source.id, key, at: new Date().toISOString() }));
     return { status: 200 as const, itemId: item._id, sourceId: source.id };
   });
@@ -221,8 +239,9 @@ export function slackMessageLink(source: InboxSlackSource, ts: string) {
   return 'https://app.slack.com/archives/' + source.channel + '/p' + ts.replace('.', '') + thread;
 }
 
-function presentItem(doc: InboxItemDoc, threads = new Map<string, SlackInboxMessage[]>(), includeDraft = false, openAsks = new Set<string>()) {
-  const { _id, undo, move, mergedInto, splitFrom, manualRouting, replyDraft, waitingOn: _waitingOn, ...item } = doc;
+function presentItem(doc: InboxItemDoc, threads = new Map<string, SlackInboxMessage[]>(), includeDraft = false, openAsks = new Set<string>(), detail = false) {
+  const { _id, undo, move, mergedInto, splitFrom, manualRouting, replyDraft, waitingOn: _waitingOn,
+    decisions, pendingSignals, decideTries: _tries, copies: _copies, suppressedKeys: _suppressed, prSignaledFor: _prSignaled, ...item } = doc;
   const messages = new Map<string, SlackInboxMessage & { sourceId: string }>();
   const intake = new Set<string>();
   for (const s of doc.sources) {
@@ -246,7 +265,9 @@ function presentItem(doc: InboxItemDoc, threads = new Map<string, SlackInboxMess
     ...(aiAt ? { summaryAt: aiAt.toISOString() } : {}), orchestrator: item.project, turn, turnWhy, needsYou: turn === 'you',
     waitingOn: waitingOn ? { who: waitingOn.who, userId: waitingOn.userId, since: waitingOn.since } : null,
     ...(askOpen ? { openAsk: doc.taskRef } : {}),
-    ...(includeDraft && replyDraft ? { replyDraft } : {}), sources: item.sources.map(source => {
+    ...(includeDraft && replyDraft ? { replyDraft } : {}),
+    // DAR-537: the decision log and pending signals are the item's activity, served on the item read only
+    ...(detail ? { decisions: decisions ?? [], pendingSignals: pendingSignals ?? [] } : {}), sources: item.sources.map(source => {
     if (source.kind !== 'slack') return source;
     const { gabbarMessage, sourceMessages, intakeTs, absorbedIds, messageTs, ...link } = source;
     return { ...link, messageCount: messageTs?.length ?? sorted.filter(([, m]) => m.sourceId === source.id).length };
@@ -289,7 +310,7 @@ async function decorate(items: Presented[]) {
 
 async function presentOne(doc: InboxItemDoc) {
   const [threads, asks] = await Promise.all([conversations([doc]), openAskRefs([doc])]);
-  return (await decorate([presentItem(doc, threads, false, asks)]))[0]!;
+  return (await decorate([presentItem(doc, threads, false, asks, true)]))[0]!;
 }
 
 export async function listInboxItems(project: string | null, includeDraft = false) {
@@ -406,6 +427,9 @@ export async function finishInboxMoves() {
           sources, lastActivityTs: newestTs(into.lastActivityTs, from.lastActivityTs),
           ...(draft ? { replyDraft: draft } : {}),
           ...(from.waitingOn && !into.waitingOn ? { waitingOn: from.waitingOn } : {}),
+          // DAR-536: a source either side moved away stays away, unless the merged item now holds it
+          ...(from.suppressedKeys?.length || into.suppressedKeys?.length ? { suppressedKeys: [...new Set([...(into.suppressedKeys ?? []), ...(from.suppressedKeys ?? [])])]
+            .filter(k => !sources.some(src => sourceKey(src) === k)) } : {}),
           ...(reopen ? { state: from.state === 'waiting' ? 'waiting' : into.taskRef ? 'with_orchestrator' : into.project ? 'needs_you' : 'needs_routing',
             why: from.why, closedAt: null, closedAtTs: null, closedBy: null } : {}),
           ...(carryTask ? {

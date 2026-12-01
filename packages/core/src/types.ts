@@ -715,7 +715,14 @@ export type SlackThreadDoc = {
 };
 export const INBOX_ITEM_STATES = ['needs_you', 'needs_routing', 'with_orchestrator', 'waiting', 'done'] as const;
 export type InboxItemState = typeof INBOX_ITEM_STATES[number];
-export type InboxItemClosure = 'owner' | 'merge' | 'orchestrator' | 'noise';
+export type InboxItemClosure = 'owner' | 'merge' | 'orchestrator' | 'noise' | 'triage';
+/** DAR-534: an input to the central item decision (a reaction, PRs finished, a Linear move, a new message). Never an action by itself. */
+export type ItemSignal = { kind: 'reaction' | 'prs_finished' | 'linear' | 'message' | 'gabbar' | 'event' | 'reply' | 'recheck'; text: string; at: Date };
+/** DAR-534: one decision of the central triage, applied or refused by a safety rail, with its reason. */
+export type ItemDecisionLog = {
+  at: Date; by: 'decide' | 'triage'; action: string; from: InboxItemState; to: InboxItemState;
+  reason: string; nextOwner: string | null; signals: string[]; applied: boolean; refused?: string;
+};
 export type InboxSlackSource = {
   kind: 'slack';
   id: string;
@@ -768,7 +775,8 @@ export type InboxItemTriagePlan = {
     why: string;
     project: string | null;
     taskRef: string | null;
-    handoff: boolean;
+    /** pre-DAR-534 saved plans carry it; unused, the model decides waiting */
+    handoff?: boolean;
     canAutoRoute?: boolean;
   }[];
 };
@@ -790,6 +798,16 @@ export type InboxItemDoc = {
   aiAt?: Date;
   /** DAR-506: the PR keys this item was auto-closed for; a reopen sticks until the set changes */
   autoClosedFor?: string[];
+  /** DAR-536: sources this item gained by a copy (not a fold into a thread it already held); only these can be removed as a copy undo */
+  copies?: { key: string; sourceId: string; from: string; at: Date }[];
+  /** DAR-536: source keys moved away from this item; mention sync never re-adds them until Raj moves or copies one back */
+  suppressedKeys?: string[];
+  /** DAR-534: the PR set a "PRs finished" signal was raised for, so it is raised once per set */
+  prSignaledFor?: string[];
+  /** DAR-534: signals waiting for the central decision, its failed attempts, and the last 30 decisions (the item's activity) */
+  pendingSignals?: ItemSignal[];
+  decideTries?: number;
+  decisions?: ItemDecisionLog[];
   summary: string;
   state: InboxItemState;
   why: string;
