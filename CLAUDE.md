@@ -37,7 +37,8 @@ port, URL, db name, or token in an app. `data/` holds runtime state (files, logs
 routes.json) and is gitignored.
 The root `.gitignore` ignores every `data/` directory at any depth, so never name a source folder `data` (apps/web/src/lib/data was silently dropped from a patch once).
 The server reads `apps/server/web/*.html` from disk per request: edits there are live mid-edit, so UI builders work in a worktree.
-`apps/web` is served from its build output: run `bun run web:build`, then restart the server, before checking `/app`.
+`apps/web` is served from its build output: `bun run web:build` is enough, the server picks up the new `dist` without a restart (verified 1 Dec; check the served `assets/index-*.js` hash against `apps/web/dist`).
+Restarting 4899 loads whatever is in `apps/server` right now, including a builder's half-done edits: check `git status` first and never restart over unreviewed send/close paths.
 
 ## Invariants (do not break)
 
