@@ -45,7 +45,7 @@ async function syncTitle(st: CtxWatchState, pct: number) {
   if (!title) return;
   const fresh = bucketOf(pct, config.ctxwatchBucketStep);
   const bucket = st.lastBucket != null && st.lastBucket === fresh ? st.lastBucket : fresh;
-  const want = titleFor(title, bucket, labelFor(st, runStatus(st.resumeRunId ?? '')));
+  const want = titleFor(title, bucket, labelFor(st, runStatus(st.resumeRunId ?? ''), pct >= config.ctxwatchThreshold));
   if (want !== title) await callTool('t3_thread_update', { threadId: st.threadId, action: 'rename', title: want });
   if (st.lastBucket !== bucket || st.lastPct !== pct) await save(st, { lastBucket: bucket, lastPct: pct });
 }

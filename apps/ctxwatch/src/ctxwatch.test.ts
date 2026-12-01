@@ -33,12 +33,19 @@ test('handoff state labels live inside our own prefix only', () => {
   expect(titleFor('70% safe · Fix it', 5)).toBe('5% · Fix it');
   expect(titleFor('80% no-handoff · safe · x', 80, 'safe')).toBe('80% safe · safe · x');
   expect(stripPrefix('5% handoff-ish · a')).toBe('5% handoff-ish · a');
-  expect(labelFor({ phase: 'handoff_sent' }, null)).toBe('handoff');
-  expect(labelFor({ phase: 'handoff_sent', gateAt: new Date() }, null)).toBe('safe');
-  expect(labelFor({ phase: 'resume_sent' }, 'queued')).toBe('safe');
-  expect(labelFor({ phase: 'resume_sent' }, 'running')).toBe('');
-  expect(labelFor({ phase: 'idle', retryAfter: 'x' }, null)).toBe('no-handoff');
-  expect(labelFor({ phase: 'idle' }, null)).toBe('');
+  expect(labelFor({ phase: 'handoff_sent' }, null, true)).toBe('handoff');
+  expect(labelFor({ phase: 'handoff_sent', gateAt: new Date() }, null, true)).toBe('safe');
+  expect(labelFor({ phase: 'resume_sent' }, 'queued', true)).toBe('safe');
+  expect(labelFor({ phase: 'resume_sent' }, 'running', true)).toBe('');
+  expect(labelFor({ phase: 'idle', retryAfter: 'x' }, null, true)).toBe('no-handoff');
+  expect(labelFor({ phase: 'idle' }, null, true)).toBe('');
+});
+
+test('no-handoff shows only while the thread is still at or over the threshold', () => {
+  const st = { phase: 'idle', retryAfter: 'x' };
+  expect(labelFor(st, null, true)).toBe('no-handoff');
+  expect(labelFor(st, null, false)).toBe('');
+  expect(titleFor('32% no-handoff · Nimbus', 30, labelFor(st, null, false))).toBe('30% · Nimbus');
 });
 
 // in-memory stand-in for the watcher's Mongo + T3: titles by thread, state docs with a stripped flag
