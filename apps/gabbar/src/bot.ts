@@ -4,7 +4,7 @@
 import { App } from '@slack/bolt';
 import path from 'node:path';
 import { config } from '@darbar/core';
-import { itemReceipt, recordInboxItem, runAgent, runWithMessageBudget, type AgentContext } from './agent';
+import { recordInboxItem, runAgent, runWithMessageBudget, type AgentContext } from './agent';
 import { existingFeedback, existingInboxItem, loopThreadProject, slackSenderName } from './lookups';
 import { forwardPRFollowUp } from './pr-follow-up';
 import { NO_ATTACHMENTS, prepareAttachments, safeName, type Attachments, type Upload } from './media';
@@ -251,7 +251,7 @@ async function handle(args: any) {
 // DAR-481: one line per drop so a skipped message is diagnosable from gabbar.log; before this the log was silent on every non-error path
 const skip = (why: string, m: any) => console.log(`gabbar: skip ${why} ch=${m?.channel} ts=${m?.ts} user=${m?.user ?? m?.bot_id}`);
 
-async function handleMessage({ message, event, client, say, loopProject }: any) {
+async function handleMessage({ message, event, client, loopProject }: any) {
   const m = message ?? event;
   if (m.subtype || m.user === SELF_USER || (!m.user && m.bot_id)) { skip(m.subtype ? `subtype:${m.subtype}` : 'self-or-bot', m); return; } // edits, joins, our own replies
   const text: string = (m.text || '').replace(/<@[A-Z0-9]+>/g, '').trim();
@@ -300,9 +300,8 @@ async function handleMessage({ message, event, client, say, loopProject }: any) 
     });
     if (!handled) await runAgent(ctx, history, text);
   }
-  const receipt = itemReceipt(ctx.recordedItem);
-  if (receipt) await say({ thread_ts: threadTs ?? m.ts, text: receipt, unfurl_links: false, unfurl_media: false });
-  eyesOff(client, m.channel, m.ts, receipt ? 'white_check_mark' : undefined);
+  // DAR-486: intake is silent. No text receipt, no check mark; the working eyes reaction is simply removed.
+  eyesOff(client, m.channel, m.ts);
   // chained clear on every surface: drains pendingStatus, and on DMs (which auto-clear on
   // reply) it still catches a rate-limit-delayed set landing after the reply
   thinkingOff(client, m.channel, threadTs ?? m.ts, isIm);

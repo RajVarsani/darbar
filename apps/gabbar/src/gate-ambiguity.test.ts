@@ -338,16 +338,12 @@ test('the refused combination still holds what the sender wrote', async () => {
   expect(held[0]!.kind).toBe('addition');
 });
 
-test('Slack message posts are restricted to the item receipt sink', async () => {
+test('Gabbar posts no Slack text for intake (no receipt, no check mark, no localhost link)', async () => {
   const bot = await Bun.file(new URL('./bot.ts', import.meta.url)).text();
   const agent = await Bun.file(new URL('./agent.ts', import.meta.url)).text();
-  expect(bot.match(/\b(?:say|chat\.postMessage)\??(?:\.)?\(/g)).toHaveLength(1);
+  expect(bot.match(/\b(?:say|chat\.postMessage)\??(?:\.)?\(/g)).toBeNull();
   expect(agent).not.toContain('chat.postMessage');
-  expect(bot).toContain('itemReceipt(ctx.recordedItem)');
-  const { itemReceipt } = await import('./agent');
-  expect(itemReceipt(undefined)).toBeNull();
-  expect(itemReceipt({ id: '<@everyone>', joined: false })).toBeNull();
-  const id = 'a'.repeat(32);
-  expect(itemReceipt({ id, joined: false })).toMatch(new RegExp(`^Created an item on <[^|]+/inbox\\?item=${id}\\|Raj’s desk>\\.$`));
-  expect(itemReceipt({ id, joined: true })).toMatch(new RegExp(`^Added to <[^|]+/inbox\\?item=${id}\\|Raj’s desk item>\\.$`));
+  expect(bot).not.toContain('white_check_mark');
+  expect(agent).not.toContain('itemReceipt');
+  expect(agent).not.toContain('localhost:${');
 });
