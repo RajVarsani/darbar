@@ -13,18 +13,18 @@ import styles from './rail.module.css';
 export function Rail({ mine, onNavigate }: { mine: number; onNavigate?: () => void }) {
   const [location] = useLocation();
   const lines = useAgentLines();
-  const onDesk = location === '/' || location === '/desk';
+  const onDesk = location === '/court' || location === '/' || location === '/desk';
   return (
     <nav className={styles.rail} aria-label="Workspace">
       <div className={styles.top}>
-        <HeroLink href="/" className={styles.brand} aria-label="Darbar desk" onPress={onNavigate}>
+        <HeroLink href="/court" className={styles.brand} aria-label="Darbar Court" onPress={onNavigate}>
           <DarbarMark size={26} />
         </HeroLink>
         <IconButton label="Hide sidebar" size={32} onPress={() => setRailHidden(true)}><SidebarSimple /></IconButton>
       </div>
-      <HeroLink href="/" className={styles.item} data-active={onDesk || undefined} aria-current={onDesk ? 'page' : undefined} onPress={onNavigate}>
+      <HeroLink href="/court" className={styles.item} data-active={onDesk || undefined} aria-current={onDesk ? 'page' : undefined} onPress={onNavigate}>
         {onDesk ? <Glide id="rail-active" tone="row" /> : null}
-        <span className={styles.label}>Desk</span>
+        <span className={styles.label}>Court</span>
         <CountBadge n={mine} label="need you" />
       </HeroLink>
       <p className={styles.group}>Orchestrators</p>

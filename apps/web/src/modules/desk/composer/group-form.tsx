@@ -32,7 +32,7 @@ export function GroupForm({ item, allItems, onClose, onSelect }: Props) {
     <div className={styles.forms}>
       <form className={styles.form} onSubmit={e => { e.preventDefault(); if (!target) return; if (confirm !== 'merge') { setConfirm('merge'); return; } setConfirm(null); void run(async () => { onSelect(await actions.merge(item.id, target)); return 'Merged'; }); }}>
         <div className={styles.formHead}>
-          <h3 className={styles.formTitle}>Merge into another item</h3>
+          <h3 className={styles.formTitle}>Merge into another matter</h3>
           <CloseButton onClose={onClose} />
         </div>
         <div className={styles.inline}>
@@ -50,7 +50,7 @@ export function GroupForm({ item, allItems, onClose, onSelect }: Props) {
           </div>
         </form>
       ) : null}
-      {confirm ? <p className={styles.hint} role="status">{confirm === 'merge' ? 'Moves every source of this item into the chosen item.' : 'Moves the chosen source into a new item.'} Press again to confirm.</p> : null}
+      {confirm ? <p className={styles.hint} role="status">{confirm === 'merge' ? 'Moves every source of this matter into the chosen matter.' : 'Moves the chosen source into a new matter.'} Press again to confirm.</p> : null}
       {note ? <p className={styles.note} data-bad={note.bad || undefined} role="status">{note.text}</p> : null}
     </div>
   );

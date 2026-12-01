@@ -34,7 +34,7 @@ export function MetaRow({ item, groups, rajNames, onBack }: { item: InboxItem; g
   const people = peopleOf(item, rajNames);
   return (
     <div className={styles.row}>
-      <span className={styles.back}><IconButton size={30} label="Back to list" onPress={onBack}><ArrowLeft /></IconButton></span>
+      <span className={styles.back}><IconButton size={30} label="Back to the court" onPress={onBack}><ArrowLeft /></IconButton></span>
       {status ? <span className={styles.chip} data-tone={tone}>{status}</span> : null}
       <HoverTip className={styles.age} content={new Date(slackSeconds(item.lastActivityTs) * 1000).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}>
         <time>{ago(slackSeconds(item.lastActivityTs))}</time>

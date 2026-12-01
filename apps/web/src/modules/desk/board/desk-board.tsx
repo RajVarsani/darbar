@@ -33,13 +33,13 @@ const EMPTY: Record<BoardView, string> = {
 export function DeskBoard(p: Props) {
   const template = BOARD.map(() => 'minmax(var(--desk-col-min), var(--desk-col-max))').join(' ');
   return (
-    <section className={styles.pane} aria-label="Desk">
+    <section className={styles.pane} aria-label="Court">
       <header className={styles.header}>
-        <Search label="Search desk" className={styles.search} value={p.query} onChange={p.onQuery} inputRef={p.searchRef} placeholder="Search" end={<Kbd>/</Kbd>} />
-        <ArchiveButton count={p.counts.done} onPress={p.onArchive} />
+        <Search label="Search the court" className={styles.search} value={p.query} onChange={p.onQuery} inputRef={p.searchRef} placeholder="Search" end={<Kbd>/</Kbd>} />
+        <ArchiveButton noun="matters" count={p.counts.done} onPress={p.onArchive} />
       </header>
       <LayoutGroup id="desk-board">
-        <LaneBoard className={styles.board} columns={template} label="Desk board">
+        <LaneBoard className={styles.board} columns={template} label="Court board">
           {BOARD.map(v => {
             const rows = p.columns[v];
             return (

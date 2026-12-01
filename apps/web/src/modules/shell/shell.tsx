@@ -30,7 +30,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const mine = useMemo(() => (data?.items ?? []).filter(i => viewOf(i) === 'mine').length + (data?.asks?.length ?? 0), [data]);
 
   useHotkeys({
-    'g d': () => navigate('/'),
+    'g d': () => navigate('/court'),
     'g o': () => openPalette('orchestrators'),
     'g m': () => navigate('/memory'),
     '?': () => setHelp(v => !v),

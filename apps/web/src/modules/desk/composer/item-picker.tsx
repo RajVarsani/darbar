@@ -57,23 +57,23 @@ export function ItemPicker({ item, allItems, value, onChange }: Props) {
   );
 
   return (
-    <Autocomplete aria-label="Merge into" placeholder="Choose an open item" selectedKey={value || null} onSelectionChange={k => onChange(k ? String(k) : '')} fullWidth className={styles.picker}>
+    <Autocomplete aria-label="Merge into matter" placeholder="Choose an open matter" selectedKey={value || null} onSelectionChange={k => onChange(k ? String(k) : '')} fullWidth className={styles.picker}>
       <Autocomplete.Trigger>
-        <Autocomplete.Value>{({ selectedText, isPlaceholder }) => (isPlaceholder ? 'Choose an open item' : rows.find(r => r.i.id === value)?.title ?? selectedText)}</Autocomplete.Value>
+        <Autocomplete.Value>{({ selectedText, isPlaceholder }) => (isPlaceholder ? 'Choose an open matter' : rows.find(r => r.i.id === value)?.title ?? selectedText)}</Autocomplete.Value>
         <Autocomplete.Indicator />
       </Autocomplete.Trigger>
       <Autocomplete.Popover placement="bottom start">
         <OverlaySurface className={styles.pickMenu}>
           <Autocomplete.Filter filter={contains}>
-            <SearchField autoFocus aria-label="Search open items" className={styles.pickSearch} fullWidth>
+            <SearchField autoFocus aria-label="Search open matters" className={styles.pickSearch} fullWidth>
               <SearchField.Group>
                 <SearchField.SearchIcon />
-                <SearchField.Input placeholder="Search open items" />
+                <SearchField.Input placeholder="Search open matters" />
               </SearchField.Group>
             </SearchField>
-            <ListBox aria-label="Open items" className={styles.pickList} renderEmptyState={() => <p className={styles.pickEmpty}>{rows.length ? 'No open item matches.' : 'No other open items.'}</p>}>
+            <ListBox aria-label="Open matters" className={styles.pickList} renderEmptyState={() => <p className={styles.pickEmpty}>{rows.length ? 'No open matter matches.' : 'No other open matters.'}</p>}>
               {related.length ? <ListBox.Section><Header className={styles.pickHead}>Related</Header>{related.map(option)}</ListBox.Section> : null}
-              {rest.length ? <ListBox.Section><Header className={styles.pickHead}>{related.length ? 'Other open items' : 'Open items'}</Header>{rest.map(option)}</ListBox.Section> : null}
+              {rest.length ? <ListBox.Section><Header className={styles.pickHead}>{related.length ? 'Other open matters' : 'Open matters'}</Header>{rest.map(option)}</ListBox.Section> : null}
             </ListBox>
           </Autocomplete.Filter>
         </OverlaySurface>
