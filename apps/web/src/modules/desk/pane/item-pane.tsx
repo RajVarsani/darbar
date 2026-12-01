@@ -4,7 +4,9 @@ import type { InboxItem, OrchestratorRef, Task } from '../../../lib/api/types';
 import { t3Deeplink } from '../../../lib/format/t3-link';
 import { rise } from '../../../lib/motion/spec';
 import { Composer, type ComposerMode } from '../composer/composer';
-import { activeGroup, groupSources, sourceHrefOf } from '../sources/source-groups';
+import { activeGroup, groupSources, lastTs, sourceHrefOf } from '../sources/source-groups';
+import { LivingText } from '../../../ui/living-text/living-text';
+import { useRewriting } from '../../../lib/queries/use-desk-events';
 import { SourceTabs } from '../sources/source-tabs';
 import type { SourceAction } from '../sources/source-drag';
 import { slackActionsOn } from '../../../lib/api/slack-actions';
@@ -44,15 +46,17 @@ export function ItemPane(p: Props) {
   const hasSlack = item.sources.some(s => s.kind === 'slack');
   const why = whyLine(item, p.names);
   const title = headline(item, p.names);
-  const groups = useMemo(() => groupSources(item), [item]);
+  const rewriting = useRewriting(item.id);
+  // tabs follow the latest activity across the item's sources, so a merge or move re-orders them
+  const groups = useMemo(() => groupSources(item).toSorted((a, b) => lastTs(b) - lastTs(a)), [item]);
   return (
     <>
       <MetaRow item={item} groups={groups} rajNames={p.rajNames} onBack={p.onBack} />
       <AnimatePresence mode="wait" initial={false}>
         <motion.div key={item.id} className={styles.body} initial={BODY.initial} animate={BODY.animate} exit={BODY.exit} transition={BODY.transition}>
           <header className={styles.head} data-tabs="">
-            <h2 className={styles.ask}>{title}</h2>
-            {why ? <p className={styles.raw}>{why}</p> : null}
+            <LivingText as="h2" className={styles.ask} text={title} busy={rewriting} />
+            {why ? <LivingText as="p" className={styles.raw} text={why} busy={rewriting} /> : null}
             <ActionBar
               mode={p.mode}
               onMode={p.onMode}

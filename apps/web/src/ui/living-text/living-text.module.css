@@ -1,0 +1,13 @@
+.stack { display: grid; min-width: 0; margin: 0; }
+.layer { grid-area: 1 / 1; min-width: 0; }
+/* the shimmer: the text dims and a brighter band sweeps through it while the AI rewrites (a mask, so colours stay) */
+.stack[data-busy] .layer {
+  -webkit-mask-image: linear-gradient(100deg, rgb(0 0 0 / 0.38) 35%, #000 50%, rgb(0 0 0 / 0.38) 65%);
+  mask-image: linear-gradient(100deg, rgb(0 0 0 / 0.38) 35%, #000 50%, rgb(0 0 0 / 0.38) 65%);
+  -webkit-mask-size: 250% 100%; mask-size: 250% 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+@keyframes shimmer { from { -webkit-mask-position: 100% 0; mask-position: 100% 0; } to { -webkit-mask-position: -150% 0; mask-position: -150% 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .stack[data-busy] .layer { animation: none; -webkit-mask-image: none; mask-image: none; opacity: 0.55; }
+}

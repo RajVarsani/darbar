@@ -62,3 +62,10 @@ export const card: Preset = {
   exit: { opacity: 0, transition: T.exit },
   transition: { ...T.fade, layout: T.layout },
 };
+
+// AI rewrites (DAR-530): the old text blurs out while the new one settles in, about 1.2s; opacity and blur only
+export const rewrite = {
+  initial: { opacity: 0, filter: 'blur(6px)' },
+  animate: { opacity: 1, filter: 'blur(0px)', transition: { duration: 1.2, ease: EASE_OUT } },
+  exit: { opacity: 0, filter: 'blur(6px)', transition: { duration: 0.6, ease: EASE_OUT } },
+} as const;
