@@ -6,6 +6,8 @@ import { ago, isoSeconds, slackSeconds, stamp } from '../../../lib/format/time';
 import { SourceIcon } from '../../../ui/glyphs/glyphs';
 import { LaneCard } from '../../../ui/kanban/lane';
 import { HoverTip } from '../../../ui/tooltip/tip';
+import { LivingText } from '../../../ui/living-text/living-text';
+import { useRewriting } from '../../../lib/queries/use-desk-events';
 import { headline, whyLine, type Row } from '../model/desk-model';
 import { SOURCE_TONE, toneOf } from '../sources/source-groups';
 import { endSourceDrag, sourceDrag, type SourceAction } from '../sources/source-drag';
@@ -27,6 +29,7 @@ function asker(row: Extract<Row, { kind: 'item' }>) {
 
 export const DeskCard = memo(function DeskCard({ row, selected, onSelect, names, onMerge, onSource }: Props) {
   const [over, setOver] = useState<string | null>(null);
+  const rewriting = useRewriting(row.kind === 'item' ? row.id : null);
   const [dragging, setDragging] = useState(false);
   const ask = row.kind === 'ask' ? row.ask : null;
   const item = row.kind === 'item' ? row.item : null;
@@ -77,8 +80,8 @@ export const DeskCard = memo(function DeskCard({ row, selected, onSelect, names,
         ) : null}
       </AnimatePresence>
       <LaneCard id={`row-${row.id}`} layoutId={`desk-${row.id}`} selected={selected} tone={ask ? SOURCE_TONE.agent : toneOf(source)} onPress={() => onSelect(row.id)}>
-        <span className={styles.title}>{title}</span>
-        {why ? <span className={styles.why}>{why}</span> : null}
+        <LivingText className={styles.title} text={title} busy={rewriting} />
+        {why ? <LivingText className={styles.why} text={why} busy={rewriting} /> : null}
         <span className={styles.meta}>
           <span className={styles.line}>
             <span className={styles.icon}>{ask ? <Robot weight="fill" aria-label={`${ask.orchestrator} asks`} /> : <SourceIcon source={source} />}</span>

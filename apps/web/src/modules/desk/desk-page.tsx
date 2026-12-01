@@ -3,6 +3,7 @@ import { useSearch } from 'wouter';
 import { errorText } from '../../lib/api/client';
 import { useHotkeys } from '../../lib/keys/use-hotkeys';
 import { INBOX_KEY, useInbox } from '../../lib/queries/use-inbox';
+import { useDeskEvents } from '../../lib/queries/use-desk-events';
 import { useOpenTasks } from '../../lib/queries/use-orchestrators';
 import { openT3, t3Deeplink } from '../../lib/format/t3-link';
 import { EmptyState } from '../../ui/empty-state/empty-state';
@@ -33,6 +34,7 @@ const openUrl = (href: string | null | undefined) => { if (href) window.open(hre
 
 export function DeskPage() {
   const { data, error, isLoading } = useInbox();
+  useDeskEvents();
   const { data: open } = useOpenTasks();
   const actions = useItemActions();
   const search = useSearch();
