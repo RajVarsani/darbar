@@ -38,6 +38,9 @@ export const config = {
   // DAR-439: inbox triage. No ANTHROPIC_API_KEY = model signal off, the hard signals still run
   slackInboxTriageModel: env.SLACK_INBOX_TRIAGE_MODEL || 'claude-haiku-5-5',
   slackInboxTriagePerCycle: Number(env.SLACK_INBOX_TRIAGE_PER_CYCLE || 20),
+  // DAR-540: the matter decision (DAR-534) and the living summary (DAR-521) each run on their own model; grouping keeps SLACK_INBOX_TRIAGE_MODEL
+  itemDecisionModel: env.ITEM_DECISION_MODEL || 'claude-haiku-5-5',
+  itemSummaryModel: env.ITEM_SUMMARY_MODEL || 'claude-haiku-5-5',
   githubReviewsEnabled: env.GITHUB_REVIEW_SUBSCRIPTIONS === 'on',
   githubReviewPollMs: Number(env.GITHUB_REVIEW_POLL_MS || 60_000),
   githubReviewDb: env.GITHUB_REVIEW_DB || '',

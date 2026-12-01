@@ -36,7 +36,7 @@ beforeEach(async () => {
     }
     if (system.startsWith('You are the one triage')) {
       decided.push(...data.items.map((i: { id: string }) => i.id));
-      return { text: JSON.stringify({ items: data.items.map((i: { id: string }) => ({ id: i.id, action: 'keep', openAsk: true, owedAsk: null, reason: 'Still owed', nextOwner: 'raj' })) }), inputTokens: 1, outputTokens: 1 };
+      return { text: JSON.stringify({ items: data.items.map((i: { id: string }) => ({ id: i.id, action: 'keep', openAsk: true, owedAsk: null, doneWhen: null, raisedBy: 'teammate', doneWhenCheck: 'No done-when given', reason: 'Still owed', nextOwner: 'raj' })) }), inputTokens: 1, outputTokens: 1 };
     }
     return { text: '{"items":[]}', inputTokens: 1, outputTokens: 1 };
   });

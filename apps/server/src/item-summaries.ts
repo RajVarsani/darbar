@@ -3,6 +3,7 @@ import { config, InboxItems, SlackThreads } from '@darbar/core';
 import type { InboxItemDoc, SlackInboxMessage } from '@darbar/core';
 import { itemMessages, writeInbox } from './inbox-items';
 import { MENTION_CHANNEL, MENTION_USER, resolveDirectory } from './slack-directory';
+import { effortFor } from './slack-triage';
 import type { ModelRequest } from './slack-triage';
 
 // DAR-521: every open Desk item gets a topic (the subject in a few words), a one-sentence living summary and who acts next,
@@ -111,7 +112,7 @@ export async function summarizeOpenItems(run: Run, opts: { write: boolean; limit
     try {
       const reply = await run({
         system: SYSTEM, schema: SCHEMA, user: '<inbox_data>\n' + JSON.stringify({ items: batch.map(b => b.view) }).replaceAll('<', '\\u003c') + '\n</inbox_data>',
-        ...(config.slackInboxTriageModel === 'claude-haiku-5-5' ? { effort: 'low' as const } : {}),
+        model: config.itemSummaryModel, ...effortFor(config.itemSummaryModel),
       });
       if (reply.stopReason != null && reply.stopReason !== 'end_turn') throw new Error('model stopped early');
       type Raw = { id?: unknown; topic?: unknown; summary?: unknown; nextOwner?: unknown };
@@ -129,7 +130,7 @@ export async function summarizeOpenItems(run: Run, opts: { write: boolean; limit
         const again = batch.filter(b => long.some(a => a.id === b.item._id)).map(b => ({ ...b.view, tooLong: { summary: clean(long.find(a => a.id === b.item._id)!.summary), chars: clean(long.find(a => a.id === b.item._id)!.summary).length } }));
         try {
           const retry = await run({ system: SYSTEM, schema: SCHEMA, user: '<inbox_data>\n' + JSON.stringify({ items: again }).replaceAll('<', '\\u003c') + '\n</inbox_data>',
-            ...(config.slackInboxTriageModel === 'claude-haiku-5-5' ? { effort: 'low' as const } : {}) });
+            model: config.itemSummaryModel, ...effortFor(config.itemSummaryModel) });
           for (const [k, v] of accept(parse(retry.text))) answers.set(k, v);
         } catch (e) {
           if (/budget exhausted/.test(String(e))) exhausted = true;

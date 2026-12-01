@@ -16,7 +16,7 @@ const pr = (n: number, over: Partial<InboxGithubSource> = {}): InboxGithubSource
 const issue: InboxLinearSource = { kind: 'linear', id: 'lin', identifier: 'CORE-488', event: 'mention', detail: 'linked in Slack', permalink: 'x', label: 'CORE-488', stateType: 'started' };
 const item = (c: string, sources: InboxItemDoc['sources'], over: Partial<InboxItemDoc> = {}): InboxItemDoc => ({
   _id: id(c), title: 't', summary: 's', state: 'waiting', why: '', project: null, taskRef: null, sources, lastActivityTs: ts(1), closedAt: null, closedBy: null, ...over });
-type Fact = { state: string; isDraft?: boolean; merged?: boolean; title?: string } | null;
+type Fact = { state: string; isDraft?: boolean; merged?: boolean; title?: string; baseRefName?: string } | null;
 let batches: PollPr[][] = [];
 const runner = (facts: Record<string, Fact>, cost = 1) => __prPollTest.setRunner(async prs => {
   batches.push(prs);
@@ -57,10 +57,10 @@ test('one poll reads every open PR in ONE query, writes only changes, and signal
     item('a', [slack(REVIEW_CH), pr(1206, { prState: 'open' }), issue]),               // the DAR-528 shape: merged PR, Linear still started
     item('b', [slack(REVIEW_CH), pr(1206, { prState: 'open' }), pr(7, { prState: 'open' })]),
     item('c', [slack(REVIEW_CH), pr(8)]),                                              // never fetched before: no prState yet
-    item('d', [slack(REVIEW_CH), pr(9, { prState: 'merged', title: 'x' })]),           // already final: not polled, but the open item is closed
+    item('d', [slack(REVIEW_CH), pr(9, { prState: 'merged', title: 'x', base: 'main' })]), // already final (merged into main): not polled, but the open item is signalled
     item('e', [slack(REVIEW_CH), pr(10, { prState: 'open' })], { state: 'done', closedBy: 'owner' }), // done item: not polled
   ]);
-  runner({ 'api#1206': { state: 'MERGED', merged: true, title: 'Hotfix' }, 'api#7': { state: 'OPEN', title: 'Still open' }, 'api#8': { state: 'OPEN', isDraft: true, title: 'Draft one' } });
+  runner({ 'api#1206': { state: 'MERGED', merged: true, title: 'Hotfix', baseRefName: 'main' } as Fact, 'api#7': { state: 'OPEN', title: 'Still open' }, 'api#8': { state: 'OPEN', isDraft: true, title: 'Draft one' } });
   const stats = await pollPrStates();
   expect(batches).toHaveLength(1);
   expect(batches[0]!.map(p => p.number).sort((x, y) => x - y)).toEqual([7, 8, 1206]);
@@ -125,4 +125,48 @@ test('the poll timer is off at 0 and the interval is the configured one', async 
   const stop = startPrPoll(l => lines.push(l));
   stop();
   expect(lines).toHaveLength(1);
+});
+
+// DAR-540: stage->main releases rewrite commits, so compare reads DIVERGED; the content fallback and the null-not-false rule
+const MERGED_STAGE = { state: 'MERGED', merged: true, title: 'Fix', baseRefName: 'stage', mergedAt: '2026-11-06T20:24:54Z', mergeCommit: { oid: 'fca6be366549d149afdf80584e1c77a4ebabf4b5' } };
+const resetScan = () => { __prPollTest.setCompareRunner(null); __prPollTest.setScanRunner(null); };
+const inMainOf = async (c: string) => (await src(c))[0]!.inMain as boolean | null | undefined;
+
+test('DIVERGED compare falls back to main history: found stores true, signals the release once, and stops polling; AHEAD stays false', async () => {
+  await InboxItems.insertMany([item('a', [slack(REVIEW_CH), pr(2101, { prState: 'open' })]), item('b', [slack(REVIEW_CH), pr(2102, { prState: 'open' })])]);
+  runner({ 'api#2101': MERGED_STAGE as Fact, 'api#2102': MERGED_STAGE as Fact });
+  __prPollTest.setCompareRunner(async list => list.map((_, i) => (i === 0 ? 'DIVERGED' : 'AHEAD')));
+  const scanned: number[] = [];
+  __prPollTest.setScanRunner(async list => { scanned.push(...list.map(p => p.number)); return list.map(() => true); });
+  try {
+    await pollPrStates();
+    expect(await inMainOf('a')).toBe(true);
+    expect(await inMainOf('b')).toBe(false);
+    expect(scanned).toEqual([2101]);
+    expect((await InboxItems.findOne({ _id: id('a') }))!.pendingSignals!.some(x => x.text.includes('now in main'))).toBe(true);
+    batches = [];
+    await pollPrStates();
+    expect(batches[0]!.map(p => p.number)).toEqual([2102]);
+  } finally { resetScan(); }
+});
+
+test('DIVERGED with nothing found stores null (unknown), never false; scans are bounded and a gh failure leaves state unchanged', async () => {
+  await InboxItems.insertOne(item('a', [slack(REVIEW_CH), pr(2101, { prState: 'open' })]));
+  runner({ 'api#2101': MERGED_STAGE as Fact });
+  __prPollTest.setCompareRunner(async list => list.map(() => 'DIVERGED'));
+  let calls = 0;
+  __prPollTest.setScanRunner(async list => { calls++; return list.map(() => false); });
+  __prPollTest.setScanPolicy({ everyMs: 0, max: 2 });
+  try {
+    await pollPrStates();
+    expect(await inMainOf('a')).toBe(null);
+    await pollPrStates(); await pollPrStates(); await pollPrStates();
+    expect(calls).toBe(2);
+    expect(await inMainOf('a')).toBe(null);
+    // a failing compare changes nothing
+    __prPollTest.setCompareRunner(async () => { throw new Error('boom'); });
+    const stats = await pollPrStates();
+    expect(stats.error).toBe('boom');
+    expect(await inMainOf('a')).toBe(null);
+  } finally { resetScan(); }
 });

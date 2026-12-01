@@ -31,7 +31,11 @@ async function run(ids: string[], why: string) {
     if (!config.anthropicApiKey) return;
     // two model calls per matter at most (summary, decision), within the per-cycle cap
     const { countedModel } = triageCycle({ model: live.length * 2 });
-    await writeInbox(async () => { for (const itemId of live) await signalItem(itemId, 'event', why); });
+    // a merge or move changes what the matter is: an AI doneWhen is rewritten by this decision (Raj's own stays)
+    await writeInbox(async () => {
+      await InboxItems.updateMany({ _id: { $in: live }, doneWhenBy: { $ne: 'raj' } }, { $set: { doneWhenStale: true } });
+      for (const itemId of live) await signalItem(itemId, 'event', why);
+    });
     try { await summarizeOpenItems(countedModel, { write: true, force: true, ids: live }); } catch { /* old values stay */ }
     try { await decidePending(countedModel, { write: true, ids: live, calls: live.length }); } catch { /* signals stay queued */ }
   } finally {

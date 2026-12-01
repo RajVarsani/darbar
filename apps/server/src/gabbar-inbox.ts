@@ -74,7 +74,8 @@ export function recordGabbarItem(report: Report) {
         state: 'needs_routing', why: 'New report via Gabbar', project: null, taskRef: null,
         sources: [source], lastActivityTs: ts, closedAt: null, closedBy: null,
       };
-      await InboxItems.updateOne({ _id: id }, { $setOnInsert: doc }, { upsert: true });
+      const created = await InboxItems.updateOne({ _id: id }, { $setOnInsert: doc }, { upsert: true });
+      if (created.upsertedCount) await signalItem(id, 'event', `New matter opened via Gabbar: ${doc.title}`);
     }
     await syncMentionSources(id);
     return { id, joined: !!previous };

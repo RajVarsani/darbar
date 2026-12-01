@@ -28,6 +28,9 @@ export function headline(i: InboxItem, names: Record<string, string>) {
 // a done or archived item: its living summary and next owner froze when it closed, so neither is shown
 const closed = (i: InboxItem) => i.state === 'done' || viewOf(i) === 'done';
 
+// DAR-540: the matter's completion criterion, as written by the triage or by Raj
+export const doneWhenLine = (i: InboxItem) => (typeof i.doneWhen === 'string' ? i.doneWhen.trim() : '');
+
 export function whyLine(i: InboxItem, names: Record<string, string>) {
   // DAR-521: once summaryAt is set, `summary` is the living one-line status; before that, and once closed, the ask/closing line
   const living = !closed(i) && i.summaryAt && typeof i.summary === 'string' ? slackText(i.summary, names).trim() : '';

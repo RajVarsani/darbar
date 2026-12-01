@@ -45,7 +45,9 @@ Return groups that partition every 1-based newMessages index exactly once. Group
 - settle requires evidence resolving the specific existing item and sets state done. Raj's answers count; a reaction alone or a promise to act later does not. Never settle while the latest human message that is not Raj's asks him something, asks for an update ("keep me updated") or awaits his follow-up. Terminal PR evidence only resolves review of that PR.
 - noise covers unrelated, automated, social and FYI messages. Set itemId, state, project and taskRef to null for noise.
 A DM request is usually directed at Raj. In a channel use addressee, context and owner mentions. Gabbar can relay Raj's action; automated acknowledgements do not settle.
-Use waiting when the next step is with someone Raj asked, including when Raj hands the thread off by tagging someone. Use with_orchestrator only when an open task exactly covers the obligation; set taskRef to its exact shortId and project to its prefix. Otherwise taskRef must be null. Set project to an exact prefix only when confident in routing. Use needs_routing for work with unclear ownership, and needs_you for action Raj still owes. Set itemId to null for new. Use a short why for the UI.`;
+Use waiting when the next step is with someone Raj asked, including when Raj hands the thread off by tagging someone.
+Raj's own outgoing ask is an obligation too: when he shares a PR or Linear link for someone to review, or asks someone for something, and no open item covers it, use new with state waiting.
+A closed item (recentClosedItems) takes a message only when it plainly continues that item's deliverable. A new ask, or a PR or Linear link the closed item does not hold, that arrives after it closed is new, never a join: a manual close must not swallow later asks. This matters most in a DM stream, where one conversation carries many unrelated asks. Use with_orchestrator only when an open task exactly covers the obligation; set taskRef to its exact shortId and project to its prefix. Otherwise taskRef must be null. Set project to an exact prefix only when confident in routing. Use needs_routing for work with unclear ownership, and needs_you for action Raj still owes. Set itemId to null for new. Use a short why for the UI.`;
 
 type ContextItem = Pick<InboxItemDoc, '_id' | 'title' | 'summary' | 'state' | 'sources' | 'project' | 'taskRef'>;
 type ContextTask = { shortId: string; prefix: string; title: string };
@@ -67,7 +69,9 @@ function startsObligation(message: SlackInboxMessage, owner: string) {
   const text = message.text.replace(/<@[A-Z0-9]+>/gi, '').trim();
   if (acknowledgement.test(text) || followUp.test(text) || roleOf(message, owner) === 'app') return false;
   if (handedOff(message, owner) || reviewPrs({ messages: [message], messageCount: 1 }, owner).length) return true;
-  if (message.via || roleOf(message, owner) === 'owner') return false;
+  if (message.via === 'gabbar') return false;
+  // DAR-540: Raj's own outgoing ask counts: a PR or Linear link he shares, or a request he makes of someone
+  if ((message.via === 'raj' || roleOf(message, owner) === 'owner') && (prLinks([text]).length || /linear\.app\/[^/\s]+\/issue\//i.test(text))) return true;
   return /\?|\b(?:please|pls|can (?:we|you)|could (?:we|you)|would you|need(?:s)? (?:you|your|to)|need a hand|requesting)\b/i.test(text) ||
     /^(?:send|check|investigate|fix|update|confirm|share|look at|help|review|approve|decide|request)\b/i.test(text);
 }
@@ -230,8 +234,10 @@ async function applyToItem(group: InboxItemTriagePlan['groups'][number], previou
       state, why, project, taskRef, sources: [source], lastActivityTs: source.toTs,
       closedAt: state === 'done' ? new Date() : null, closedBy: state === 'done' ? 'triage' : null,
     };
-    await InboxItems.updateOne({ _id: id }, { $setOnInsert: doc }, { upsert: true });
+    const created = await InboxItems.updateOne({ _id: id }, { $setOnInsert: doc }, { upsert: true });
     await syncMentionSources(id);
+    // DAR-540: a new matter goes to the decision, which writes its doneWhen and who raised it
+    if (created.upsertedCount) await signalItem(id, 'event', `New matter opened: ${doc.title}`);
   }
   if (open && confident && project && !taskRef && !previous?.manualRouting) {
     await handoffItem(id, project);
@@ -503,6 +509,7 @@ export function triageItemSource(source: import('@darbar/core').InboxGithubSourc
       await InboxItems.insertOne({ _id: itemKey('event', source.id), title: source.label,
         summary: source.label, state: 'with_orchestrator', why: 'Linked to ' + (route.taskRef ?? route.project),
         ...route, sources: [source], lastActivityTs, closedAt: null, closedBy: null });
+      await signalItem(itemKey('event', source.id), 'event', `New matter opened: ${source.label}`);
     }
   });
 }

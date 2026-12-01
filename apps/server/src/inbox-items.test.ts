@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeEach, expect, test } from 'bun:test';
-import { api, project, req, reset, task, teardown } from './test-harness';
+import { api, project, req, reset, task, teardown, deskReq } from './test-harness';
 import { config, Events, Feedback, InboxItems, SlackInboxMeta, SlackThreads, Tasks } from '@darbar/core';
 import type { InboxItemDoc, SlackInboxMessage, SlackThreadDoc } from '@darbar/core';
 import { itemTriagePass } from './inbox-item-triage';
@@ -32,14 +32,14 @@ type Prompt = {
 };
 
 // DAR-534: the central item decision answers through `decideWith` (default keep); grouping answers through `run`
-type DecideItem = { id: string; messages: { speaker: string; text: string }[]; signals: { kind: string }[] };
+type DecideItem = { id: string; originalAsk: { speaker: string; text: string } | null; recent: { speaker: string; text: string }[]; signals: { kind: string }[] };
 let decideWith: (item: DecideItem) => { action: string; openAsk: boolean; reason: string; nextOwner: string } =
   () => ({ action: 'keep', openAsk: false, reason: 'Nothing changed', nextOwner: 'raj' });
 function model(run: (data: Prompt) => unknown[]) {
   __triageTest.setModel(async ({ system, user }) => {
     if (system.startsWith('You are the one triage')) {
       const items = JSON.parse(user.split('\n')[1]!).items as DecideItem[];
-      return { text: JSON.stringify({ items: items.map(i => ({ id: i.id, owedAsk: null, ...decideWith(i) })) }), inputTokens: 1, outputTokens: 1 };
+      return { text: JSON.stringify({ items: items.map(i => ({ id: i.id, owedAsk: null, doneWhen: null, raisedBy: 'teammate', doneWhenCheck: 'No done-when given', ...decideWith(i) })) }), inputTokens: 1, outputTokens: 1 };
     }
     if (!system.includes('join is the default')) return { text: '{"items":[]}', inputTokens: 1, outputTokens: 1 };
     expect(user.split('\n')).toHaveLength(3);
@@ -97,8 +97,8 @@ test('startup migrates every legacy ticket once with source links, route and man
 
   await prepareSlackInbox();
   const [closed, reopened, waiting] = await getItems();
-  expect(closed).toMatchObject({
-    title: 'Send the export', state: 'done', closedBy: 'owner', project: 'OPS', taskRef: 'OPS-17', closedAt, closedAtTs: ts(1),
+  expect(closed).toMatchObject({ // DAR-540: a migrated close is 'migration', never a Desk click
+    title: 'Send the export', state: 'done', closedBy: 'migration', project: 'OPS', taskRef: 'OPS-17', closedAt, closedAtTs: ts(1),
     sources: [{ kind: 'slack', conversationId: dmDoc._id, threadTs: null, fromTs: ts(1), toTs: ts(1), permalink: `https://app.slack.com/archives/${dm}/p${ts(1).replace('.', '')}` }],
   });
   expect(reopened).toMatchObject({ state: 'needs_you', reopenedAtTs: ts(2), why: 'You reopened it' });
@@ -207,7 +207,7 @@ test('a terminal PR is a signal: the decision closes the cross-conversation revi
   const signalled: string[] = [];
   decideWith = item => {
     signalled.push(item.id);
-    return item.messages.some(m => m.text.startsWith('Please deploy'))
+    return [item.originalAsk!, ...item.recent].some(m => m.text.startsWith('Please deploy'))
       ? { action: 'keep', openAsk: true, reason: 'The deploy ask is still open', nextOwner: 'raj' }
       : { action: 'done', openAsk: false, reason: 'PR #66 merged; the review is done', nextOwner: 'none' };
   };
@@ -223,7 +223,7 @@ test('marking done and updating routing together fails atomically', async () => 
   await thread([inbound(1, 'Please send the export')]);
   await prepareSlackInbox();
   const [item] = await getItems();
-  expect((await req('PATCH', path(item!._id), { done: 'true', project: p.prefix })).status).toBe(400);
+  expect((await deskReq('PATCH', path(item!._id), { done: 'true', project: p.prefix })).status).toBe(400);
   expect(await InboxItems.findOne({ _id: item!._id })).toMatchObject({ state: 'needs_you', project: null });
 });
 
@@ -304,7 +304,7 @@ test('an owner reaction on the newest reply is a signal the decision reads; a De
   expect(done).toMatchObject({ state: 'done', why: 'You sent the export', closedBy: 'triage', lastActivityTs: ts(2) });
   expect(calls).toBe(0);
 
-  expect((await req('PATCH', path(done!._id), { done: 'false' })).status).toBe(200);
+  expect((await deskReq('PATCH', path(done!._id), { done: 'false' })).status).toBe(200);
   // another signal after the Desk reopen (the same reaction is raised once): the model says done, the manual reopen stands
   await InboxItems.updateOne({ _id: done!._id }, { $push: { pendingSignals: { kind: 'reaction', text: 'You reacted :white_check_mark:', at: new Date(0) } } });
   await itemTriagePass(owner, '0');
@@ -436,10 +436,17 @@ test('item PATCH supports undo and manual task links', async () => {
   const endpoint = path(item!._id);
   const link = await req('PATCH', endpoint, { project: p.prefix, taskRef: linked.shortId });
   expect(link.body).toMatchObject({ state: 'with_orchestrator', project: p.prefix, taskRef: linked.shortId });
-  expect((await req('PATCH', endpoint, { done: 'true', expectedLastTs: ts(2) })).status).toBe(409);
-  const done = await req<{ undoToken: string }>('PATCH', endpoint, { done: 'true', expectedLastTs: ts(1) });
+  expect((await deskReq('PATCH', endpoint, { done: 'true', expectedLastTs: ts(2) })).status).toBe(409);
+  // DAR-540: the same request from a script or agent (no Desk intent) changes nothing and becomes a signal for the decision
+  const scripted = await req('PATCH', endpoint, { done: 'true', expectedLastTs: ts(1), reason: 'bulk sweep' });
+  expect(scripted.status).toBe(202);
+  expect(await InboxItems.findOne({ _id: item!._id })).toMatchObject({ state: 'with_orchestrator', closedBy: null });
+  expect((await InboxItems.findOne({ _id: item!._id }))!.pendingSignals!.at(-1)!.text).toContain('asked to close it: bulk sweep');
+  expect((await req('POST', endpoint + '/settle', { outcome: 'resolved' })).status).toBe(202);
+  expect((await InboxItems.findOne({ _id: item!._id }))!.state).toBe('with_orchestrator');
+  const done = await deskReq<{ undoToken: string }>('PATCH', endpoint, { done: 'true', expectedLastTs: ts(1) });
   expect(done.body).toMatchObject({ state: 'done', closedBy: 'owner' });
-  expect((await req('PATCH', endpoint, { undoToken: done.body.undoToken })).body).toMatchObject({ state: 'with_orchestrator', closedBy: null });
+  expect((await deskReq('PATCH', endpoint, { undoToken: done.body.undoToken })).body).toMatchObject({ state: 'with_orchestrator', closedBy: null });
 
 });
 
@@ -596,7 +603,7 @@ test('a matching Slack reply draft cannot be sent by the server', async () => {
     const endpoint = path(item!._id);
     const text = 'Which export format did you use?';
     const sourceId = item!.sources[0]!.id;
-    expect(await req('POST', endpoint + '/settle', { outcome: 'needs_clarification', sourceId, text })).toMatchObject({ status: 200 });
+    expect(await deskReq('POST', endpoint + '/settle', { outcome: 'needs_clarification', sourceId, text })).toMatchObject({ status: 200 });
     expect(posts).toHaveLength(0);
     expect((await req('GET', '/inbox/items?view=panel')).body).toMatchObject({
       items: [{ replyDraft: { text, sourceId }, state: 'needs_you' }],
@@ -658,16 +665,16 @@ test('task status echoes and transitions preserve owner closure, undo and clarif
   const endpoint = path(item!._id);
   const sent = await req('POST', endpoint + '/send', { project: p.prefix });
   const taskEndpoint = '/tasks/' + sent.body.taskRef;
-  const done = await req('PATCH', endpoint, { done: 'true' });
+  const done = await deskReq('PATCH', endpoint, { done: 'true' });
   for (const status of ['todo', 'in_progress']) {
     await req('PATCH', taskEndpoint, { status });
     expect(await getInboxItem(item!._id)).toMatchObject({ state: 'done', closedBy: 'owner', closedAt: new Date(String(done.body.closedAt)) });
   }
-  expect((await req('PATCH', endpoint, { undoToken: done.body.undoToken })).status).toBe(200);
-  await req('PATCH', endpoint, { done: 'false' });
+  expect((await deskReq('PATCH', endpoint, { undoToken: done.body.undoToken })).status).toBe(200);
+  await deskReq('PATCH', endpoint, { done: 'false' });
   await req('PATCH', taskEndpoint, { status: 'in_progress' });
   expect(await getInboxItem(item!._id)).toMatchObject({ state: 'needs_you', why: 'You reopened it' });
-  await req('POST', endpoint + '/settle', { outcome: 'needs_clarification', text: 'Which format?' });
+  await deskReq('POST', endpoint + '/settle', { outcome: 'needs_clarification', text: 'Which format?' });
   for (const status of ['in_progress', 'done']) {
     await req('PATCH', taskEndpoint, { status });
     expect(await getInboxItem(item!._id)).toMatchObject({ state: 'needs_you', why: 'Clarification reply ready to send' });
@@ -675,7 +682,7 @@ test('task status echoes and transitions preserve owner closure, undo and clarif
   await InboxItems.updateOne({ _id: item!._id }, { $set: { state: 'waiting', why: 'Waiting for clarification' } });
   await req('PATCH', taskEndpoint, { status: 'cancelled' });
   expect(await getInboxItem(item!._id)).toMatchObject({ state: 'waiting', why: 'Waiting for clarification' });
-  await req('POST', endpoint + '/settle', { outcome: 'resolved' });
+  await deskReq('POST', endpoint + '/settle', { outcome: 'resolved' });
   expect(await getInboxItem(item!._id)).toMatchObject({ state: 'done', closedBy: 'owner' });
 });
 
