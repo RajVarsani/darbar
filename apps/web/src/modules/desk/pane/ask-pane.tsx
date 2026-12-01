@@ -4,7 +4,7 @@ import { motion } from 'motion/react';
 import { useState } from 'react';
 import type { DeskAsk } from '../../../lib/api/types';
 import { STATUS_LABEL } from '../../../lib/format/labels';
-import { safeHttp } from '../../../lib/format/slack-text';
+import { openT3, t3Deeplink } from '../../../lib/format/t3-link';
 import { ago, isoSeconds } from '../../../lib/format/time';
 import { rise } from '../../../lib/motion/spec';
 import { Button, IconButton } from '../../../ui/button/button';
@@ -20,7 +20,7 @@ export function AskPane({ ask, onBack }: { ask: DeskAsk; onBack: () => void }) {
   const actions = useItemActions();
   const { busy, note, run } = useSubmit();
   const [answer, setAnswer] = useState('');
-  const t3 = safeHttp(ask.t3Link);
+  const t3 = t3Deeplink(ask.t3Link);
   // the reload drops this ask and unmounts the pane, so the result goes to the shell toast
   const send = (text: string) => run(async () => {
     const r = await actions.answer(ask.taskRef, text);
@@ -32,7 +32,7 @@ export function AskPane({ ask, onBack }: { ask: DeskAsk; onBack: () => void }) {
         <IconButton className={styles.back} size={34} label="Back to list" onPress={onBack}><ArrowLeft /></IconButton>
         <div className={styles.actions} />
         <div className={styles.links}>
-          {t3 ? <Button tone="ghost" size="sm" icon={<TerminalWindow />} hint="T" onPress={() => window.open(t3, '_blank', 'noopener,noreferrer')}>T3</Button> : null}
+          {t3 ? <Button tone="ghost" size="sm" icon={<TerminalWindow />} hint="T" onPress={() => openT3(t3)}>T3</Button> : null}
         </div>
       </div>
       <motion.div key={ask.id} className={styles.body} initial={BODY.initial} animate={BODY.animate} transition={BODY.transition}>

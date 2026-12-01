@@ -107,6 +107,7 @@ export interface Orchestrator {
   t3Link?: string | null;
   t3ThreadId?: string | null;
   linearUrl?: string | null;
+  boardUrl?: string | null;
   archivedAt?: string | null;
   createdAt: string;
   rank?: number;

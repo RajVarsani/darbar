@@ -4,12 +4,12 @@
 .top > :last-child { grid-column: 3; border-color: transparent; color: var(--text-tertiary); }
 .group { margin: var(--space-6) var(--space-4) var(--space-2); font: var(--text-label); font-size: var(--size-12); color: var(--text-tertiary); }
 .list { list-style: none; margin: 0; padding: 0; display: grid; align-content: start; gap: 1px; overflow: auto; min-height: 0; scrollbar-width: none; }
-.item { position: relative; isolation: isolate; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-4); min-height: 34px; padding: var(--space-3) var(--space-4); border-radius: 10px; color: var(--text-secondary); font: var(--text-label); font-size: var(--size-14); text-decoration: none; }
-.item:hover { background: var(--bg-hover); color: var(--text-primary); }
-.item[data-active] { color: var(--text-primary); }
+.rail .item { position: relative; isolation: isolate; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-4); inline-size: 100%; height: auto; min-height: 34px; box-sizing: border-box; padding: var(--space-3) var(--space-4); border-radius: 10px; color: var(--text-secondary); font: var(--text-label); font-size: var(--size-14); text-decoration: none; }
+.rail .item:hover { background: var(--bg-hover); color: var(--text-primary); }
+.rail .item[data-active] { color: var(--text-primary); }
 .label { min-width: 0; }
-.agent { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; gap: var(--space-3); min-width: 0; }
-.prefix { font: var(--text-id); color: var(--text-primary); }
+.agent { display: grid; grid-template-columns: 6ch minmax(0, 1fr); align-items: baseline; gap: var(--space-3); min-width: 0; }
+.prefix { min-width: 0; font: var(--text-id); color: var(--text-primary); }
 .now { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-tertiary); }
-.item[data-active] .now { color: var(--text-secondary); }
+.rail .item[data-active] .now { color: var(--text-secondary); }
 .ask { width: 7px; height: 7px; border-radius: var(--radius-round); background: var(--tone-warn); }

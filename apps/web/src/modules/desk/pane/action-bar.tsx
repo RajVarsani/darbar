@@ -21,6 +21,7 @@ type Props = {
   canGroup: boolean;
 };
 
+import { openT3 } from '../../../lib/format/t3-link';
 const open = (href: string | null) => { if (href) window.open(href, '_blank', 'noopener,noreferrer'); };
 
 // one row of actions, each with its key
@@ -39,7 +40,7 @@ export function ActionBar(p: Props) {
       </div>
       <div className={styles.links}>
         {p.source ? <Button tone="ghost" icon={<ArrowSquareOut />} hint="O" onPress={() => open(p.source)}>Source</Button> : null}
-        {p.t3 ? <Button tone="ghost" icon={<TerminalWindow />} hint="T" onPress={() => open(p.t3)}>T3</Button> : null}
+        {p.t3 ? <Button tone="ghost" icon={<TerminalWindow />} hint="T" onPress={() => openT3(p.t3)}>T3</Button> : null}
         {p.canGroup ? (
           <Dropdown>
             <IconButton label="More" size={32}><DotsThree weight="bold" /></IconButton>

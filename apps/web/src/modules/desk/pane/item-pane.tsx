@@ -2,6 +2,7 @@ import { ArrowUpRight } from '@phosphor-icons/react';
 import { AnimatePresence, motion } from 'motion/react';
 import type { InboxItem, OrchestratorRef, Task } from '../../../lib/api/types';
 import { safeHttp, slackLink, slackText } from '../../../lib/format/slack-text';
+import { t3Deeplink } from '../../../lib/format/t3-link';
 import { ago, slackSeconds } from '../../../lib/format/time';
 import { rise } from '../../../lib/motion/spec';
 import { Chip } from '../../../ui/chip/chip';
@@ -51,7 +52,7 @@ export function ItemPane(p: Props) {
         canSend={!item.taskRef && !done}
         canWait={'turn' in item && !done}
         source={sourceHref(item)}
-        t3={safeHttp(p.task?.t3Link)}
+        t3={t3Deeplink(p.task?.t3Link)}
         onDone={p.onDone}
         onBack={p.onBack}
         canGroup={p.allItems.length > 1}

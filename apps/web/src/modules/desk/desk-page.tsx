@@ -4,7 +4,7 @@ import { errorText } from '../../lib/api/client';
 import { useHotkeys } from '../../lib/keys/use-hotkeys';
 import { useInbox } from '../../lib/queries/use-inbox';
 import { useOpenTasks } from '../../lib/queries/use-orchestrators';
-import { safeHttp } from '../../lib/format/slack-text';
+import { openT3, t3Deeplink } from '../../lib/format/t3-link';
 import { EmptyState } from '../../ui/empty-state/empty-state';
 import { SkeletonRows } from '../../ui/skeleton/skeleton';
 import type { ComposerMode } from './composer/composer';
@@ -117,7 +117,7 @@ export function DeskPage() {
     e: () => void toggleDone(),
     z: takeUndo,
     o: () => openUrl(item ? sourceHref(item) : null),
-    t: () => openUrl(safeHttp(task?.t3Link ?? ask?.t3Link)),
+    t: () => openT3(t3Deeplink(task?.t3Link ?? ask?.t3Link)),
     '/': () => searchRef.current?.focus(),
     escape: () => {
       if (mode) setMode(null);
