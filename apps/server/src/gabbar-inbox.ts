@@ -15,11 +15,15 @@ type Report = {
 };
 
 const active = { mergedInto: { $exists: false } } as const;
-export async function gabbarThreadItem(channel: string, threadTs: string) {
+// DAR-529: a thread can live on several items (a copied source); open ones first
+async function gabbarThreadItems(channel: string, threadTs: string) {
   const owners = await InboxItems.find({
     ...active, sources: { $elemMatch: { kind: 'slack', channel, threadTs } },
   }).sort({ lastActivityTs: -1 }).toArray();
-  return owners.find(i => i.state !== 'done') ?? owners[0] ?? null;
+  return [...owners.filter(i => i.state !== 'done'), ...owners.filter(i => i.state === 'done')];
+}
+export async function gabbarThreadItem(channel: string, threadTs: string) {
+  return (await gabbarThreadItems(channel, threadTs))[0] ?? null;
 }
 
 export function recordGabbarItem(report: Report) {
@@ -38,29 +42,36 @@ export function recordGabbarItem(report: Report) {
       permalink: '', label: 'Gabbar intake', participantIds: [senderId],
     };
     source.permalink = slackMessageLink(source, ts);
-    const existing = await InboxItems.findOne({
+    const existing = await InboxItems.find({
       ...active, sources: { $elemMatch: { kind: 'slack', channel, messageTs: ts } },
-    });
-    if (existing) {
-      if (attachments.length) await joinSource(existing._id, source);
-      await syncMentionSources(existing._id);
-      return { id: existing._id, joined: true };
+    }).toArray();
+    if (existing.length) {
+      for (const e of existing) {
+        if (attachments.length) await joinSource(e._id, source);
+        await syncMentionSources(e._id);
+      }
+      return { id: existing[0]!._id, joined: true };
     }
     // DAR-497: a top-level message can be the root of a thread an item already owns; a DM stream has no thread
     const dm = channelType === 'im' || channelType === 'mpim';
-    const previous = report.threadTs || !dm ? await gabbarThreadItem(channel, threadTs) : null;
+    const owners = report.threadTs || !dm ? await gabbarThreadItems(channel, threadTs) : [];
+    const previous = owners[0] ?? null;
     const id = previous?._id ?? itemKey('gabbar-item', channel, ts);
     if (previous) {
-      const newer = Number(ts) > Number(previous.lastActivityTs);
-      const reopen = newer && (previous.state === 'done' || previous.state === 'waiting');
-      await joinSource(id, source, newer ? {
-        set: {
-          lastActivityTs: ts,
-          ...(reopen ? { state: previous.taskRef ? 'needs_you' : 'needs_routing', why: 'New reply via Gabbar',
-            closedAt: null, closedBy: null, closedAtTs: null } : {}),
-        }, unset: { undo: '' },
-      } : {});
-      await releaseWaiting(id, [message]);
+      // the message joins every item that holds the thread, each under the same reopen rule
+      for (const owner of owners) {
+        const newer = Number(ts) > Number(owner.lastActivityTs);
+        const reopen = newer && (owner.state === 'done' || owner.state === 'waiting');
+        await joinSource(owner._id, source, newer ? {
+          set: {
+            lastActivityTs: ts,
+            ...(reopen ? { state: owner.taskRef ? 'needs_you' : 'needs_routing', why: 'New reply via Gabbar',
+              closedAt: null, closedBy: null, closedAtTs: null } : {}),
+          }, unset: { undo: '' },
+        } : {});
+        await releaseWaiting(owner._id, [message]);
+        if (owner._id !== id) await syncMentionSources(owner._id);
+      }
     } else {
       const summary = report.summary || text || 'Attachment via Gabbar';
       const doc: InboxItemDoc = {

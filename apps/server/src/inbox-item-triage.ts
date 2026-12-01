@@ -1,7 +1,7 @@
 import { config, InboxItems, INBOX_ITEM_STATES, Projects, SlackInboxCursors, SlackThreads, Tasks } from '@darbar/core';
 import type { InboxItemDoc, InboxItemState, InboxItemTriagePlan, InboxSlackSource, SlackInboxMessage, SlackThreadDoc } from '@darbar/core';
-import { finishInboxMoves, itemKey, joinSource, releaseWaiting, retainInboxMessages, slackSource, syncMentionSources, writeInbox } from './inbox-items';
-import { isGabbarReceipt } from './item-sources';
+import { finishInboxMoves, itemKey, joinSource, releaseWaiting, retainInboxMessages, slackSource, syncMentionSources, threadOwners, writeInbox } from './inbox-items';
+import { holdsSourceId, isGabbarReceipt } from './item-sources';
 import { cleanTitle, titleOpenItems } from './item-titles';
 import { closeOwnerSweep, summarizeOpenItems } from './item-summaries';
 import { closeFinishedItems, refreshLinearSources } from './item-autoclose';
@@ -183,66 +183,74 @@ async function checkpoint(t: SlackThreadDoc, value: NonNullable<SlackThreadDoc['
 export const isDmStream = (conversationId: string) => conversationId.endsWith(':dm');
 /** DAR-497: the item that owns a Slack thread, open before closed, newest first. A DM stream is not a thread. */
 export async function threadOwner(source: Pick<InboxSlackSource, 'conversationId'>) {
-  if (isDmStream(source.conversationId)) return null;
-  const owners = await InboxItems.find({ ...active, 'sources.conversationId': source.conversationId }).toArray();
-  owners.sort((x, y) => Number(x.state === 'done') - Number(y.state === 'done') || Number(y.lastActivityTs) - Number(x.lastActivityTs));
-  return owners[0] ?? null;
+  return (await threadOwners(source.conversationId))[0] ?? null;
+}
+
+/** One group of fresh messages applied to one item: the existing join, reopen and routing rules. `previous` null creates the item. */
+async function applyToItem(group: InboxItemTriagePlan['groups'][number], previous: InboxItemDoc | null, confident: boolean) {
+  const { source } = group;
+  const project = previous?.taskRef || previous?.manualRouting ? previous.project
+    : confident ? group.project : null;
+  const taskRef = previous?.taskRef ?? (confident && !previous?.manualRouting ? group.taskRef : null);
+  let state = group.state;
+  let why = group.why;
+  if (state !== 'done' && group.handoff) state = 'waiting';
+  if (state === 'needs_you' || state === 'needs_routing' || state === 'with_orchestrator') {
+    if (previous?.taskRef) {
+      state = previous.state === 'done' ? 'needs_you' : previous.state;
+      if (previous.state !== 'done') why = previous.why;
+    } else {
+      state = taskRef ? 'with_orchestrator' : project ? 'needs_you' : 'needs_routing';
+    }
+  }
+  const newer = !previous || Number(source.toTs) >= Number(previous.lastActivityTs);
+  const olderManual = previous && Math.max(Number(previous.closedAtTs ?? 0), Number(previous.reopenedAtTs ?? 0)) >= Number(source.toTs);
+  const set: Partial<InboxItemDoc> = newer && !olderManual ? {
+    state, why, project, taskRef, closedAt: state === 'done' ? new Date() : null,
+    closedBy: state === 'done' ? 'owner' : null, closedAtTs: null, reopenedAtTs: null,
+  } : {};
+  const id = previous?._id ?? itemKey('slack', source.id);
+  if (previous) {
+    await joinSource(id, source, newer ? { set: { ...set, lastActivityTs: source.toTs }, unset: { undo: '' } } : {});
+    await releaseWaiting(id, source.sourceMessages ?? []);
+  } else {
+    const doc: InboxItemDoc = {
+      _id: id, title: cleanTitle(group.title) || 'Slack item', ...(cleanTitle(group.title) ? { titled: true } : {}), summary: group.summary ?? group.why,
+      state, why, project, taskRef, sources: [source], lastActivityTs: source.toTs,
+      closedAt: state === 'done' ? new Date() : null, closedBy: state === 'done' ? 'owner' : null,
+    };
+    await InboxItems.updateOne({ _id: id }, { $setOnInsert: doc }, { upsert: true });
+  }
+  await syncMentionSources(id);
+  if (newer && !olderManual && state === 'needs_you' && confident && project && !taskRef && !previous?.manualRouting) {
+    await handoffItem(id, project);
+  }
 }
 
 async function applyPlan(t: SlackThreadDoc, plan: InboxItemTriagePlan) {
   for (const group of plan.groups) {
     const { source } = group;
-    const confident = group.canAutoRoute && group.state !== 'needs_routing';
-    const replay = await InboxItems.findOne({ ...active, $or: [{ 'sources.id': source.id }, { 'sources.absorbedIds': source.id }] });
-    if (replay) {
-      if (confident && group.project && !replay.taskRef && replay.state === 'needs_you' && !replay.manualRouting) {
-        await handoffItem(replay._id, group.project);
-      }
+    const confident = !!group.canAutoRoute && group.state !== 'needs_routing';
+    const replayHandoff = async (item: InboxItemDoc) => {
+      if (confident && group.project && !item.taskRef && item.state === 'needs_you' && !item.manualRouting) await handoffItem(item._id, group.project);
+    };
+    // DAR-497 and DAR-529: a thread already held by items joins every one of them, whatever the model chose (a settle of another item excepted).
+    // A copied source puts one thread on several items; each gets the message under the same join and reopen rules.
+    const owners = group.state === 'done' && group.itemId ? [] : await threadOwners(source.conversationId);
+    if (owners.length) {
+      const todo = owners.filter(o => !holdsSourceId(o.sources, source.id));
+      if (!todo.length) { for (const o of owners) await replayHandoff(o); continue; }
+      for (const o of todo) await applyToItem(group, o, confident);
       continue;
     }
-    // DAR-497: a thread already owned by an item joins that item whatever the model chose (a settle of another item excepted)
-    let previous = (group.state === 'done' && group.itemId ? null : await threadOwner(source))
-      ?? (group.itemId ? await InboxItems.findOne({ _id: group.itemId }) : null)
+    const replay = await InboxItems.findOne({ ...active, $or: [{ 'sources.id': source.id }, { 'sources.absorbedIds': source.id }] });
+    if (replay) { await replayHandoff(replay); continue; }
+    let previous = (group.itemId ? await InboxItems.findOne({ _id: group.itemId }) : null)
       ?? await InboxItems.findOne({ ...active, sources: { $elemMatch: {
         channel: source.channel, $or: [{ 'gabbarMessage.ts': { $in: source.messageTs ?? [] } }, { intakeTs: { $in: source.messageTs ?? [] } }],
       } } });
     while (previous?.mergedInto) previous = await InboxItems.findOne({ _id: previous.mergedInto });
-    const project = previous?.taskRef || previous?.manualRouting ? previous.project
-      : confident ? group.project : null;
-    const taskRef = previous?.taskRef ?? (confident && !previous?.manualRouting ? group.taskRef : null);
-    let state = group.state;
-    let why = group.why;
-    if (state !== 'done' && group.handoff) state = 'waiting';
-    if (state === 'needs_you' || state === 'needs_routing' || state === 'with_orchestrator') {
-      if (previous?.taskRef) {
-        state = previous.state === 'done' ? 'needs_you' : previous.state;
-        if (previous.state !== 'done') why = previous.why;
-      } else {
-        state = taskRef ? 'with_orchestrator' : project ? 'needs_you' : 'needs_routing';
-      }
-    }
-    const newer = !previous || Number(source.toTs) >= Number(previous.lastActivityTs);
-    const olderManual = previous && Math.max(Number(previous.closedAtTs ?? 0), Number(previous.reopenedAtTs ?? 0)) >= Number(source.toTs);
-    const set: Partial<InboxItemDoc> = newer && !olderManual ? {
-      state, why, project, taskRef, closedAt: state === 'done' ? new Date() : null,
-      closedBy: state === 'done' ? 'owner' : null, closedAtTs: null, reopenedAtTs: null,
-    } : {};
-    const id = previous?._id ?? itemKey('slack', source.id);
-    if (previous) {
-      await joinSource(id, source, newer ? { set: { ...set, lastActivityTs: source.toTs }, unset: { undo: '' } } : {});
-      await releaseWaiting(id, source.sourceMessages ?? []);
-    } else {
-      const doc: InboxItemDoc = {
-        _id: id, title: cleanTitle(group.title) || 'Slack item', ...(cleanTitle(group.title) ? { titled: true } : {}), summary: group.summary ?? group.why,
-        state, why, project, taskRef, sources: [source], lastActivityTs: source.toTs,
-        closedAt: state === 'done' ? new Date() : null, closedBy: state === 'done' ? 'owner' : null,
-      };
-      await InboxItems.updateOne({ _id: id }, { $setOnInsert: doc }, { upsert: true });
-    }
-    await syncMentionSources(id);
-    if (newer && !olderManual && state === 'needs_you' && confident && project && !taskRef && !previous?.manualRouting) {
-      await handoffItem(id, project);
-    }
+    await applyToItem(group, previous, confident);
   }
   await SlackThreads.updateOne({ _id: t._id, 'itemTriage.pending.through': plan.through }, {
     $set: {

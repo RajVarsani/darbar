@@ -5,7 +5,7 @@ import type { InboxItemDoc, InboxItemSource, InboxSlackSource, SlackInboxMessage
 
 import { reviewPrs, validTriage } from './slack-triage';
 import { itemTurn, waitingReleased } from './desk-turn';
-import { addSource, collapseItemSources, isGabbarReceipt, mentionSources } from './item-sources';
+import { addSource, collapseItemSources, isGabbarReceipt, mentionSources, sourceKey } from './item-sources';
 import { MENTION_CHANNEL, MENTION_USER, resolveDirectory } from './slack-directory';
 import type { DirChannel, DirUser } from './slack-directory';
 
@@ -97,6 +97,72 @@ export async function joinSource(id: string, source: InboxItemSource, update: So
     ...(update.max ? { $max: update.max } : {}),
   });
   return true;
+}
+
+/**
+ * DAR-529: every open or closed item that holds a Slack thread, open ones first, newest first. A copied source lets one thread live on
+ * several items, so a message in it joins them all. A DM stream is not a thread and has no owners.
+ */
+export async function threadOwners(conversationId: string) {
+  if (conversationId.endsWith(':dm')) return [];
+  const owners = await InboxItems.find({ ...activeItem, 'sources.conversationId': conversationId }).toArray();
+  return owners.sort((x, y) => Number(x.state === 'done') - Number(y.state === 'done') || Number(y.lastActivityTs) - Number(x.lastActivityTs));
+}
+
+/**
+ * DAR-529: move a source from one item to another, or copy it (the thread then lives on both). The source folds into the target's source
+ * for the same key. A move never takes an item's last source. Returns the id the source has on the target.
+ */
+export function transferSource(fromRef: string, sourceId: string, targetRef: string, mode: 'move' | 'copy') {
+  return writeInbox(async () => {
+    await finishInboxMoves();
+    const from = await findInboxItem(fromRef);
+    const to = await findInboxItem(targetRef);
+    if (!from || from.mergedInto || !to || to.mergedInto) return missing;
+    if (from._id === to._id) return { status: 400 as const, error: 'Choose another item' };
+    const source = from.sources.find(s => s.id === sourceId || ('absorbedIds' in s && !!s.absorbedIds?.includes(sourceId)));
+    if (!source) return { status: 404 as const, error: 'Source not found on this item' };
+    if (mode === 'move' && from.sources.length < 2) return { status: 400 as const, error: 'An item needs at least one source' };
+    // a copy gets its own id so ids stay unique per source; a retry of the same copy is a no-op through absorbedIds
+    const incoming: InboxItemSource = mode === 'copy' ? { ...source, id: itemKey('copy', to._id, source.id) } : source;
+    const joined = addSource(to.sources, incoming);
+    const key = sourceKey(incoming);
+    const landed = joined.sources.find(s => sourceKey(s) === key)!;
+    const last = (sources: InboxItemSource[], fallback: string) => laterSourceTs(sources, fallback);
+    await InboxItems.updateOne({ _id: to._id }, { $set: {
+      sources: joined.sources, lastActivityTs: newestTs(to.lastActivityTs, source.kind === 'slack' ? source.toTs : to.lastActivityTs),
+    } });
+    if (mode === 'move') {
+      const rest = from.sources.filter(s => s !== source);
+      const draftMoves = from.replyDraft?.sourceId === source.id || (source.kind === 'slack' && !!from.replyDraft && source.absorbedIds?.includes(from.replyDraft.sourceId));
+      await InboxItems.updateOne({ _id: from._id }, { $set: { sources: rest, lastActivityTs: last(rest, from.lastActivityTs) }, ...(draftMoves ? { $unset: { replyDraft: '', undo: '' } } : { $unset: { undo: '' } }) });
+      if (draftMoves && from.replyDraft && !to.replyDraft) await InboxItems.updateOne({ _id: to._id }, { $set: { replyDraft: { ...from.replyDraft, sourceId: landed.id } } });
+    }
+    console.log('audit desk-source ' + JSON.stringify({ kind: mode, from: from._id, to: to._id, source: landed.id, key, at: new Date().toISOString() }));
+    return { status: 200 as const, mode, itemId: from._id, targetId: to._id, sourceId: landed.id };
+  });
+}
+
+/** Undo of a copy: drop a source from an item that another item also holds. Never the last source, never the only copy of a thread. */
+export function removeCopiedSource(itemRef: string, sourceId: string) {
+  return writeInbox(async () => {
+    await finishInboxMoves();
+    const item = await findInboxItem(itemRef);
+    if (!item || item.mergedInto) return missing;
+    const source = item.sources.find(s => s.id === sourceId || ('absorbedIds' in s && !!s.absorbedIds?.includes(sourceId)));
+    if (!source) return { status: 404 as const, error: 'Source not found on this item' };
+    if (item.sources.length < 2) return { status: 400 as const, error: 'An item needs at least one source' };
+    const key = sourceKey(source);
+    const others = await InboxItems.find({ ...activeItem, _id: { $ne: item._id }, sources: { $exists: true } }).toArray();
+    if (!others.some(o => o.sources.some(s => sourceKey(s) === key))) {
+      return { status: 409 as const, error: 'Only a copied source can be removed; move it to another item instead' };
+    }
+    const rest = item.sources.filter(s => s !== source);
+    const draftGoes = !!item.replyDraft && (item.replyDraft.sourceId === source.id || ('absorbedIds' in source && !!source.absorbedIds?.includes(item.replyDraft.sourceId)));
+    await InboxItems.updateOne({ _id: item._id }, { $set: { sources: rest, lastActivityTs: laterSourceTs(rest, item.lastActivityTs) }, $unset: { undo: '', ...(draftGoes ? { replyDraft: '' } : {}) } });
+    console.log('audit desk-source ' + JSON.stringify({ kind: 'remove', from: item._id, source: source.id, key, at: new Date().toISOString() }));
+    return { status: 200 as const, itemId: item._id, sourceId: source.id };
+  });
 }
 
 type LegacyTicket = { ticket: SlackThreadDoc; state: SlackInboxState; closedAt: Date | null; taskDone: boolean };

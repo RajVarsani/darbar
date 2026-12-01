@@ -83,6 +83,9 @@ Topic and living summary (DAR-521): `src/item-summaries.ts` writes `topic` (2 to
 `nextOwner` (`raj`, `agent`, `none` or a name) on every open item from all its threads and PR/Linear state, at the end of each triage cycle on the shared model
 budget (at most 12 items per cycle, debounced 2 minutes, only when the content changed, previous values kept on failure). Topics are 2 to 6 words. A closed item shows `nextOwner: none` (`closeOwnerSweep` stores it each cycle). The Desk API shows the living one as
 `summary` and the stored ask summary as `askSummary`. `scripts/backfill-item-summaries.ts` is the one-time pass.
+Move and copy a source (DAR-529): `POST /api/desk/items/:id/sources/:sourceId/move` and `/copy` `{targetId}` fold a source into another item (a move never takes an item's last
+source; a copy gets its own id and lets one thread live on several items), `DELETE /api/desk/items/:id/sources/:sourceId` undoes a copy. A new message in a thread held by
+several items joins all of them (triage, Gabbar intake) and Raj's Desk reply is added to all of them, each under the usual reopen rule. One `audit desk-source` line per change.
 PR poll (DAR-528): `src/pr-poll.ts` re-reads every open PR source of every open item every `PR_POLL_MS` (60 s, 0 = off) in batched `gh api graphql` queries
 (one alias per PR, 40 per query, about 1 GraphQL point each), writes only changes, then runs the close rule at once. Separate from the triage gh budget.
 Tunnel health (DAR-522): `tunnel()` in `src/system.ts` marks the tunnel down only after two failed probes in a row (the first keeps it up as "<error> (re-checking)" and is re-probed after 10 seconds); a missing ZROK_NAME or board is down at once.
