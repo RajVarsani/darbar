@@ -54,6 +54,8 @@ One thread, one item (DAR-497): a message in a thread an item already owns (any 
 joins that item and reopens it when it was done or waiting, whatever the triage model chose
 (`threadOwner` in `src/inbox-item-triage.ts`, `gabbarThreadItem` for intake). `scripts/merge-thread-items.ts`
 merges items that already share a thread.
+PR cards (DAR-500): GitHub sources carry `title` and `prState` (open, draft, merged, closed), refreshed at the end of
+each triage cycle through `gh pr view` (`prMeta` in `src/slack-triage.ts`, same cache and 40-call budget as `prState`).
 
 | Local API | Behavior |
 |---|---|

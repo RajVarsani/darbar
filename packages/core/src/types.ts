@@ -742,6 +742,9 @@ type LinkedSource = { id: string; permalink: string; label: string; absorbedIds?
 export type InboxGithubSource = LinkedSource & {
   kind: 'github'; repo: string; prNumber: number; reviewId: string; author: string; state: string;
   reviews?: { reviewId: string; author: string; state: string; permalink: string }[];
+  /** DAR-500: PR title and state from gh, refreshed on the triage cycle. Local Desk only. `state` above is the review verdict. */
+  title?: string;
+  prState?: 'open' | 'draft' | 'merged' | 'closed';
 };
 export type InboxLinearSource = LinkedSource & {
   kind: 'linear'; issueId: string; identifier: string; event: 'status' | 'mention'; detail: string;
