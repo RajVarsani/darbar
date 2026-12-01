@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode, type Ref } from 'react';
+import { useMemo, useState, type Ref } from 'react';
 import { errorText } from '../../../lib/api/client';
 import { setReaction } from '../../../lib/api/slack-actions';
 import type { InboxItem, ItemMessage, SlackReaction } from '../../../lib/api/types';
@@ -8,10 +8,10 @@ import type { SourceGroup } from '../sources/source-groups';
 import { SlackComposer } from './composer/slack-composer';
 import styles from './slack-actions.module.css';
 
-type Props = { item: InboxItem; group: SourceGroup; dir: Directory; head?: ReactNode; scrollRef?: Ref<HTMLDivElement>; scrollClass?: string };
+type Props = { item: InboxItem; group: SourceGroup; dir: Directory; scrollRef?: Ref<HTMLDivElement>; scrollClass?: string };
 
 // a Slack thread Raj can act on: his posts show at once, his reactions toggle in place, then the inbox refresh takes over
-export function LiveThread({ item, group, dir, head, scrollRef, scrollClass }: Props) {
+export function LiveThread({ item, group, dir, scrollRef, scrollClass }: Props) {
   const [posted, setPosted] = useState<ItemMessage[]>([]);
   const [overrides, setOverrides] = useState<Record<string, SlackReaction[]>>({});
   const [error, setError] = useState<string | null>(null);
@@ -44,7 +44,6 @@ export function LiveThread({ item, group, dir, head, scrollRef, scrollClass }: P
   return (
     <div className={styles.live}>
       <div className={scrollClass} ref={scrollRef}>
-        {head}
         <SlackThread group={view} dir={dir} onReact={self ? react : undefined} />
       </div>
       {error ? <p className={styles.error} data-inline="" role="alert">{error}</p> : null}
