@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { errorText } from '../../../lib/api/client';
 import type { BoardEvent, Task, TaskStatus } from '../../../lib/api/types';
 import { STATUS_LABEL } from '../../../lib/format/labels';
-import { safeHttp } from '../../../lib/format/slack-text';
+import { t3Deeplink } from '../../../lib/format/t3-link';
 import { ago, isoSeconds } from '../../../lib/format/time';
 import { StatusDot, TypeTag } from '../../../ui/glyphs/glyphs';
 import { IconButton } from '../../../ui/button/button';
@@ -37,7 +37,7 @@ export function TaskDetail({ task, model, events, onClose, onOpen, onMove }: Pro
   const feedback = model.feedbackOf(task);
   const parent = task.parentTaskId ? model.byId.get(task.parentTaskId) : undefined;
   const mine = events.filter(e => e.taskId === task._id);
-  const t3 = safeHttp(task.t3Link);
+  const t3 = t3Deeplink(task.t3Link);
 
   async function move(status: TaskStatus) {
     setBusy(true);
@@ -51,7 +51,7 @@ export function TaskDetail({ task, model, events, onClose, onOpen, onMove }: Pro
         <IconButton label="Back to tasks" size={34} onPress={onClose}><ArrowLeft /></IconButton>
         <span className={styles.id}>{task.shortId}</span>
         <TypeTag type={task.type} />
-        {t3 ? <HeroLink className={styles.link} href={t3} target="_blank" rel="noreferrer">T3 thread<ArrowUpRight aria-hidden="true" /></HeroLink> : <span />}
+        {t3 ? <HeroLink className={styles.link} href={t3}>T3 thread<ArrowUpRight aria-hidden="true" /></HeroLink> : <span />}
         <span />
       </header>
       <div className={styles.scroll}>

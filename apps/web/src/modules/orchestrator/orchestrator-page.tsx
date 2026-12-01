@@ -1,4 +1,4 @@
-import { Gear, TerminalWindow } from '@phosphor-icons/react';
+import { Gear, ListBullets, TerminalWindow } from '@phosphor-icons/react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import useSWR from 'swr';
@@ -6,25 +6,27 @@ import { useParams, useSearch } from 'wouter';
 import { errorText } from '../../lib/api/client';
 import { fetcher } from '../../lib/api/fetcher';
 import type { Task, TaskPage, TaskStatus } from '../../lib/api/types';
-import { safeHttp } from '../../lib/format/slack-text';
+import { openT3, t3Deeplink } from '../../lib/format/t3-link';
 import { ago, isoSeconds } from '../../lib/format/time';
 import { useHotkeys } from '../../lib/keys/use-hotkeys';
 import { fade, rise } from '../../lib/motion/spec';
 import { useBoard } from '../../lib/queries/use-board';
 import { useOrchestrators, useSystem } from '../../lib/queries/use-orchestrators';
+import { askOpen } from '../../lib/work/agents';
 import { Button } from '../../ui/button/button';
+import { Pressable } from '../../ui/pressable/pressable';
 import { EmptyState } from '../../ui/empty-state/empty-state';
 import { SkeletonRows } from '../../ui/skeleton/skeleton';
 import { useBoardModel } from './hooks/use-board-model';
 import { setTaskStatus } from './hooks/use-task-actions';
-import { TaskList, listOrder } from './list/task-list';
+import { Kanban, boardOrder } from './kanban/kanban';
+import { LogDrawer } from './log/log-drawer';
 import { SettingsSheet } from './settings-sheet';
 import { TaskDetail } from './task-detail/task-detail';
 import styles from './orchestrator-page.module.css';
 
 const VIEW = rise(6);
 const param = (k: string) => new URLSearchParams(location.search).get(k);
-const openUrl = (href: string | null | undefined) => { if (href) window.open(href, '_blank', 'noopener,noreferrer'); };
 
 export function OrchestratorPage() {
   const { prefix = '' } = useParams<{ prefix: string }>();
@@ -41,6 +43,7 @@ export function OrchestratorPage() {
   const [selected, setSelected] = useState<string | null>(() => param('task'));
   const [openRef, setOpenRef] = useState<string | null>(() => param('task'));
   const [settings, setSettings] = useState(false);
+  const [logOpen, setLogOpen] = useState(false);
   const [moveError, setMoveError] = useState<string | null>(null);
   const seenTask = useRef(param('task'));
 
@@ -58,11 +61,12 @@ export function OrchestratorPage() {
   }, [openRef]);
 
   const work = model.work;
-  const order = useMemo(() => listOrder(work), [work]);
+  const asks = useMemo(() => work.filter(askOpen), [work]);
+  const order = useMemo(() => boardOrder(model), [model]);
   const task = openRef ? model.byRef.get(openRef) : undefined;
   const nowTask = useMemo(() => work.filter(t => t.now?.text && t.status !== 'done' && t.status !== 'cancelled').toSorted((a, b) => b.now!.at.localeCompare(a.now!.at))[0], [work]);
   const ctx = (system.data?.ctxwatch?.threads ?? []).filter(t => t.project === orch?.prefix).toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
-  const t3 = safeHttp(task?.t3Link ?? orch?.t3Link);
+  const t3 = t3Deeplink(task?.t3Link ?? orch?.t3Link);
 
   async function move(t: Task, status: TaskStatus) {
     setMoveError(null);
@@ -91,8 +95,9 @@ export function OrchestratorPage() {
     arrowdown: () => { if (!task) step(1); },
     arrowup: () => { if (!task) step(-1); },
     enter: () => { if (!task && selected) setOpenRef(selected); },
-    t: () => openUrl(t3),
+    t: () => openT3(t3),
     ',': () => setSettings(true),
+    l: () => setLogOpen(true),
     escape: () => { if (task) back(); },
   });
 
@@ -101,6 +106,7 @@ export function OrchestratorPage() {
 
   return (
     <div className={styles.page}>
+      <div className={styles.head}>
       <header className={styles.header}>
         <div className={styles.names}>
           <span className={styles.prefix}>{orch?.prefix ?? prefix.toUpperCase()}</span>
@@ -108,11 +114,13 @@ export function OrchestratorPage() {
           {ctx ? <span className={styles.ctx}>{ctx.pct}% context</span> : null}
         </div>
         <div className={styles.tools}>
-          {t3 ? <Button tone="ghost" size="sm" icon={<TerminalWindow />} hint="T" onPress={() => openUrl(t3)}>T3</Button> : null}
+          {t3 ? <Button tone="ghost" size="sm" icon={<TerminalWindow />} hint="T" onPress={() => openT3(t3)}>T3</Button> : null}
+          <Button tone="ghost" size="sm" icon={<ListBullets />} hint="L" onPress={() => setLogOpen(true)}>Log</Button>
           <Button tone="ghost" size="sm" icon={<Gear />} hint="," onPress={() => setSettings(true)}>Settings</Button>
         </div>
       </header>
       {moveError ? <p className={styles.error} role="alert">{moveError}</p> : null}
+      </div>
       {!merged ? <div className={styles.scroll}><SkeletonRows rows={6} height={44} /></div> : (
         <AnimatePresence mode="wait" initial={false}>
           {task ? (
@@ -120,24 +128,34 @@ export function OrchestratorPage() {
               <TaskDetail key={task._id} task={task} model={model} events={merged.events} onClose={back} onOpen={r => { setSelected(r); setOpenRef(r); }} onMove={move} />
             </motion.div>
           ) : (
-            <motion.div key="list" className={styles.scroll} initial={fade.initial} animate={fade.animate} exit={fade.exit} transition={fade.transition}>
-              <p className={styles.now} data-empty={!nowTask || undefined}>
-                {nowTask ? <>{nowTask.now!.text} <span className={styles.nowMeta}>{nowTask.shortId} · {ago(isoSeconds(nowTask.now!.at))} ago</span></> : 'No now-line from the agent yet.'}
-              </p>
-              {order.length || work.length ? <TaskList tasks={work} selected={selected} onSelect={setSelected} onOpen={r => setOpenRef(r)} /> : <p className={styles.quiet}>No tasks.</p>}
-              <section className={styles.log} aria-label="Log">
-                <h3 className={styles.logHead}>Log</h3>
-                <ol className={styles.logList}>
-                  {merged.events.toSorted((a, b) => b.at.localeCompare(a.at)).slice(0, 80).map(e => (
-                    <li key={e._id}><time dateTime={e.at}>{new Date(e.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</time><span>{e.text}</span></li>
-                  ))}
-                </ol>
-              </section>
+            <motion.div key="board" className={styles.boardView} initial={fade.initial} animate={fade.animate} exit={fade.exit} transition={fade.transition}>
+              <div className={styles.top}>
+                <p className={styles.now} data-empty={!nowTask || undefined}>
+                  {nowTask ? <>{nowTask.now!.text} <span className={styles.nowMeta}>{nowTask.shortId} · {ago(isoSeconds(nowTask.now!.at))} ago</span></> : 'No now-line from the agent yet.'}
+                </p>
+                {asks.length ? (
+                  <section className={styles.asks} aria-label="Asks you">
+                    <h3 className={styles.asksHead}>Asks you</h3>
+                    <ul>
+                      {asks.map(t => (
+                        <li key={t._id}>
+                          <Pressable className={styles.askRow} onPress={() => { setSelected(t.shortId); setOpenRef(t.shortId); }}>
+                            <span className={styles.askId}>{t.shortId}</span>
+                            <span className={styles.askText}>{t.ask!.text}</span>
+                          </Pressable>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                ) : null}
+              </div>
+              {work.length ? <Kanban model={model} selected={selected} onOpen={r => { setSelected(r); setOpenRef(r); }} onMove={move} /> : <p className={styles.quiet}>No tasks.</p>}
             </motion.div>
           )}
         </AnimatePresence>
       )}
-      <SettingsSheet board={merged} isOpen={settings} onClose={() => setSettings(false)} />
+      <LogDrawer events={merged?.events ?? []} isOpen={logOpen} onClose={() => setLogOpen(false)} />
+      <SettingsSheet orch={orch} isOpen={settings} onClose={() => setSettings(false)} />
     </div>
   );
 }
