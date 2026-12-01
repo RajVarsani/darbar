@@ -1,6 +1,6 @@
 .tabs { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; min-width: 0; }
 .tabs :global(.tabs__list-container) { border-color: var(--line-subtle); }
-.strip { min-width: 0; padding: 0 var(--space-7); }
+.strip { min-width: 0; padding: 0 var(--pane-gutter); }
 .list { gap: var(--space-6); }
 .tab {
   position: relative;
@@ -25,12 +25,10 @@
 .mark { display: grid; place-items: center; }
 .when { font-weight: var(--weight-regular); color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
 .label { max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
-.panel { min-height: 0; overflow: hidden; outline: none; }
+.panel.panel { min-height: 0; padding: 0; overflow: hidden; outline: none; }
 .view { display: grid; height: 100%; min-height: 0; }
-.scroll { min-height: 0; overflow: auto; overscroll-behavior: contain; padding-bottom: var(--space-9); }
-.open { display: grid; justify-content: end; padding: var(--space-4) var(--space-9) 0; }
-.card { padding: var(--space-6) var(--space-9) 0; }
+.scroll { min-height: 0; overflow: auto; overscroll-behavior: contain; padding-bottom: var(--space-7); }
+.open { display: grid; justify-content: end; padding: var(--space-4) var(--pane-gutter) 0; }
+.card { padding: var(--space-6) var(--pane-gutter) 0; }
 @media (max-width: 760px) {
-  .strip { padding-inline: var(--space-5); }
-  .open, .card { padding-inline: var(--space-6); }
 }

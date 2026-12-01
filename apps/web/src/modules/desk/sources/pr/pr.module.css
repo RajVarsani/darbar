@@ -1,5 +1,5 @@
 /* GitHub's pull request Conversation page, in our tokens */
-.pr { display: grid; align-content: start; gap: var(--space-7); padding: var(--space-7) var(--space-9) var(--space-9); --pr-tone-open: var(--pr-open); --pr-tone-merged: var(--pr-merged); --pr-tone-closed: var(--pr-closed); --pr-tone-draft: var(--pr-draft); }
+.pr { display: grid; align-content: start; gap: var(--space-7); padding: var(--space-6) var(--pane-gutter) var(--space-7); --pr-tone-open: var(--pr-open); --pr-tone-merged: var(--pr-merged); --pr-tone-closed: var(--pr-closed); --pr-tone-draft: var(--pr-draft); }
 .head { display: grid; gap: var(--space-5); padding-bottom: var(--space-6); border-bottom: 1px solid var(--line-default); }
 .title { font: var(--weight-regular) var(--size-20) / 1.3 var(--font-sans); color: var(--text-primary); text-wrap: pretty; overflow-wrap: anywhere; }
 .number { color: var(--text-tertiary); font-weight: var(--weight-regular); }
@@ -69,7 +69,6 @@ a.sha:hover { color: var(--thread-link); text-decoration: underline; }
 .more a { color: var(--thread-link); }
 
 @container (max-width: 520px) {
-  .pr { padding-inline: var(--space-6); }
   .sub { grid-template-columns: auto minmax(0, 1fr); align-items: start; }
   .open { grid-column: 1 / -1; justify-self: start; }
   .timeline::before { left: 15px; }

@@ -1,5 +1,5 @@
 /* Linear's issue and project pages, in our tokens and the app's 14px ramp */
-.view { display: grid; align-content: start; gap: var(--space-6); padding: var(--space-7) var(--space-9) var(--space-9); }
+.view { display: grid; align-content: start; gap: var(--space-6); padding: var(--space-6) var(--pane-gutter) var(--space-7); }
 .crumbs { display: flex; flex-wrap: nowrap; min-width: 0; align-items: center; gap: var(--space-3); font: var(--text-label); font-size: var(--size-12); color: var(--text-tertiary); }
 .sep { color: var(--text-faint); }
 .crumbs > span:not(.open) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -67,8 +67,7 @@ a.row:hover { background: var(--bg-hover); }
 .progress { display: inline-grid; grid-template-columns: minmax(80px, 180px) auto; align-items: center; gap: var(--space-4); font-variant-numeric: tabular-nums; }
 .bar { height: 6px; border-radius: var(--radius-round); background: var(--line-default); overflow: hidden; }
 .bar i { display: block; height: 100%; border-radius: inherit; background: var(--source-linear); }
-.fallback { display: grid; gap: var(--space-4); padding: var(--space-6) var(--space-9) 0; }
+.fallback { display: grid; gap: var(--space-4); padding: var(--space-6) var(--pane-gutter) 0; }
 @container (max-width: 520px) {
-  .view, .fallback { padding-inline: var(--space-6); }
   .props { grid-template-columns: 84px minmax(0, 1fr); padding: var(--space-4) var(--space-5); }
 }

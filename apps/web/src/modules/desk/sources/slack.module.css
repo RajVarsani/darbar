@@ -1,13 +1,13 @@
 /* the Slack thread, drawn the way Slack draws one */
 .thread { display: grid; align-content: start; padding-top: var(--space-3); }
-.none { padding: var(--space-7) var(--space-9); font: var(--text-label); color: var(--text-tertiary); }
-.message { position: relative; display: grid; grid-template-columns: 26px minmax(0, 1fr); column-gap: var(--space-4); padding: 1px var(--space-9) 1px var(--space-8); transition: background-color var(--duration-fast) var(--ease-out); }
-.message[data-head] { padding-top: var(--space-3); margin-top: var(--space-2); }
+.none { padding: var(--space-7) var(--pane-gutter); font: var(--text-label); color: var(--text-tertiary); }
+.message { position: relative; display: grid; grid-template-columns: 28px minmax(0, 1fr); column-gap: var(--space-4); padding: 1px var(--pane-gutter); transition: background-color var(--duration-fast) var(--ease-out); }
+.message[data-head] { padding-top: var(--space-4); margin-top: 0; }
 .message:hover { background: var(--thread-hover); }
 .gutter { display: grid; justify-items: center; align-content: start; }
 .hoverTime { opacity: 0; padding-top: 2px; font-size: 10px; color: var(--text-tertiary); font-variant-numeric: tabular-nums; transition: opacity var(--duration-fast) var(--ease-out); }
 .message:hover .hoverTime { opacity: 1; }
-.avatar { display: grid; place-items: center; width: 26px; height: 26px; margin-top: 2px; border-radius: 6px; object-fit: cover; background: var(--bg-sunken); color: var(--thread-avatar-fg); font: var(--weight-medium) 10px / 1 var(--font-sans); }
+.avatar { display: grid; place-items: center; width: 28px; height: 28px; margin-top: 2px; border-radius: 6px; object-fit: cover; background: var(--bg-sunken); color: var(--thread-avatar-fg); font: var(--weight-medium) 10px / 1 var(--font-sans); }
 .content { display: grid; gap: 1px; min-width: 0; }
 .meta { display: grid; grid-auto-flow: column; justify-content: start; align-items: baseline; gap: var(--space-3); line-height: 1.3; }
 .name { font-weight: 600; font-size: var(--size-13); color: var(--text-primary); }
@@ -35,13 +35,9 @@
 .reaction[data-self] { border-color: var(--thread-reaction-self-line); background: var(--thread-reaction-self-bg); color: var(--thread-mention); }
 .reaction .emoji { font-size: 12px; }
 .reactionCount { font-weight: var(--weight-medium); font-variant-numeric: tabular-nums; }
-.replies { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: var(--space-4); padding: var(--space-4) var(--space-9) var(--space-1); font-size: var(--size-12); color: var(--text-tertiary); }
+.replies { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: var(--space-4); padding: var(--space-4) var(--pane-gutter) var(--space-1); font-size: var(--size-12); color: var(--text-tertiary); }
 .replies::after { content: ''; height: 1px; background: var(--line-default); }
-@media (max-width: 760px) {
-  .message { padding-inline: var(--space-6); }
-  .replies, .none { padding-inline: var(--space-6); }
-}
-.hoverBar { position: absolute; top: -12px; right: var(--space-8); z-index: 2; padding: 2px; border: 1px solid var(--line-default); border-radius: 8px; background: var(--bg-surface); box-shadow: var(--shadow-1); opacity: 0; pointer-events: none; transition: opacity var(--duration-fast) var(--ease-out); }
+.hoverBar { position: absolute; top: -12px; right: var(--pane-gutter); z-index: 2; padding: 2px; border: 1px solid var(--line-default); border-radius: 8px; background: var(--bg-surface); box-shadow: var(--shadow-1); opacity: 0; pointer-events: none; transition: opacity var(--duration-fast) var(--ease-out); }
 .hoverBar :global(button) { border-color: transparent; background: transparent; }
 .message:hover .hoverBar, .hoverBar:focus-within { opacity: 1; pointer-events: auto; }
 button.reaction { cursor: pointer; }

@@ -17,4 +17,4 @@
 }
 .live { display: grid; grid-template-rows: minmax(0, 1fr) auto auto; min-height: 0; height: 100%; border-bottom: 0; }
 .live > :last-child { border-top: 1px solid var(--line-subtle); }
-.error[data-inline] { padding: 0 var(--space-9); }
+.error[data-inline] { padding: 0 var(--pane-gutter); }

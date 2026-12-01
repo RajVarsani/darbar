@@ -1,9 +1,11 @@
 import { useMemo, useState } from 'react';
 import type { InboxItem } from '../../../lib/api/types';
-import { SECTION_LABEL } from '../../../lib/format/labels';
+import { slackSeconds, stamp } from '../../../lib/format/time';
 import { Button } from '../../../ui/button/button';
 import { Select } from '../../../ui/select/select';
 import { useItemActions } from '../hooks/use-item-actions';
+import { groupSources } from '../sources/source-groups';
+import { ItemPicker } from './item-picker';
 import { CloseButton } from './close-button';
 import { useSubmit } from './use-submit';
 import styles from './composer.module.css';
@@ -16,10 +18,15 @@ export function GroupForm({ item, allItems, onClose, onSelect }: Props) {
   const [target, setTarget] = useState('');
   const [source, setSource] = useState('');
   const [confirm, setConfirm] = useState<'merge' | 'split' | null>(null);
-  // open items first, newest first; done items stay reachable
-  const targets = useMemo(() => allItems
-    .filter(i => i.id !== item.id)
-    .toSorted((a, b) => Number(a.state === 'done') - Number(b.state === 'done') || Number(b.lastActivityTs) - Number(a.lastActivityTs)), [allItems, item.id]);
+  // a source by its native name (# channel, repo#n, issue id); sources of one thread get their start time
+  const splitOptions = useMemo(() => {
+    const groups = groupSources(item);
+    return item.sources.map(src => {
+      const g = groups.find(x => x.sources.some(y => y.id === src.id));
+      const many = (g?.sources.length ?? 1) > 1 && src.fromTs;
+      return { value: src.id, label: `${g?.label ?? src.label}${many ? ` · ${stamp(slackSeconds(src.fromTs!))}` : ''}` };
+    });
+  }, [item]);
 
   return (
     <div className={styles.forms}>
@@ -29,8 +36,7 @@ export function GroupForm({ item, allItems, onClose, onSelect }: Props) {
           <CloseButton onClose={onClose} />
         </div>
         <div className={styles.inline}>
-          <Select label="Merge into" block autoFocus placeholder="Choose an item" value={target} onChange={v => { setTarget(v); setConfirm(null); }}
-            options={targets.map(i => ({ value: i.id, label: `${SECTION_LABEL[i.state]}: ${i.title.slice(0, 90)}` }))} />
+          <ItemPicker item={item} allItems={allItems} value={target} onChange={v => { setTarget(v); setConfirm(null); }} />
           <Button type="submit" tone="primary" isDisabled={busy || !target}>{confirm === 'merge' ? 'Confirm merge' : 'Merge'}</Button>
         </div>
       </form>
@@ -39,7 +45,7 @@ export function GroupForm({ item, allItems, onClose, onSelect }: Props) {
           <h3 className={styles.formTitle}>Split a source out</h3>
           <div className={styles.inline}>
             <Select label="Source to split out" block placeholder="Choose a source" value={source} onChange={v => { setSource(v); setConfirm(null); }}
-              options={item.sources.map(s => ({ value: s.id, label: s.label }))} />
+              options={splitOptions} />
             <Button type="submit" isDisabled={busy || !source}>{confirm === 'split' ? 'Confirm split' : 'Split out'}</Button>
           </div>
         </form>

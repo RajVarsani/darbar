@@ -23,6 +23,7 @@ import pane from './pane/pane.module.css';
 import styles from './desk-page.module.css';
 
 const RAJ = new Set(['Raj']);
+type DeskUndo = { kind: 'done'; id: string; token: string } | { kind: 'merge'; target: string; sourceIds: string[]; from: string };
 const param = (k: string) => new URLSearchParams(location.search).get(k);
 const openUrl = (href: string | null | undefined) => { if (href) window.open(href, '_blank', 'noopener,noreferrer'); };
 
@@ -50,7 +51,7 @@ export function DeskPage() {
     const where = i.sources.find(s => s.label !== 'Gabbar intake')?.label ?? '';
     return { id: i.id, title, meta: <span>{[where, i.taskRef, how].filter(Boolean).join(' · ')}</span>, seconds: slackSeconds(i.lastActivityTs), search: `${title} ${how} ${where} ${i.taskRef ?? ''} ${i.title}`.toLowerCase() };
   }), [archived, names]);
-  const { show: showToast, takeUndo } = useDeskToast(u => void undo(u));
+  const { show: showToast, takeUndo } = useDeskToast<DeskUndo>(u => void (u.kind === 'done' ? undo(u) : undoMerge(u)));
 
   const items = data?.items ?? [];
   const row = rows.find(r => r.id === selectedId);
@@ -129,13 +130,36 @@ export function DeskPage() {
     try {
       if (done && after) setSelectedId(after.id);
       const token = await actions.setDone(item, done);
-      showToast(done ? 'Marked done' : 'Reopened', done && token ? { id: item.id, token } : undefined);
+      showToast(done ? 'Marked done' : 'Reopened', done && token ? { kind: 'done', id: item.id, token } : undefined);
     } catch (e) {
       setSelectedId(item.id);
       showToast(errorText(e));
     } finally {
       setBusy(false);
     }
+  }
+  // drag-and-drop merge: the dragged item's sources move into the target; Undo splits them back out into one item
+  async function mergeByDrop(fromId: string, toId: string) {
+    const from = items.find(i => i.id === fromId);
+    const to = items.find(i => i.id === toId);
+    if (!from || !to || fromId === toId) return;
+    const topic = headline(to, names);
+    try {
+      const target = await actions.merge(fromId, toId);
+      if (selectedId === fromId) setSelectedId(target);
+      showToast(`Merged into ${topic}`, { kind: 'merge', target, sourceIds: from.sources.map(src => src.id), from: fromId });
+    } catch (e) { showToast(errorText(e)); }
+  }
+  async function undoMerge(u: { target: string; sourceIds: string[] }) {
+    let restored: string | null = null;
+    try {
+      for (const sid of u.sourceIds) {
+        const id = await actions.split(u.target, sid);
+        if (!restored) restored = id; else await actions.merge(id, restored);
+      }
+      if (restored) setSelectedId(restored);
+      showToast('Split back out');
+    } catch (e) { showToast(errorText(e)); }
   }
   async function undo(u: { id: string; token: string }) {
     try { await actions.undo(u.id, u.token); setSelectedId(u.id); showToast('Restored'); } catch (e) { showToast(errorText(e)); }
@@ -188,7 +212,7 @@ export function DeskPage() {
   return (
     <div className={styles.page} data-pane-open={paneOpen || undefined}>
       {isLoading && !data ? <div className={styles.loading}><SkeletonRows rows={8} height={56} /></div> : (
-        <DeskBoard columns={columns} counts={counts} onArchive={() => setArchiveOpen(true)} activeColumn={columnOf(selectedId)}
+        <DeskBoard columns={columns} counts={counts} onArchive={() => setArchiveOpen(true)} onMerge={(a, b) => void mergeByDrop(a, b)} activeColumn={columnOf(selectedId)}
           query={query} onQuery={setQuery} searchRef={searchRef} selectedId={selectedId} onSelect={select} names={names} />
       )}
       <section className={pane.pane} data-pane aria-label="Selected">

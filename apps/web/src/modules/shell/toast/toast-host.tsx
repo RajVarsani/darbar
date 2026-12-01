@@ -8,7 +8,7 @@ const PILL = rise(16);
 // HeroUI toast queue and region; Motion enters the black pill
 export function ToastHost() {
   return (
-    <Toast.Provider placement="bottom" maxVisibleToasts={1} width={280}>
+    <Toast.Provider placement="bottom" maxVisibleToasts={1} width={360}>
       {({ toast }) => {
         const c = toast.content;
         return (
