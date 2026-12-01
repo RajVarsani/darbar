@@ -25,7 +25,7 @@ function peopleOf(item: InboxItem, rajNames: Set<string>): Person[] {
   return [...seen.values()];
 }
 
-// the line above the topic: who owes the next move and since when, then the people and the sources at a glance
+// the quiet line above the topic: who owes the next move, since when and where, then the people on the right
 export function MetaRow({ item, groups, rajNames, onBack }: { item: InboxItem; groups: SourceGroup[]; rajNames: Set<string>; onBack: () => void }) {
   const owner = ownerLine(item);
   const done = item.state === 'done';
@@ -34,12 +34,22 @@ export function MetaRow({ item, groups, rajNames, onBack }: { item: InboxItem; g
   const people = peopleOf(item, rajNames);
   return (
     <div className={styles.row}>
-      <span className={styles.back}><IconButton size={30} label="Back to the court" onPress={onBack}><ArrowLeft /></IconButton></span>
-      {status ? <span className={styles.chip} data-tone={tone}>{status}</span> : null}
-      <HoverTip className={styles.age} content={new Date(slackSeconds(item.lastActivityTs) * 1000).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}>
-        <time>{ago(slackSeconds(item.lastActivityTs))}</time>
-      </HoverTip>
-      <span className={styles.grow} />
+      <span className={styles.lead}>
+        <span className={styles.back}><IconButton size={30} label="Back to the court" onPress={onBack}><ArrowLeft /></IconButton></span>
+        {status ? <span className={styles.chip} data-tone={tone}>{status}</span> : null}
+        <HoverTip className={styles.age} content={new Date(slackSeconds(item.lastActivityTs) * 1000).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}>
+          <time>{ago(slackSeconds(item.lastActivityTs))}</time>
+        </HoverTip>
+        {groups.length ? (
+          <span className={styles.sources}>
+            {groups.map(g => (
+              <HoverTip key={g.key} content={g.label} className={styles.source}>
+                <span style={{ color: toneOf(g.source) }}><SourceIcon source={g.source} size={13} /></span>
+              </HoverTip>
+            ))}
+          </span>
+        ) : null}
+      </span>
       {people.length ? (
         <HoverTip className={styles.people} content={people.map(p => p.name).join(', ')}>
           {people.slice(0, 5).map(p => p.avatarUrl
@@ -47,15 +57,6 @@ export function MetaRow({ item, groups, rajNames, onBack }: { item: InboxItem; g
             : <span key={p.key} className={styles.avatar} style={{ background: hueOf(p.name) }}>{initials(p.name)}</span>)}
           {people.length > 5 ? <span className={styles.more}>+{people.length - 5}</span> : null}
         </HoverTip>
-      ) : null}
-      {groups.length ? (
-        <span className={styles.sources}>
-          {groups.map(g => (
-            <HoverTip key={g.key} content={g.label} className={styles.source}>
-              <span style={{ color: toneOf(g.source) }}><SourceIcon source={g.source} size={13} /></span>
-            </HoverTip>
-          ))}
-        </span>
       ) : null}
     </div>
   );
