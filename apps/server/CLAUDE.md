@@ -73,6 +73,7 @@ mounted on `/desk/slack` only (not the `/inbox` alias). `sourceKey` is the sourc
 `application/json`, an Origin of this server on loopback and `Sec-Fetch-Site: same-origin`, and is refused with `x-forwarded-host`.
 Max 20 sends a minute, text 1 to 4000 characters, one `audit desk-slack {...}` log line per send with no text. After a post the message is
 appended to the thread cache and the item source, so `turn` recomputes ("You spoke last"). No MCP tool, Gabbar or orchestrator code calls it.
+`addSource` folds every duplicate source of a key into one on each write, and a reaction `ts` may be any message of any source of that thread.
 PR detail (DAR-508): `GET /api/desk/items/:id/sources/:sourceId/pr` returns a PR source's GitHub conversation (`src/pr-detail.ts`, one
 `gh api graphql` call under gh's own login, cached 5 minutes, `?refresh=1` at most every 15 seconds). Repo and number come from the stored source.
 

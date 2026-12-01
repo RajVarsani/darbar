@@ -160,3 +160,15 @@ test('triage skips receipt-only arrivals without a model call and moves the curs
   __triageTest.restore();
   __triageTest.reset();
 });
+
+test('adding to an item that already holds two sources for one thread folds them into one', () => {
+  const a = slack('#pr-reviews', [ts(1)], { sourceMessages: [msg(1)] });
+  const b = { ...slack('#pr-reviews', [ts(2)], { sourceMessages: [msg(2)] }), id: 'later' };
+  const other = slack('#x', [ts(5)], { conversationId: channel + ':' + ts(5), threadTs: ts(5) });
+  const next = addSource([a, other, b], slack('#pr-reviews', [ts(3)], { sourceMessages: [msg(3)] }));
+  const mine = next.sources.filter(s => s.kind === 'slack' && s.conversationId === a.conversationId) as InboxSlackSource[];
+  expect(next.sources).toHaveLength(2);
+  expect(mine).toHaveLength(1);
+  expect(mine[0]!.messageTs).toEqual([ts(1), ts(2), ts(3)]);
+  expect(mine[0]!.id).toBe(a.id);
+});

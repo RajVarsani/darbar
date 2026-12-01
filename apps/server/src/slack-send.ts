@@ -69,9 +69,11 @@ const isStr = (v: unknown, max: number): v is string => typeof v === 'string' &&
 async function owned(itemId: unknown, key: unknown) {
   if (!isStr(itemId, 32) || !/^[a-f0-9]{32}$/.test(itemId) || !isStr(key, 300)) return null;
   const item = await findInboxItem(itemId);
-  const source = item?.sources.find((s): s is InboxSlackSource => s.kind === 'slack' && sourceKey(s) === key);
+  // every source of the thread, not just the first: an older writer may have left more than one
+  const all = item?.sources.filter((s): s is InboxSlackSource => s.kind === 'slack' && sourceKey(s) === key) ?? [];
+  const source = all[0];
   if (!item || item.mergedInto || !source || !CHANNEL.test(source.channel)) return null;
-  return { item, source };
+  return { item, source, all };
 }
 
 const toggle = (reactions: SlackInboxReaction[] | undefined, name: string, user: string, on: boolean): SlackInboxReaction[] => {
@@ -161,10 +163,10 @@ async function react(c: Context, on: boolean) {
   }
   const hit = await owned(b.itemId, b.sourceKey);
   if (!hit) return fail(c, 404, 'Slack source not found on this item');
-  const { item, source } = hit;
+  const { item, source, all } = hit;
   const thread = (await SlackThreads.findOne({ _id: source.conversationId }, { projection: { messages: 1 } }))?.messages;
   const visible = itemMessages(item, new Map(thread ? [[source.conversationId, thread]] : []))
-    .find(m => m.ts === b.ts && sourceContains(source, m.ts));
+    .find(m => m.ts === b.ts && all.some(s => sourceContains(s, m.ts)));
   if (!visible) return fail(c, 404, 'Message not found on this source');
   if (!config.slackUserToken) return fail(c, 503, 'SLACK_USER_TOKEN is not set');
   if (overRate()) return fail(c, 429, 'Too many sends this minute');

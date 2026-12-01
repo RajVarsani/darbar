@@ -108,8 +108,9 @@ export function addSource(sources: InboxItemSource[], incoming: InboxItemSource)
   const key = sourceKey(incoming);
   const at = sources.findIndex(s => sourceKey(s) === key);
   if (at === -1) return { sources: [...sources, incoming], changed: true };
-  const merged = mergeSource(sources[at]!, incoming);
-  const next = sources.map((s, i) => i === at ? merged : s);
+  // one source per key: fold any duplicates an older writer left behind, then the incoming one
+  const merged = sources.reduce<InboxItemSource>((all, s, i) => i > at && sourceKey(s) === key ? mergeSource(all, s) : all, sources[at]!);
+  const next = sources.flatMap((s, i) => i === at ? [mergeSource(merged, incoming)] : sourceKey(s) === key ? [] : [s]);
   return { sources: next, changed: true };
 }
 
