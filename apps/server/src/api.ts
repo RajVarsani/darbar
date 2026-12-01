@@ -22,7 +22,7 @@ import { getPrDetail, PrDetailError } from './pr-detail';
 import { getSlackList, SLACK_KINDS, SlackListError } from './slack-lists';
 import { getLinearDetail, LinearDetailError } from './linear-detail';
 import { slackSend } from './slack-send';
-import { ITEM_ID, clearWaitingOn, findInboxItem, getInboxItem, itemKey, listInboxItems, moveInboxItem, patchInboxItem, setWaitingOn } from './inbox-items';
+import { ITEM_ID, clearWaitingOn, findInboxItem, getInboxItem, itemKey, listInboxItems, moveInboxItem, patchInboxItem, removeCopiedSource, setWaitingOn, transferSource } from './inbox-items';
 import { answerNote, askIsOpen, deliverAnswer, listOpenAsks } from './asks';
 import { configureItemHandoff, inboxTaskCopy, sendItemToOrchestrator, syncLinkedItems } from './inbox-handoff';
 import { gabbarThreadItem, recordGabbarItem } from './gabbar-inbox';
@@ -1418,6 +1418,31 @@ for (const [kind, route, key] of [['merge', 'merge', 'targetId'], ['split', 'spl
     return c.json({ id: result.id });
   });
 }
+// DAR-529: move a source to another item, or copy it (the thread then lives on both). Local only through the /items/* guard.
+for (const mode of ['move', 'copy'] as const) {
+  desk.post(`/items/:id/sources/:sourceId/${mode}`, async c => {
+    const id = c.req.param('id'), sourceId = c.req.param('sourceId');
+    if (!ITEM_ID.test(id) || !ITEM_ID.test(sourceId)) return c.json({ error: 'malformed id' }, 400);
+    const body = await readBody(c);
+    if (!body) return c.json({ error: 'body must be a JSON object' }, 400);
+    const errs = typeErrors(body, { targetId: 'string' });
+    const targetId = str(body.targetId) ?? '';
+    if (errs.length || !ITEM_ID.test(targetId)) return c.json({ error: errs.join('; ') || 'targetId must be an item id' }, 400);
+    const result = await transferSource(id, sourceId, targetId, mode);
+    if (result.status !== 200) return c.json({ error: result.error }, result.status);
+    const { status: _status, ...ok } = result;
+    return c.json(ok);
+  });
+}
+// undo of a copy: drop a source another item also holds
+desk.delete('/items/:id/sources/:sourceId', async c => {
+  const id = c.req.param('id'), sourceId = c.req.param('sourceId');
+  if (!ITEM_ID.test(id) || !ITEM_ID.test(sourceId)) return c.json({ error: 'malformed id' }, 400);
+  const result = await removeCopiedSource(id, sourceId);
+  if (result.status !== 200) return c.json({ error: result.error }, result.status);
+  const { status: _status, ...ok } = result;
+  return c.json(ok);
+});
 // DAR-519: lists for the Slack composer (users, user groups, channels, custom emoji), read with Raj's user token and cached
 desk.get('/slack-directory', async c => {
   const out: Record<string, unknown> = {};

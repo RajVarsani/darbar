@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import type { Context } from 'hono';
 import { config, InboxItems, SlackThreads } from '@darbar/core';
 import type { InboxSlackSource, SlackInboxMessage, SlackInboxReaction } from '@darbar/core';
-import { findInboxItem, getInboxItem, itemKey, itemMessages, joinSource, slackMessageLink, sourceContains, writeInbox } from './inbox-items';
+import { findInboxItem, getInboxItem, itemKey, itemMessages, joinSource, slackMessageLink, sourceContains, threadOwners, writeInbox } from './inbox-items';
 import { sourceKey } from './item-sources';
 import { nameOf } from './slack-inbox';
 
@@ -144,13 +144,19 @@ async function recordPosted(itemId: string, source: InboxSlackSource, message: S
   await writeInbox(async () => {
     const item = await findInboxItem(itemId);
     if (!item) return;
+    // DAR-529: a thread copied onto several items shows Raj's reply on every one of them
+    const holders = new Set([item._id, ...(await threadOwners(source.conversationId)).map(o => o._id)]);
     const posted: InboxSlackSource = {
       kind: 'slack', id: itemKey('desk-send', source.conversationId, message.ts), conversationId: source.conversationId, channel: source.channel,
       threadTs: source.threadTs, fromTs: message.ts, toTs: message.ts, messageTs: [message.ts], sourceMessages: [message],
       permalink: '', label: source.label, participantIds: [message.user ?? ''].filter(Boolean),
     };
     posted.permalink = slackMessageLink(posted, message.ts);
-    await joinSource(item._id, posted, Number(message.ts) > Number(item.lastActivityTs) ? { set: { lastActivityTs: message.ts }, unset: { undo: '' } } : {});
+    for (const holder of holders) {
+      const doc = holder === item._id ? item : await findInboxItem(holder);
+      if (!doc) continue;
+      await joinSource(doc._id, posted, Number(message.ts) > Number(doc.lastActivityTs) ? { set: { lastActivityTs: message.ts }, unset: { undo: '' } } : {});
+    }
   });
 }
 
