@@ -15,6 +15,8 @@ import { DeskBoard } from './board/desk-board';
 import { VIEWS, useDeskModel, viewOf, type DeskView, type Row } from './model/desk-model';
 import { AskPane } from './pane/ask-pane';
 import { ItemPane, sourceHref } from './pane/item-pane';
+import { activeGroup, groupSources, lastTs } from './sources/source-groups';
+import { slackActionsOn } from '../../lib/api/slack-actions';
 import pane from './pane/pane.module.css';
 import styles from './desk-page.module.css';
 
@@ -32,6 +34,7 @@ export function DeskPage() {
   const [selectedId, setSelectedId] = useState<string | null>(() => param('item'));
   const [paneOpen, setPaneOpen] = useState(() => !!param('item'));
   const [mode, setMode] = useState<ComposerMode>(null);
+  const [sourceTab, setSourceTab] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
   const seenItem = useRef(param('item'));
@@ -74,7 +77,7 @@ export function DeskPage() {
     history.replaceState(history.state, '', url);
   }, [selectedId]);
 
-  useEffect(() => { setMode(null); }, [selectedId]);
+  useEffect(() => { setMode(null); setSourceTab(null); }, [selectedId]);
 
   function select(id: string) { setSelectedId(id); setPaneOpen(true); }
   function reveal(next: Row | undefined) {
@@ -132,6 +135,17 @@ export function DeskPage() {
     try { await actions.undo(u.id, u.token); setSelectedId(u.id); showToast('Restored'); } catch (e) { showToast(errorText(e)); }
   }
   const openMode = (m: Exclude<ComposerMode, null>) => { setPaneOpen(true); setMode(m); };
+  // r with DAR-504 on: the Slack reply box of the open thread tab (the newest thread when another tab is open)
+  function focusComposer() {
+    if (!item) return;
+    const groups = groupSources(item);
+    if (activeGroup(groups, sourceTab)?.kind !== 'slack') {
+      const thread = groups.filter(g => g.kind === 'slack').toSorted((a, b) => lastTs(b) - lastTs(a))[0];
+      if (thread) setSourceTab(thread.key);
+    }
+    setPaneOpen(true);
+    requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-pane] [data-slack-composer] textarea')?.focus()));
+  }
 
   useHotkeys({
     j: () => move(1),
@@ -143,12 +157,12 @@ export function DeskPage() {
     arrowleft: () => across(-1),
     arrowright: () => across(1),
     enter: () => { setPaneOpen(true); document.querySelector<HTMLElement>('[data-pane] textarea, [data-pane] button')?.focus(); },
-    r: () => { if (ask) { setPaneOpen(true); document.querySelector<HTMLElement>('[data-pane] textarea')?.focus(); } else if (item?.sources.some(s => s.kind === 'slack')) openMode('reply'); },
+    r: () => { if (ask) { setPaneOpen(true); document.querySelector<HTMLElement>('[data-pane] textarea')?.focus(); } else if (item?.sources.some(s => s.kind === 'slack')) { if (slackActionsOn()) focusComposer(); else openMode('reply'); } },
     s: () => { if (item && !item.taskRef && item.state !== 'done') openMode('send'); },
     w: () => { if (item && 'turn' in item && item.state !== 'done') openMode('wait'); },
     e: () => void toggleDone(),
     z: takeUndo,
-    o: () => openUrl(item ? sourceHref(item) : null),
+    o: () => openUrl(item ? sourceHref(item, sourceTab) : null),
     t: () => openT3(t3Deeplink(task?.t3Link ?? ask?.t3Link)),
     '/': () => searchRef.current?.focus(),
     escape: () => {
@@ -172,7 +186,7 @@ export function DeskPage() {
           {ask ? <AskPane key={ask.id} ask={ask} onBack={back} />
             : item ? (
               <ItemPane item={item} task={task} allItems={items} names={names} orchestrators={data?.orchestrators ?? []} mode={mode} busy={busy}
-                onMode={setMode} onDone={() => void toggleDone()} onBack={back} onSelect={id => setSelectedId(id)} rajNames={RAJ} />
+                onMode={setMode} onDone={() => void toggleDone()} onBack={back} onSelect={id => setSelectedId(id)} rajNames={RAJ} sourceTab={sourceTab} onSourceTab={setSourceTab} />
             ) : <p className={pane.emptyPane}>{data ? 'Nothing selected.' : ''}</p>}
         </ErrorBoundary>
       </section>

@@ -1,4 +1,4 @@
-.page { display: grid; grid-template-columns: minmax(0, 1fr) clamp(520px, 46%, 720px); min-height: 0; min-width: 0; height: 100%; }
+.page { display: grid; grid-template-columns: minmax(0, 1fr) clamp(460px, 40%, 680px); min-height: 0; min-width: 0; height: 100%; }
 .loading { padding: var(--space-6); border-right: 1px solid var(--line-default); }
 @media (max-width: 760px) {
   .page { grid-template-columns: minmax(0, 1fr); }

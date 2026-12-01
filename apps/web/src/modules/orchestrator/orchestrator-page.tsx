@@ -128,11 +128,10 @@ export function OrchestratorPage() {
               <TaskDetail key={task._id} task={task} model={model} events={merged.events} onClose={back} onOpen={r => { setSelected(r); setOpenRef(r); }} onMove={move} />
             </motion.div>
           ) : (
-            <motion.div key="board" className={styles.boardView} initial={fade.initial} animate={fade.animate} exit={fade.exit} transition={fade.transition}>
+            <motion.div key="board" className={styles.boardView} data-bare={!nowTask && !asks.length ? '' : undefined} initial={fade.initial} animate={fade.animate} exit={fade.exit} transition={fade.transition}>
+              {nowTask || asks.length ? (
               <div className={styles.top}>
-                <p className={styles.now} data-empty={!nowTask || undefined}>
-                  {nowTask ? <>{nowTask.now!.text} <span className={styles.nowMeta}>{nowTask.shortId} · {ago(isoSeconds(nowTask.now!.at))} ago</span></> : 'No now-line from the agent yet.'}
-                </p>
+                {nowTask ? <p className={styles.now}>{nowTask.now!.text} <span className={styles.nowMeta}>{nowTask.shortId} · {ago(isoSeconds(nowTask.now!.at))} ago</span></p> : null}
                 {asks.length ? (
                   <section className={styles.asks} aria-label="Asks you">
                     <h3 className={styles.asksHead}>Asks you</h3>
@@ -149,6 +148,7 @@ export function OrchestratorPage() {
                   </section>
                 ) : null}
               </div>
+              ) : null}
               {work.length ? <Kanban model={model} selected={selected} onOpen={r => { setSelected(r); setOpenRef(r); }} onMove={move} /> : <p className={styles.quiet}>No tasks.</p>}
             </motion.div>
           )}

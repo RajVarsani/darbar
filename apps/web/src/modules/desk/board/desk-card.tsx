@@ -24,7 +24,8 @@ export const DeskCard = memo(function DeskCard({ row, selected, onSelect, names 
   const source = item?.sources.find(s => s.label !== 'Gabbar intake') ?? item?.sources[0];
   const title = ask ? ask.text : askLine(item!, names);
   const who = ask ? ask.orchestratorName : asker(row as Extract<Row, { kind: 'item' }>);
-  const where = ask ? '' : source?.label ?? '';
+  // the glyph already says # for a channel, so the label drops its own
+  const where = ask ? '' : (source?.label ?? '').replace(/^#/, '');
   const ref = ask ? ask.taskRef : item!.taskRef;
   const seconds = ask ? isoSeconds(ask.askedAt) : slackSeconds(item!.lastActivityTs);
   return (

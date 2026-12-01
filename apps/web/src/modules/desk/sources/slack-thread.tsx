@@ -1,11 +1,11 @@
-import { ArrowSquareOut, Hash, ChatCircle } from '@phosphor-icons/react';
 import type { ItemMessage, SlackPerson, SlackReaction } from '../../../lib/api/types';
 import { hueOf, initials } from '../../../lib/format/hue';
 import { own, ownText } from '../../../lib/format/own';
 import { safeHttps } from '../../../lib/format/slack-text';
 import { slackSeconds, stamp } from '../../../lib/format/time';
-import { ButtonLink } from '../../../ui/button/button';
+import { Pressable } from '../../../ui/pressable/pressable';
 import { HoverTip } from '../../../ui/tooltip/tip';
+import { ReactionPicker } from '../slack-actions/reaction-picker';
 import { emoji } from './emoji';
 import { Mrkdwn, type Directory } from './mrkdwn';
 import type { SourceGroup } from './source-groups';
@@ -33,18 +33,29 @@ function Avatar({ person }: { person: SlackPerson }) {
   return <span className={styles.avatar} data-initials="" style={{ background: hueOf(person.name) }} aria-hidden="true">{initials(person.name)}</span>;
 }
 
-function Reactions({ reactions, dir }: { reactions: SlackReaction[]; dir: Directory }) {
+// present when Raj can react from the Desk (DAR-504): pills toggle his own, the hover bar adds one
+export type React_ = (m: ItemMessage, name: string, on: boolean) => void;
+
+function Reactions({ m, reactions, dir, onReact }: { m: ItemMessage; reactions: SlackReaction[]; dir: Directory; onReact?: React_ }) {
   return (
     <div className={styles.reactions}>
       {reactions.map(r => {
         const who = r.users.map(u => own(dir.users, u)?.name ?? ownText(dir.names, u) ?? u);
         const mine = r.users.some(u => dir.self.has(u));
         const glyph = emoji(r.name);
-        return (
-          <HoverTip key={r.name} className={styles.reaction} data-self={mine || undefined} content={`${who.join(', ')} reacted with :${r.name}:`}>
+        const body = (
+          <>
             {glyph ? <span className={styles.emoji} aria-hidden="true">{glyph}</span> : <span className={styles.custom}>:{r.name}:</span>}
             <span className={styles.reactionCount}>{r.count ?? r.users.length}</span>
+          </>
+        );
+        const tip = `${who.join(', ')} reacted with :${r.name}:`;
+        return onReact ? (
+          <HoverTip key={r.name} content={tip}>
+            <Pressable className={styles.reaction} data-self={mine || undefined} aria-pressed={mine} aria-label={`${mine ? 'Remove' : 'Add'} :${r.name}:`} onPress={() => onReact(m, r.name, !mine)}>{body}</Pressable>
           </HoverTip>
+        ) : (
+          <HoverTip key={r.name} className={styles.reaction} data-self={mine || undefined} content={tip}>{body}</HoverTip>
         );
       })}
     </div>
@@ -67,7 +78,7 @@ function runs(messages: ItemMessage[], dir: Directory): Run[] {
   return out;
 }
 
-function Message({ m, head, run, dir }: { m: ItemMessage; head: boolean; run: Run; dir: Directory }) {
+function Message({ m, head, run, dir, onReact }: { m: ItemMessage; head: boolean; run: Run; dir: Directory; onReact?: React_ }) {
   const s = slackSeconds(m.ts);
   return (
     <div className={styles.message} data-head={head || undefined}>
@@ -83,29 +94,22 @@ function Message({ m, head, run, dir }: { m: ItemMessage; head: boolean; run: Ru
           </div>
         ) : null}
         <Mrkdwn text={m.text ?? ''} dir={dir} />
-        {m.reactions?.length ? <Reactions reactions={m.reactions} dir={dir} /> : null}
+        {m.reactions?.length ? <Reactions m={m} reactions={m.reactions} dir={dir} onReact={onReact} /> : null}
       </div>
+      {onReact ? <div className={styles.hoverBar}><ReactionPicker onPick={name => onReact(m, name, true)} /></div> : null}
     </div>
   );
 }
 
 // a Slack thread as Slack draws it: header, root message, a replies rule, then the replies
-export function SlackThread({ group, dir }: { group: SourceGroup; dir: Directory }) {
-  const channel = group.label.startsWith('#');
+export function SlackThread({ group, dir, onReact }: { group: SourceGroup; dir: Directory; onReact?: React_ }) {
   const root = group.source.threadTs;
   const rootAt = root ? group.messages.findIndex(m => m.ts === root) : -1;
   const head = rootAt >= 0 ? group.messages.slice(0, rootAt + 1) : [];
   const replies = rootAt >= 0 ? group.messages.slice(rootAt + 1) : group.messages;
-  const draw = (list: ItemMessage[]) => runs(list, dir).map(r => r.messages.map((m, i) => <Message key={m.ts} m={m} head={i === 0} run={r} dir={dir} />));
+  const draw = (list: ItemMessage[]) => runs(list, dir).map(r => r.messages.map((m, i) => <Message key={m.ts} m={m} head={i === 0} run={r} dir={dir} onReact={onReact} />));
   return (
     <section className={styles.thread} id={`source-${group.key}`} aria-label={`Slack ${group.label}`}>
-      <header className={styles.threadHead}>
-        <span className={styles.threadTitle}>
-          <b>{root ? 'Thread' : channel ? 'Channel' : 'Direct message'}</b>
-          <span className={styles.channel}>{channel ? <Hash size={13} weight="bold" aria-hidden="true" /> : <ChatCircle size={13} weight="bold" aria-hidden="true" />}{channel ? group.label.slice(1) : group.label}</span>
-        </span>
-        {group.href ? <ButtonLink href={group.href} icon={<ArrowSquareOut />} quiet>Open in Slack</ButtonLink> : null}
-      </header>
       {!group.messages.length ? <p className={styles.none}>No retained messages. Open the thread in Slack to read it.</p> : null}
       {draw(head)}
       {head.length && replies.length ? <p className={styles.replies}><span>{replies.length} {replies.length === 1 ? 'reply' : 'replies'}</span></p> : null}

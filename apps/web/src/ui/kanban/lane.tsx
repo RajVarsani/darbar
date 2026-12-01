@@ -54,14 +54,13 @@ export const LaneNote = ({ children }: { children: ReactNode }) => <li className
 export const LaneEmpty = ({ children }: { children: ReactNode }) => <li className={styles.empty}>{children}</li>;
 export const LaneSub = ({ children }: { children: ReactNode }) => <li className={styles.sub}>{children}</li>;
 
-type RailProps = { label: string; mark?: ReactNode; count: number; over?: boolean; drop?: DropHandlers; onOpen: () => void };
+type RailProps = { label: string; count: number; over?: boolean; drop?: DropHandlers; onOpen: () => void };
 
 // a folded column: a slim target that opens on press and still takes drops
-export function LaneRail({ label, mark, count, over, drop, onOpen }: RailProps) {
+export function LaneRail({ label, count, over, drop, onOpen }: RailProps) {
   return (
     <div className={styles.railSlot} {...drop}>
       <Pressable className={styles.rail} data-over={over || undefined} aria-label={`${count} ${label.toLowerCase()}. Open column`} onPress={onOpen}>
-        {mark ?? <span />}
         <span className={styles.railCount}>{count}</span>
         <span className={styles.railLabel}>{label}</span>
       </Pressable>
@@ -71,7 +70,7 @@ export function LaneRail({ label, mark, count, over, drop, onOpen }: RailProps) 
 
 type CardProps = { id?: string; layoutId?: string; selected?: boolean; tone?: string; onPress: () => void; className?: string; label?: string; children: ReactNode };
 
-// a card that fades in and glides between columns; `tone` is a CSS colour for the per-source tint
+// a card that fades in and glides between columns; `tone` is a CSS colour its source glyph reads (--card-tone)
 export function LaneCard({ id, layoutId, selected, tone, onPress, className, label, children }: CardProps) {
   return (
     <motion.div layout="position" layoutId={layoutId} initial={CARD.initial} animate={CARD.animate} exit={CARD.exit} transition={CARD.transition}>
@@ -79,7 +78,6 @@ export function LaneCard({ id, layoutId, selected, tone, onPress, className, lab
         id={id}
         className={[styles.card, className].filter(Boolean).join(' ')}
         data-selected={selected || undefined}
-        data-toned={tone ? '' : undefined}
         aria-current={selected || undefined}
         aria-label={label}
         style={tone ? { ['--card-tone' as string]: tone } as CSSProperties : undefined}
