@@ -1,0 +1,13 @@
+{
+  "name": "Darbar",
+  "short_name": "Darbar",
+  "start_url": "/app/",
+  "display": "standalone",
+  "background_color": "#0f0f10",
+  "theme_color": "#0f0f10",
+  "icons": [
+    { "src": "/app/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/app/icon-512-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "/app/apple-touch-icon.png", "sizes": "180x180", "type": "image/png" }
+  ]
+}

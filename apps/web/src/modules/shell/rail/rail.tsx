@@ -1,9 +1,10 @@
 import { Link as HeroLink } from '@heroui/react';
-import { CrownSimple, SidebarSimple } from '@phosphor-icons/react';
+import { SidebarSimple } from '@phosphor-icons/react';
 import { useLocation } from 'wouter';
 import { useAgentLines } from '../../../lib/work/agents';
 import { setRailHidden } from '../../../lib/keys/rail-store';
 import { CountBadge } from '../../../ui/badge/count-badge';
+import { DarbarMark } from '../../../ui/brand/darbar-mark';
 import { IconButton } from '../../../ui/button/button';
 import { Glide } from '../../../ui/motion/glide';
 import styles from './rail.module.css';
@@ -17,7 +18,7 @@ export function Rail({ mine, onNavigate }: { mine: number; onNavigate?: () => vo
     <nav className={styles.rail} aria-label="Workspace">
       <div className={styles.top}>
         <HeroLink href="/" className={styles.brand} aria-label="Darbar desk" onPress={onNavigate}>
-          <CrownSimple weight="fill" aria-hidden="true" />
+          <DarbarMark size={26} />
         </HeroLink>
         <IconButton label="Hide sidebar" size={32} onPress={() => setRailHidden(true)}><SidebarSimple /></IconButton>
       </div>
