@@ -77,6 +77,42 @@
   --status-done: var(--data-green);
   --status-cancelled: var(--text-faint);
 
+  /* Desk sources: one quiet colour per source, Notion Calendar style */
+  --source-slack: var(--brand-slack);
+  --source-github: var(--brand-github);
+  --source-linear: var(--brand-linear);
+  --source-agent: var(--brand-agent);
+  --source-tint: 5%;
+  --source-tint-selected: 11%;
+  --pr-open: var(--brand-pr-open);
+  --pr-merged: var(--brand-pr-merged);
+  --pr-closed: var(--brand-pr-closed);
+
+  /* kanban: hairline columns, compact cards */
+  --lane-line: var(--line-subtle);
+  --lane-card-bg: var(--bg-surface);
+  --lane-card-line: color-mix(in srgb, var(--line) 90%, transparent);
+
+  /* the Slack thread view */
+  --thread-link: var(--slack-link);
+  --thread-mention: var(--slack-mention);
+  --thread-mention-bg: var(--slack-mention-bg);
+  --thread-mention-self: var(--text-primary);
+  --thread-mention-self-bg: var(--slack-mention-self-bg);
+  --thread-mention-self-line: var(--slack-mention-self);
+  --thread-code: var(--slack-code);
+  --thread-code-bg: var(--bg-sunken);
+  --thread-code-line: var(--line-default);
+  --thread-quote: var(--line-strong);
+  --thread-hover: var(--bg-hover);
+  --thread-avatar-fg: var(--neutral-white);
+  --thread-reaction-bg: var(--bg-sunken);
+  --thread-reaction-line: transparent;
+  --thread-reaction-self-bg: var(--slack-mention-bg);
+  --thread-reaction-self-line: var(--slack-mention);
+  --hue-1: var(--avatar-1); --hue-2: var(--avatar-2); --hue-3: var(--avatar-3); --hue-4: var(--avatar-4);
+  --hue-5: var(--avatar-5); --hue-6: var(--avatar-6); --hue-7: var(--avatar-7); --hue-8: var(--avatar-8);
+
   --health-ok: var(--data-green);
   --health-bad: var(--tone-bad);
 }

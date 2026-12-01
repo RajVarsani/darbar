@@ -1,0 +1,50 @@
+/* shared kanban: hairline lanes, compact cards (Desk and orchestrator boards) */
+.board { display: grid; grid-auto-rows: minmax(0, 1fr); min-height: 0; min-width: 0; overflow: auto; overscroll-behavior: contain; }
+.column { position: relative; display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; min-width: 0; border-left: 1px solid var(--lane-line); transition: background-color var(--duration-fast) var(--ease-out); }
+.column:first-child { border-left: 0; }
+.column[data-over] { background: var(--bg-hover); }
+.column[data-active] .head h3 { color: var(--text-primary); }
+.head { display: grid; grid-template-columns: auto minmax(0, auto) auto 1fr; align-items: center; gap: var(--space-3); height: 40px; padding: 0 var(--space-3) 0 var(--space-5); }
+.head h3 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--weight-medium) var(--size-13) / 1 var(--font-sans); color: var(--text-secondary); letter-spacing: -0.003em; }
+.count { font: var(--text-label); font-size: var(--size-12); color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
+.mark { display: grid; place-items: center; }
+.fold { justify-self: end; opacity: 0; transition: opacity var(--duration-fast) var(--ease-out); }
+.column:hover .fold, .fold:focus-within { opacity: 1; }
+.cards { list-style: none; margin: 0; display: grid; align-content: start; gap: 6px; padding: var(--space-1) var(--space-3) var(--space-9); overflow: auto; overscroll-behavior: contain; min-height: 0; }
+.note { padding: var(--space-4) var(--space-3); font: var(--text-label); font-size: var(--size-12); color: var(--text-tertiary); text-align: center; }
+.empty { padding: var(--space-7) var(--space-4); font: var(--text-label); font-size: var(--size-12); color: var(--text-faint); text-align: center; }
+.sub { padding: var(--space-5) var(--space-3) var(--space-2); font: var(--text-label); font-size: var(--size-12); color: var(--text-tertiary); }
+
+/* a card; --card-tone (optional) gives the Notion Calendar tint and the left bar */
+.card {
+  position: relative;
+  display: grid;
+  gap: var(--space-2);
+  width: 100%;
+  padding: 7px var(--space-4) 8px var(--space-5);
+  border: 1px solid var(--lane-card-line);
+  border-radius: 8px;
+  background: var(--lane-card-bg);
+  color: var(--text-primary);
+  text-align: left;
+  transition: background-color var(--duration-fast) var(--ease-out), border-color var(--duration-fast) var(--ease-out), box-shadow var(--duration-base) var(--ease-out);
+}
+.card:hover { border-color: var(--line-strong); }
+.card[data-selected] { border-color: var(--ink); box-shadow: var(--shadow-1); }
+.card[data-toned] {
+  border-color: color-mix(in srgb, var(--card-tone) 16%, var(--lane-card-line));
+  background: color-mix(in srgb, var(--card-tone) var(--source-tint), var(--lane-card-bg));
+}
+.card[data-toned]::before { content: ''; position: absolute; inset: 5px auto 5px 4px; width: 3px; border-radius: var(--radius-round); background: var(--card-tone); opacity: 0.8; }
+.card[data-toned]:hover { border-color: color-mix(in srgb, var(--card-tone) 34%, var(--lane-card-line)); }
+.card[data-toned][data-selected] {
+  border-color: color-mix(in srgb, var(--card-tone) 60%, var(--lane-card-line));
+  background: color-mix(in srgb, var(--card-tone) var(--source-tint-selected), var(--lane-card-bg));
+}
+
+.railSlot { display: grid; min-height: 0; border-left: 1px solid var(--lane-line); }
+.rail { display: grid; grid-template-rows: auto auto 1fr; justify-items: center; gap: var(--space-4); height: 100%; width: 100%; padding: var(--space-5) 0; color: var(--text-tertiary); transition: color var(--duration-fast) var(--ease-out), background-color var(--duration-fast) var(--ease-out); }
+.rail:hover { color: var(--text-primary); background: var(--bg-hover); }
+.rail[data-over] { background: var(--bg-hover); }
+.railCount { font: var(--text-label); font-size: var(--size-12); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.railLabel { writing-mode: vertical-rl; transform: rotate(180deg); font: var(--weight-medium) var(--size-12) / 1 var(--font-sans); }

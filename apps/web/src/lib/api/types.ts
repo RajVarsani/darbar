@@ -15,7 +15,24 @@ export interface ItemSource {
   identifier?: string;
   event?: string;
   detail?: string;
+  // DAR-493: one source per thread / PR / issue; every field below is optional so older servers still render
+  conversationId?: string;
+  absorbedIds?: string[];
+  intakeTs?: string[];
+  repo?: string;
+  prNumber?: number;
+  reviewId?: string;
+  prState?: string;
+  author?: string;
+  state?: string;
+  title?: string;
+  reviews?: { reviewId: string; author: string; state: string; permalink: string }[];
+  issueId?: string;
+  updates?: { event: string; detail: string; permalink: string }[];
 }
+
+export interface SlackReaction { name: string; users: string[]; count?: number }
+export interface SlackPerson { name: string; avatarUrl: string | null }
 
 export interface ItemMessage {
   ts: string;
@@ -25,6 +42,10 @@ export interface ItemMessage {
   via?: 'raj' | 'gabbar' | null;
   sourceId?: string;
   bot?: boolean;
+  reactions?: SlackReaction[];
+  // DAR-493
+  author?: { id: string | null; name: string; avatarUrl: string | null };
+  sourceThreadTs?: string;
 }
 
 export interface ReplyDraft { sourceId: string; outcome: Outcome; text: string; sentAt?: string }
@@ -53,6 +74,9 @@ export interface InboxItem {
   needsYou?: boolean;
   waitingOn?: WaitingOn | null;
   openAsk?: string;
+  // DAR-493: resolve <@U..> and <#C..> in message text
+  users?: Record<string, SlackPerson>;
+  channels?: Record<string, { name: string }>;
 }
 
 // an agent's open question to Raj (GET /desk/items `asks`, GET /desk/asks)

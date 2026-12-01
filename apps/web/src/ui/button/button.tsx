@@ -58,9 +58,9 @@ export function IconLink({ label, children, href, size = 44 }: { label: string; 
 }
 
 // primary pill that is a link out (e.g. "Open" on a Linear event)
-export function ButtonLink({ href, children, icon }: { href: string; children: ReactNode; icon?: ReactNode }) {
+export function ButtonLink({ href, children, icon, quiet }: { href: string; children: ReactNode; icon?: ReactNode; quiet?: boolean }) {
   return (
-    <HeroLink href={href} target="_blank" rel="noreferrer" className={[styles.pillLink].join(' ')}>
+    <HeroLink href={href} target="_blank" rel="noreferrer" className={[styles.pillLink, quiet ? styles.quietLink : ''].join(' ')}>
       <span>{children}</span>
       {icon ? <span className={styles.icon} aria-hidden="true">{icon}</span> : null}
     </HeroLink>

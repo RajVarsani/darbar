@@ -1,0 +1,5 @@
+.views { min-height: 0; overflow: auto; overscroll-behavior: contain; display: grid; align-content: start; gap: var(--space-7); padding-bottom: var(--space-11); }
+.cards { display: grid; gap: var(--space-5); padding: var(--space-7) var(--space-9) 0; }
+@media (max-width: 760px) {
+  .cards { padding-inline: var(--space-6); }
+}

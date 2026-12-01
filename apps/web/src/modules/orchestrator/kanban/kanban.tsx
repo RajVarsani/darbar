@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { Task, TaskStatus } from '../../../lib/api/types';
+import { LaneBoard } from '../../../ui/kanban/lane';
 import type { BoardModel } from '../hooks/use-board-model';
 import { FoldedRail } from './folded-rail';
 import { KanbanColumn } from './kanban-column';
@@ -31,7 +32,7 @@ export function Kanban({ model, selected, onOpen, onMove }: Props) {
   const columns = KANBAN.map(s => ({ s, folded: (FOLDABLE.has(s) || totals.get(s) === 0) !== flipped.has(s) }));
 
   return (
-    <div className={styles.board} style={{ gridTemplateColumns: columns.map(c => c.folded ? '48px' : 'minmax(216px, 1fr)').join(' ') }}>
+    <LaneBoard className={styles.board} columns={columns.map(c => c.folded ? '40px' : 'minmax(216px, 1fr)').join(' ')}>
       {columns.map(({ s, folded }) => {
         const total = totals.get(s) ?? 0;
         return folded ? (
@@ -50,6 +51,6 @@ export function Kanban({ model, selected, onOpen, onMove }: Props) {
           />
         );
       })}
-    </div>
+    </LaneBoard>
   );
 }

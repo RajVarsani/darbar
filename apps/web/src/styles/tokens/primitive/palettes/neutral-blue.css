@@ -30,6 +30,23 @@
   --chart-pink: #ec4a8c;
   --chart-pink-soft: #f8c9dc;
 
+  /* brand marks for sources, and the eight avatar hues */
+  --brand-slack: #8e3b93;
+  --brand-github: #1f2328;
+  --brand-linear: #5e6ad2;
+  --brand-agent: #c27a12;
+  --brand-pr-open: #1a7f37;
+  --brand-pr-merged: #8250df;
+  --brand-pr-closed: #cf222e;
+  --slack-link: #1264a3;
+  --slack-mention: #1264a3;
+  --slack-mention-bg: #e8f5fa;
+  --slack-mention-self: #f2c744;
+  --slack-mention-self-bg: #fef5d8;
+  --slack-code: #c01343;
+  --avatar-1: #e8912d; --avatar-2: #2bac76; --avatar-3: #4a90d9; --avatar-4: #9b59b6;
+  --avatar-5: #e01e5a; --avatar-6: #36c5f0; --avatar-7: #8a7b4f; --avatar-8: #5e6ad2;
+
   --grad-a1: radial-gradient(80% 90% at 85% 10%, #f0a16b 0%, transparent 60%),
     radial-gradient(70% 80% at 10% 95%, #3b6fd8 0%, transparent 65%),
     radial-gradient(60% 70% at 70% 80%, #8ab4e8 0%, transparent 60%),
@@ -62,5 +79,18 @@
     --chart-green-soft: #1f4a2e;
     --chart-pink: #f06a9f;
     --chart-pink-soft: #4a2032;
+    --brand-slack: #d38ad6;
+    --brand-github: #e6edf3;
+    --brand-linear: #8b94ec;
+    --brand-agent: #e0a54a;
+    --brand-pr-open: #3fb950;
+    --brand-pr-merged: #a371f7;
+    --brand-pr-closed: #f85149;
+    --slack-link: #1d9bd1;
+    --slack-mention: #1d9bd1;
+    --slack-mention-bg: #1d3341;
+    --slack-mention-self: #f2c744;
+    --slack-mention-self-bg: #3e3320;
+    --slack-code: #e8912d;
   }
 }

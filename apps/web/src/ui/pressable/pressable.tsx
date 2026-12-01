@@ -1,10 +1,11 @@
 import { Button } from '@heroui/react';
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import styles from './pressable.module.css';
 
 type Props = {
   children: ReactNode;
   className?: string;
+  style?: CSSProperties;
   onPress?: () => void;
   onHoverStart?: () => void;
   onFocus?: () => void;

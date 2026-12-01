@@ -5,6 +5,7 @@ import { slackText } from '../../../lib/format/slack-text';
 export type DeskView = 'mine' | 'agents' | 'people' | 'done';
 export const VIEW_LABEL: Record<DeskView, string> = { mine: 'Needs you', agents: 'With orchestrators', people: 'Waiting on people', done: 'Done' };
 export const VIEWS = Object.keys(VIEW_LABEL) as DeskView[];
+const DONE_SHOWN = 40;
 
 export type Row =
   | { kind: 'item'; id: string; item: InboxItem; ts: number; group: 'you' | 'routing' | null }
@@ -33,7 +34,10 @@ const text = (i: InboxItem, names: Record<string, string>) =>
   [askLine(i, names), i.title, i.summary, i.project, i.taskRef, i.waitingOn?.who, ...i.sources.map(s => s.label), ...i.messages.flatMap(m => [m.userName, m.text])]
     .join('\n').toLowerCase();
 
-export function useDeskModel(data: InboxPayload | undefined, view: DeskView, query: string) {
+export type DeskColumns = Record<DeskView, Row[]>;
+
+// every column at once for the board: newest first, Needs you keeps asks and routing apart
+export function useDeskModel(data: InboxPayload | undefined, query: string) {
   const q = useDeferredValue(query.trim().toLowerCase());
   return useMemo(() => {
     const names = data?.names ?? {};
@@ -45,18 +49,20 @@ export function useDeskModel(data: InboxPayload | undefined, view: DeskView, que
     const askHit = (a: DeskAsk) => !q || `${a.taskRef} ${a.text} ${a.taskTitle} ${a.orchestratorName}`.toLowerCase().includes(q);
     const byTime = (a: Row, b: Row) => b.ts - a.ts;
     const itemRow = (i: InboxItem, group: 'you' | 'routing' | null): Row => ({ kind: 'item', id: i.id, item: i, ts: Number(i.lastActivityTs), group });
-    let rows: Row[];
-    if (view === 'mine') {
-      const mine = items.filter(i => viewOf(i) === 'mine' && hit(i));
-      const you: Row[] = [
-        ...asks.filter(askHit).map((a): Row => ({ kind: 'ask', id: a.id, ask: a, ts: Number(a.lastActivityTs), group: 'you' })),
-        ...mine.filter(i => i.state !== 'needs_routing').map(i => itemRow(i, 'you')),
-      ].toSorted(byTime);
-      const routing = mine.filter(i => i.state === 'needs_routing').map(i => itemRow(i, 'routing')).toSorted(byTime);
-      rows = [...you, ...routing];
-    } else {
-      rows = items.filter(i => viewOf(i) === view && hit(i)).map(i => itemRow(i, null)).toSorted(byTime);
-    }
-    return { rows, counts, names };
-  }, [data, view, q]);
+    const of = (v: DeskView) => items.filter(i => viewOf(i) === v && hit(i));
+    const mine = of('mine');
+    const you: Row[] = [
+      ...asks.filter(askHit).map((a): Row => ({ kind: 'ask', id: a.id, ask: a, ts: Number(a.lastActivityTs), group: 'you' })),
+      ...mine.filter(i => i.state !== 'needs_routing').map(i => itemRow(i, 'you')),
+    ].toSorted(byTime);
+    const routing = mine.filter(i => i.state === 'needs_routing').map(i => itemRow(i, 'routing')).toSorted(byTime);
+    const doneAll = of('done').map(i => itemRow(i, null)).toSorted(byTime);
+    const columns: DeskColumns = {
+      mine: [...you, ...routing],
+      agents: of('agents').map(i => itemRow(i, null)).toSorted(byTime),
+      people: of('people').map(i => itemRow(i, null)).toSorted(byTime),
+      done: doneAll.slice(0, DONE_SHOWN),
+    };
+    return { columns, counts, names, doneTotal: doneAll.length };
+  }, [data, q]);
 }
