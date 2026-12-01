@@ -192,7 +192,7 @@ test('a terminal PR settles its cross-conversation review and leaves a separate 
   await thread([inbound(3, 'Please review ' + pr)], { _id: channel + ':' + ts(3), channel, threadTs: ts(3), channelKind: 'channel' });
   model(() => [decision({ action: 'join', itemId: review!._id, title: null, summary: null })]);
   await itemTriagePass(owner, '0');
-  expect((await InboxItems.findOne({ _id: review!._id }))?.sources).toHaveLength(2);
+  expect((await InboxItems.findOne({ _id: review!._id }))?.sources.map(s => s.kind).sort()).toEqual(['github', 'slack', 'slack']);
   await SlackInboxMeta.deleteOne({ _id: 'pr:example/widget#66' });
   __triageTest.setGh(async () => ({ state: 'MERGED' }));
   await itemTriagePass(owner, '0');

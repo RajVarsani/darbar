@@ -56,6 +56,25 @@ joins that item and reopens it when it was done or waiting, whatever the triage 
 merges items that already share a thread.
 PR cards (DAR-500): GitHub sources carry `title` and `prState` (open, draft, merged, closed), refreshed at the end of
 each triage cycle through `gh pr view` (`prMeta` in `src/slack-triage.ts`, same cache and 40-call budget as `prState`).
+Short titles (DAR-503): an item's `title` is a noun phrase of at most 60 characters, `why` keeps the triage reasoning.
+Triage writes it on `new` (`cleanTitle` in `src/item-titles.ts` coerces it), and `titleOpenItems` titles any open item
+without `titled: true` at the end of each cycle, batched, on the shared model budget. `scripts/backfill-item-titles.ts` is the one-time pass.
+Linked sources and auto-close (DAR-506): every GitHub PR and Linear issue URL in an item's stored messages becomes a source
+(`mentionSources`, capped at 30 per item; `syncMentionSources` runs after every join and Gabbar intake; Linear is keyed by identifier).
+At the end of each triage cycle `src/item-autoclose.ts` refreshes Linear state and closes an item when it has PR sources, all
+merged or closed, and every Linear source is done or canceled: `done`, why "PRs merged", `closedBy: merge`. A thread with a non-review
+ask (no `reviewPrs` on its Slack source, e.g. "please deploy <PR>") stays open, as before. Items with a linked task
+are left to the task, a hand reopen stands, and a reopen after a close sticks until the PR set changes (`autoClosedFor`). It never
+posts anywhere. `scripts/backfill-linked-sources.ts` is the one-time pass.
+Desk send (DAR-504): `src/slack-send.ts` posts as Raj with `SLACK_USER_TOKEN`: `POST /api/desk/slack/reply`
+`{itemId, sourceKey, text, alsoToChannel?}` and `POST`/`DELETE /api/desk/slack/reaction` `{itemId, sourceKey, ts, name}`,
+mounted on `/desk/slack` only (not the `/inbox` alias). `sourceKey` is the source's thread key (`slack:<conversationId>`). Channel and
+`thread_ts` come from the stored source, a reaction `ts` must be a message of it. Every request needs `x-darbar-intent: raj-send`,
+`application/json`, an Origin of this server on loopback and `Sec-Fetch-Site: same-origin`, and is refused with `x-forwarded-host`.
+Max 20 sends a minute, text 1 to 4000 characters, one `audit desk-slack {...}` log line per send with no text. After a post the message is
+appended to the thread cache and the item source, so `turn` recomputes ("You spoke last"). No MCP tool, Gabbar or orchestrator code calls it.
+PR detail (DAR-508): `GET /api/desk/items/:id/sources/:sourceId/pr` returns a PR source's GitHub conversation (`src/pr-detail.ts`, one
+`gh api graphql` call under gh's own login, cached 5 minutes, `?refresh=1` at most every 15 seconds). Repo and number come from the stored source.
 
 | Local API | Behavior |
 |---|---|
