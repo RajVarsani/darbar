@@ -1,6 +1,6 @@
 .composer { border-top: 1px solid var(--line-default); background: var(--bg-surface); max-height: min(480px, 54dvh); overflow: auto; overscroll-behavior: contain; }
 .forms { display: grid; }
-.form { display: grid; gap: var(--space-6); padding: var(--space-7) var(--space-9); }
+.form { display: grid; gap: var(--space-6); padding: var(--space-6) var(--pane-gutter); }
 .forms > .form + .form { border-top: 1px solid var(--line-default); }
 .formHead { display: grid; grid-template-columns: 1fr auto; align-items: center; }
 .formTitle { font: var(--text-strong); font-size: var(--size-15); }
@@ -13,12 +13,25 @@
 .note[data-bad] { color: var(--tone-bad); }
 .hint { font: var(--text-label); color: var(--text-tertiary); }
 .inline { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-5); align-items: center; }
-.more { padding: 0 var(--space-9) var(--space-7); }
+.more { padding: 0 var(--pane-gutter) var(--space-6); }
 .more :global(.disclosure__trigger) { display: inline-grid; grid-auto-flow: column; align-items: center; justify-content: start; gap: var(--space-3); width: auto; padding-bottom: var(--space-5); }
 .more :global(.disclosure__indicator) { width: 12px; height: 12px; }
 .more :global(.disclosure__body) { padding: 0; }
 @media (max-width: 760px) {
 
-  .form, .more { padding-inline: var(--space-7); }
   .grid2, .formFoot { grid-template-columns: 1fr; }
 }
+/* merge picker: HeroUI Autocomplete over open items */
+.picker { min-width: 0; }
+.pickMenu { display: grid; grid-template-rows: auto minmax(0, 1fr); width: min(max(var(--trigger-width, 360px), 320px), calc(100vw - 32px)); max-height: min(440px, 60dvh); padding: var(--space-3); }
+.pickSearch { padding-bottom: var(--space-3); }
+.pickSearch :global(.search-field__group) { height: 32px; border-radius: 8px; }
+.pickList { min-height: 0; overflow: auto; }
+.pickHead { padding: var(--space-4) var(--space-4) var(--space-2); font: var(--text-label); font-size: var(--size-12); color: var(--text-tertiary); }
+.pickItem { display: grid; gap: 2px; min-width: 0; }
+.pickTop { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--space-3); }
+.pickTitle { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--size-14); color: var(--text-primary); }
+.stateChip { padding: 1px 7px; border: 1px solid var(--line-default); border-radius: var(--radius-round); font: var(--text-label); font-size: 11px; color: var(--text-tertiary); white-space: nowrap; }
+.pickAge { font: var(--text-label); font-size: var(--size-12); color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
+.pickLine { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--text-label); font-size: var(--size-12); color: var(--text-tertiary); }
+.pickEmpty { padding: var(--space-6); font: var(--text-label); color: var(--text-tertiary); }

@@ -2,10 +2,8 @@ import { toast } from '@heroui/react';
 import { useRef } from 'react';
 import { Kbd } from '../../../ui/kbd/kbd';
 
-type Undo = { id: string; token: string };
-
 // one HeroUI toast at a time; the latest undo stays reachable from the toast button and from z
-export function useDeskToast(onUndo: (u: Undo) => void) {
+export function useDeskToast<Undo>(onUndo: (u: Undo) => void) {
   const key = useRef<string | null>(null);
   const undo = useRef<Undo | null>(null);
   const run = useRef(onUndo);
