@@ -1,0 +1,24 @@
+/* zero specificity, so the caller's module class sets the real look */
+:where(.bare) {
+  display: block;
+  width: auto;
+  height: auto;
+  min-width: 0;
+  padding: 0;
+  gap: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  justify-content: normal;
+  align-items: normal;
+  align-content: normal;
+  justify-items: normal;
+  overflow: visible;
+  isolation: auto;
+  user-select: auto;
+  white-space: normal;
+  box-shadow: none;
+  transform: none;
+}

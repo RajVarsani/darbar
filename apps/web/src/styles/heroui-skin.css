@@ -1,0 +1,229 @@
+/* HeroUI skin: restyles HeroUI parts to the v3 look (regular weight, pills, hairlines, squircles).
+   Imported into @layer components after HeroUI, so equal selectors win by order. Tokens only. */
+
+/* motion: Motion (lib/motion/spec.ts) enters every overlay through OverlaySurface. HeroUI's enter
+   keyframes become no-ops and only a short opacity exit stays, so React Aria unmounts after it. Never scale. */
+@keyframes heroui-overlay-exit { from { opacity: 1; } to { opacity: 0; } }
+@keyframes heroui-overlay-enter-90 { from { opacity: 1; } to { opacity: 1; } }
+@keyframes heroui-overlay-enter-95 { from { opacity: 1; } to { opacity: 1; } }
+@keyframes heroui-overlay-enter-100 { from { opacity: 1; } to { opacity: 1; } }
+@keyframes heroui-overlay-enter-105 { from { opacity: 1; } to { opacity: 1; } }
+@keyframes heroui-overlay-enter-90-y { from { opacity: 1; } to { opacity: 1; } }
+@keyframes heroui-overlay-enter-95-y { from { opacity: 1; } to { opacity: 1; } }
+@keyframes heroui-overlay-enter-100-y { from { opacity: 1; } to { opacity: 1; } }
+@keyframes heroui-overlay-enter-105-y { from { opacity: 1; } to { opacity: 1; } }
+@keyframes heroui-overlay-enter-90-ny { from { opacity: 1; } to { opacity: 1; } }
+@keyframes heroui-overlay-enter-95-ny { from { opacity: 1; } to { opacity: 1; } }
+@keyframes heroui-overlay-enter-100-ny { from { opacity: 1; } to { opacity: 1; } }
+@keyframes heroui-overlay-enter-105-ny { from { opacity: 1; } to { opacity: 1; } }
+@keyframes heroui-overlay-enter-90-x { from { opacity: 1; } to { opacity: 1; } }
+@keyframes heroui-overlay-enter-95-x { from { opacity: 1; } to { opacity: 1; } }
+@keyframes heroui-overlay-enter-90-nx { from { opacity: 1; } to { opacity: 1; } }
+@keyframes heroui-overlay-enter-95-nx { from { opacity: 1; } to { opacity: 1; } }
+
+:is(.button, .toggle-button, .list-box-item, .menu-item, .dropdown__trigger, .close-button, .chip, .link, .tag, .select__clear-button, .autocomplete__clear-button, .search-field__clear-button, .modal__trigger, .popover__trigger):is(:active, [data-pressed='true']) { transform: none; }
+.button:is(:active, [data-pressed='true']):not(.pressable) { transform: translateY(1px); }
+
+/* buttons: hairline pill, regular weight */
+.button {
+  height: var(--action-height);
+  gap: var(--space-4);
+  padding: 0 var(--space-7);
+  border-radius: var(--radius-round);
+  font: var(--text-label);
+  font-size: var(--size-14);
+  transition: background-color var(--duration-fast) var(--ease-out), border-color var(--duration-fast) var(--ease-out), opacity var(--duration-fast) var(--ease-out), transform var(--duration-fast) var(--ease-out);
+}
+.button:not(.pressable) svg:not([data-slot='spinner'] svg) { width: 15px; height: 15px; margin: 0; }
+.button.pressable svg:not([data-slot='spinner'] svg) { width: 1em; height: 1em; margin: 0; align-self: auto; pointer-events: none; }
+.button--sm { height: 28px; padding: 0 var(--space-6); font-size: var(--size-13); }
+.button--outline {
+  --button-bg: var(--action-bg);
+  --button-bg-hover: var(--action-bg-hover);
+  --button-bg-pressed: var(--action-bg-hover);
+  --button-fg: var(--action-fg);
+  border: 1px solid var(--action-line);
+  box-shadow: var(--shadow-1), inset 0 1px 0 var(--highlight-inner);
+}
+.button--outline:is(:hover, [data-hovered='true']) { border-color: var(--line-strong); }
+.button--primary {
+  --button-bg: var(--action-primary-bg);
+  --button-bg-hover: var(--action-primary-bg);
+  --button-bg-pressed: var(--action-primary-bg);
+  --button-fg: var(--action-primary-fg);
+  box-shadow: var(--nav-pill-shadow);
+}
+.button--primary:is(:hover, [data-hovered='true']) { opacity: 0.88; }
+.button--ghost { --button-bg-hover: var(--bg-hover); --button-bg-pressed: var(--bg-selected); --button-fg: var(--text-secondary); }
+.button--ghost:is(:hover, [data-hovered='true']) { --button-fg: var(--text-primary); }
+.button--icon-only { width: var(--action-height); padding: 0; }
+
+/* toggle buttons standing alone (Merge / Reply / Send) */
+.toggle-button {
+  height: var(--action-height);
+  gap: var(--space-4);
+  padding: 0 var(--space-7);
+  border-radius: var(--radius-round);
+  font: var(--text-label);
+  font-size: var(--size-14);
+  --toggle-button-bg: var(--action-bg);
+  --toggle-button-bg-hover: var(--action-bg-hover);
+  --toggle-button-bg-pressed: var(--action-bg-hover);
+  --toggle-button-fg: var(--action-fg);
+  --toggle-button-bg-selected: var(--bg-selected);
+  --toggle-button-bg-selected-hover: var(--bg-selected);
+  --toggle-button-bg-selected-pressed: var(--bg-selected);
+  --toggle-button-fg-selected: var(--text-primary);
+  border: 1px solid var(--action-line);
+  box-shadow: var(--shadow-1), inset 0 1px 0 var(--highlight-inner);
+}
+.toggle-button[data-selected='true'] { border-color: var(--line-strong); box-shadow: none; }
+.toggle-button svg { width: 15px; height: 15px; margin: 0; }
+.toggle-button--ghost { --toggle-button-bg: transparent; --toggle-button-fg: var(--text-secondary); border-color: transparent; box-shadow: none; }
+
+/* segmented: white pill track, black active pill */
+.toggle-button-group.segmented {
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--pill-track-line);
+  border-radius: var(--radius-round);
+  background: var(--pill-track);
+  box-shadow: var(--shadow-1), inset 0 1px 0 var(--highlight-inner);
+}
+.toggle-button-group.segmented .toggle-button {
+  height: 32px;
+  padding: 0 var(--space-8);
+  border: 0;
+  border-radius: var(--radius-round);
+  box-shadow: none;
+  --toggle-button-bg: transparent;
+  --toggle-button-bg-hover: transparent;
+  --toggle-button-bg-pressed: transparent;
+  --toggle-button-fg: var(--pill-fg);
+  --toggle-button-bg-selected: transparent;
+  --toggle-button-bg-selected-hover: transparent;
+  --toggle-button-bg-selected-pressed: transparent;
+  --toggle-button-fg-selected: var(--pill-active-fg);
+  isolation: isolate;
+  transition: background-color var(--duration-base) var(--ease-out), color var(--duration-base) var(--ease-out);
+}
+.toggle-button-group.segmented .toggle-button:is(:hover, [data-hovered='true']):not([data-selected='true']) { color: var(--text-primary); }
+.toggle-button-group.segmented[data-size='sm'] .toggle-button { height: 28px; padding: 0 var(--space-7); font-size: var(--size-13); }
+.toggle-button-group.segmented .toggle-button-group__separator { display: none; }
+
+/* field triggers: Select and Autocomplete as hairline pills */
+:is(.select__trigger, .autocomplete__trigger), :is(.select__trigger, .autocomplete__trigger):has(:is(.select__indicator, .autocomplete__indicator)) {
+  align-items: center;
+  height: 40px;
+  min-height: 0;
+  padding: 0 38px 0 var(--space-8);
+  border: 1px solid var(--action-line);
+  border-radius: var(--radius-round);
+  background: var(--action-bg);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-1), inset 0 1px 0 var(--highlight-inner);
+  font: var(--text-label);
+  font-size: var(--size-14);
+}
+:is(.select__trigger, .autocomplete__trigger):is(:hover, [data-hovered='true']) { background: var(--action-bg); border-color: var(--line-strong); }
+:is(.select, .autocomplete)[data-size='sm'] :is(.select__trigger, .autocomplete__trigger) { height: 34px; padding-left: var(--space-7); font-size: var(--size-13); }
+:is(.select__value, .autocomplete__value) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: inherit; font-size: inherit; }
+:is(.select__value, .autocomplete__value)[data-placeholder='true'] { color: var(--text-primary); }
+:is(.select__indicator, .autocomplete__indicator), :is(.select__indicator, .autocomplete__indicator)[data-slot] { inset-inline-end: 14px; width: 12px; height: 12px; color: var(--text-secondary); }
+
+/* overlays: the HeroUI root only positions; OverlaySurface (ui/motion) draws and animates the card */
+.popover, :is(.select__popover, .autocomplete__popover) { padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; overflow: visible; }
+:is(.select__popover, .autocomplete__popover) { width: max(var(--trigger-width), 220px); max-width: min(420px, 100vw - 32px); }
+.popover__dialog { padding: 0; outline: none; }
+
+.list-box { padding: var(--space-3); }
+.list-box > * + * { margin-top: 1px; }
+.list-box-item {
+  min-height: 36px;
+  gap: var(--space-5);
+  padding: var(--space-3) var(--space-6);
+  border-radius: 12px;
+  corner-shape: squircle;
+  color: var(--text-primary);
+  font: var(--text-label);
+  font-size: var(--size-14);
+}
+.list-box-item:is(:hover, [data-hovered='true'], [data-focused='true']) { background: var(--option-bg-hover); }
+.list-box-item[data-focus-visible='true'] { box-shadow: none; outline: none; background: var(--option-bg-selected); }
+.list-box-item:is([aria-selected='true'], [data-selected='true']) { background: var(--option-bg-selected); }
+.list-box-item__indicator { color: var(--text-primary); }
+
+/* tooltip: bare root, OverlaySurface kind=tooltip is the pill */
+.tooltip { max-width: none; padding: 0; border-radius: 0; background: transparent; box-shadow: none; }
+
+/* modal: one sheet over a blurred scrim */
+.modal__backdrop { background: var(--scrim-fill); backdrop-filter: blur(4px); }
+.modal__dialog { padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; outline: none; }
+.modal__heading { font: var(--text-card-title); font-size: var(--size-28); letter-spacing: var(--tracking-title); }
+
+/* fields */
+:is(.input, .textarea, .search-field__group) {
+  border: 1px solid var(--entry-line);
+  border-radius: var(--entry-radius);
+  background: var(--entry-bg);
+  color: var(--text-primary);
+  box-shadow: none;
+  font: var(--text-body);
+}
+:is(.input, .textarea):is(:hover, [data-hovered='true']) { border-color: var(--line-strong); }
+:is(.input, .textarea):is(:focus, [data-focused='true'], [data-focus-visible='true']), .search-field__group:focus-within { border-color: var(--entry-line-focus); box-shadow: 0 0 0 4px var(--entry-ring); outline: none; }
+.textarea { min-height: 84px; padding: var(--space-6) var(--space-8); line-height: var(--leading-relaxed); resize: vertical; }
+.input { min-height: 40px; padding: var(--space-4) var(--space-8); }
+:is(.input, .textarea, .search-field__input)::placeholder { color: var(--text-tertiary); }
+.label { font: var(--text-label); color: var(--text-tertiary); }
+
+/* chips: hairline pill */
+.chip, .chip[class*='chip--'] {
+  height: 32px;
+  gap: var(--space-4);
+  padding: 0 var(--space-7);
+  border: 1px solid var(--tag-line);
+  border-radius: var(--radius-round);
+  background: var(--tag-bg);
+  color: var(--tag-fg);
+  font: var(--text-label);
+}
+
+/* kbd */
+.kbd {
+  min-width: 22px;
+  height: 22px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--kbd-line);
+  border-radius: 7px;
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  box-shadow: inset 0 -1px 0 var(--line-default);
+  font: var(--text-id);
+}
+
+/* toast: a black pill at the bottom centre */
+.toast-region { z-index: var(--z-index-toast); }
+.toast, .toast[data-entering='true'] { --toast-enter: 0%; --toast-scale: 1; scale: none; display: grid; justify-items: center; padding: 0; border: 0; background: transparent; box-shadow: none; transform: none; height: auto; }
+.toast__title { color: var(--toast-fg); font: var(--text-label); white-space: nowrap; }
+.toast__content { min-width: 0; }
+.toast__indicator { display: none; }
+.toast__action.button {
+  height: 26px;
+  padding: 0 var(--space-4);
+  border: 0;
+  border-radius: var(--radius-2);
+  --button-bg: transparent;
+  --button-bg-hover: color-mix(in srgb, var(--toast-fg) 12%, transparent);
+  --button-bg-pressed: color-mix(in srgb, var(--toast-fg) 12%, transparent);
+  --button-fg: var(--toast-fg);
+  box-shadow: none;
+}
+
+/* disclosure: a quiet text trigger */
+.disclosure__trigger { display: inline-grid; grid-auto-flow: column; align-items: center; justify-content: start; gap: var(--space-3); width: auto; padding: 0; font: var(--text-label); color: var(--text-tertiary); }
+.disclosure__indicator { width: 12px; height: 12px; }
+.disclosure__trigger:is(:hover, [data-hovered='true']) { color: var(--text-primary); }
+
+/* links that look like the round hairline icon button */
+.link { text-decoration: none; }

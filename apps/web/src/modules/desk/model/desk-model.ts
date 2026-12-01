@@ -1,0 +1,62 @@
+import { useDeferredValue, useMemo } from 'react';
+import type { DeskAsk, InboxItem, InboxPayload } from '../../../lib/api/types';
+import { slackText } from '../../../lib/format/slack-text';
+
+export type DeskView = 'mine' | 'agents' | 'people' | 'done';
+export const VIEW_LABEL: Record<DeskView, string> = { mine: 'Needs you', agents: 'With orchestrators', people: 'Waiting on people', done: 'Done' };
+export const VIEWS = Object.keys(VIEW_LABEL) as DeskView[];
+
+export type Row =
+  | { kind: 'item'; id: string; item: InboxItem; ts: number; group: 'you' | 'routing' | null }
+  | { kind: 'ask'; id: string; ask: DeskAsk; ts: number; group: 'you' };
+
+// the ask in plain words: triage's `why`, then its summary; raw Slack text only as a last resort
+export function askLine(i: InboxItem, names: Record<string, string>) {
+  return slackText(i.why || i.summary || i.title, names).trim() || 'Untitled';
+}
+
+// DAR-483 `turn` when the server sends it, the stored state otherwise
+export function viewOf(i: InboxItem): DeskView {
+  if (i.turn) {
+    if (i.turn === 'you') return 'mine';
+    if (i.turn === 'agent') return 'agents';
+    if (i.turn === 'them') return 'people';
+    return 'done';
+  }
+  if (i.state === 'needs_you' || i.state === 'needs_routing') return 'mine';
+  if (i.state === 'with_orchestrator') return 'agents';
+  if (i.state === 'waiting') return 'people';
+  return 'done';
+}
+
+const text = (i: InboxItem, names: Record<string, string>) =>
+  [askLine(i, names), i.title, i.summary, i.project, i.taskRef, i.waitingOn?.who, ...i.sources.map(s => s.label), ...i.messages.flatMap(m => [m.userName, m.text])]
+    .join('\n').toLowerCase();
+
+export function useDeskModel(data: InboxPayload | undefined, view: DeskView, query: string) {
+  const q = useDeferredValue(query.trim().toLowerCase());
+  return useMemo(() => {
+    const names = data?.names ?? {};
+    const items = data?.items ?? [];
+    const asks = data?.asks ?? [];
+    const counts: Record<DeskView, number> = { mine: asks.length, agents: 0, people: 0, done: 0 };
+    for (const i of items) counts[viewOf(i)] += 1;
+    const hit = (i: InboxItem) => !q || text(i, names).includes(q);
+    const askHit = (a: DeskAsk) => !q || `${a.taskRef} ${a.text} ${a.taskTitle} ${a.orchestratorName}`.toLowerCase().includes(q);
+    const byTime = (a: Row, b: Row) => b.ts - a.ts;
+    const itemRow = (i: InboxItem, group: 'you' | 'routing' | null): Row => ({ kind: 'item', id: i.id, item: i, ts: Number(i.lastActivityTs), group });
+    let rows: Row[];
+    if (view === 'mine') {
+      const mine = items.filter(i => viewOf(i) === 'mine' && hit(i));
+      const you: Row[] = [
+        ...asks.filter(askHit).map((a): Row => ({ kind: 'ask', id: a.id, ask: a, ts: Number(a.lastActivityTs), group: 'you' })),
+        ...mine.filter(i => i.state !== 'needs_routing').map(i => itemRow(i, 'you')),
+      ].toSorted(byTime);
+      const routing = mine.filter(i => i.state === 'needs_routing').map(i => itemRow(i, 'routing')).toSorted(byTime);
+      rows = [...you, ...routing];
+    } else {
+      rows = items.filter(i => viewOf(i) === view && hit(i)).map(i => itemRow(i, null)).toSorted(byTime);
+    }
+    return { rows, counts, names };
+  }, [data, view, q]);
+}

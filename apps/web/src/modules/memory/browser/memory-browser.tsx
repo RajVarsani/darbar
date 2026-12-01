@@ -1,8 +1,9 @@
-import { MagnifyingGlass } from '@phosphor-icons/react';
+import { AnimatePresence } from 'motion/react';
 import { useDeferredValue, useMemo, useState } from 'react';
 import { errorText } from '../../../lib/api/client';
 import type { Orchestrator } from '../../../lib/api/types';
 import { EmptyState } from '../../../ui/empty-state/empty-state';
+import { Search } from '../../../ui/field/field';
 import { SkeletonRows } from '../../../ui/skeleton/skeleton';
 import { Segmented } from '../../../ui/segmented/segmented';
 import { Select } from '../../../ui/select/select';
@@ -10,16 +11,17 @@ import { MemoryNode } from './memory-node';
 import { memoryKey, useMemoryList, type TrustFilter } from './use-memory';
 import styles from './memory.module.css';
 
+const ALL = '__all';
 const TYPES = ['decision', 'gotcha', 'person', 'service', 'repo', 'project', 'preference', 'reference'];
 const TRUST: [TrustFilter, string][] = [['all', 'All'], ['observed', 'Needs review'], ['verified', 'Verified']];
 
-type Props = { orchestrators: Orchestrator[]; fixedProject?: string };
+type Props = { orchestrators: Orchestrator[]; fixedProject?: string; initialQuery?: string };
 
-export function MemoryBrowser({ orchestrators, fixedProject }: Props) {
+export function MemoryBrowser({ orchestrators, fixedProject, initialQuery = '' }: Props) {
   const [trust, setTrust] = useState<TrustFilter>('all');
   const [type, setType] = useState('');
   const [project, setProject] = useState(fixedProject ?? '');
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(initialQuery);
   const q = useDeferredValue(query.trim().toLowerCase());
   const key = memoryKey(trust, project || null, type);
   const { data, error, isLoading, mutate } = useMemoryList(key);
@@ -34,21 +36,13 @@ export function MemoryBrowser({ orchestrators, fixedProject }: Props) {
   return (
     <div className={styles.browser}>
       <div className={styles.filters}>
-        <label className={styles.search}>
-          <MagnifyingGlass aria-hidden="true" />
-          <span className="visually-hidden">Search memory</span>
-          <input type="search" name="q" autoComplete="off" placeholder="Search names and facts…" value={query} onChange={e => setQuery(e.target.value)} />
-        </label>
+        <Search label="Search memory" className={styles.search} value={query} onChange={setQuery} placeholder="Search names and facts…" />
         <Segmented label="Trust" size="sm" value={trust} onChange={setTrust} options={TRUST.map(([value, label]) => ({ value, label, count: value === 'observed' ? pending : undefined }))} />
-        <Select scale="sm" value={type} onChange={e => setType(e.target.value)} aria-label="Type">
-          <option value="">All types</option>
-          {TYPES.map(t => <option key={t} value={t}>{t}</option>)}
-        </Select>
+        <Select label="Type" scale="sm" value={type || ALL} onChange={v => setType(v === ALL ? '' : v)}
+          options={[{ value: ALL, label: 'All types' }, ...TYPES.map(t => ({ value: t, label: t }))]} />
         {fixedProject ? null : (
-          <Select scale="sm" value={project} onChange={e => setProject(e.target.value)} aria-label="Scope">
-            <option value="">Global</option>
-            {orchestrators.map(o => <option key={o.prefix} value={o.prefix}>{o.prefix} {o.name}</option>)}
-          </Select>
+          <Select label="Scope" scale="sm" value={project || ALL} onChange={v => setProject(v === ALL ? '' : v)}
+            options={[{ value: ALL, label: 'Global' }, ...orchestrators.map(o => ({ value: o.prefix, label: `${o.prefix} ${o.name}` }))]} />
         )}
         <span className={styles.total}>{data ? `${nodes.length} of ${data.total}` : ''}</span>
       </div>
@@ -57,7 +51,7 @@ export function MemoryBrowser({ orchestrators, fixedProject }: Props) {
         : !nodes.length ? <EmptyState title={trust === 'observed' ? 'Nothing to review' : 'No facts match'}>{trust === 'observed' ? 'Facts extracted from Slack or GitHub wait here until you verify or dismiss them.' : 'Change the filters or search.'}</EmptyState>
         : (
           <ul className={styles.nodes}>
-            {nodes.map(n => <MemoryNode key={n.id} node={n} scope={n.project ? prefixById.get(n.project) ?? 'Orchestrator' : 'Global'} onChanged={() => { void mutate(); void review.mutate(); }} />)}
+            <AnimatePresence initial={false}>{nodes.map(n => <MemoryNode key={n.id} node={n} scope={n.project ? prefixById.get(n.project) ?? 'Orchestrator' : 'Global'} onChanged={() => { void mutate(); void review.mutate(); }} />)}</AnimatePresence>
           </ul>
         )}
     </div>

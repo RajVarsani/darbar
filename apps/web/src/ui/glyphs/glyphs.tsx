@@ -1,6 +1,7 @@
 import { ChatCircle, CircleHalfTilt, GithubLogo, Hash, SlackLogo } from '@phosphor-icons/react';
 import type { ItemSource, TaskStatus, TaskType } from '../../lib/api/types';
 import { STATUS_LABEL } from '../../lib/format/labels';
+import { HoverTip } from '../tooltip/tip';
 import styles from './glyphs.module.css';
 
 // status as a small dot; colour only carries meaning
@@ -25,9 +26,11 @@ export function SourceGlyph({ source, size = 36 }: { source: ItemSource | undefi
   const Icon = kind === 'linear' ? CircleHalfTilt : kind === 'github' ? GithubLogo : thread ? Hash : ChatCircle;
   const label = kind === 'linear' ? 'Linear' : kind === 'github' ? 'GitHub' : thread ? 'Slack thread' : 'Slack direct message';
   return (
-    <span className={styles.source} style={{ width: size, height: size }} role="img" aria-label={label} title={label}>
-      <Icon size={Math.round(size * 0.44)} aria-hidden="true" />
-    </span>
+    <HoverTip content={label} className={styles.sourceTip}>
+      <span className={styles.source} style={{ width: size, height: size }} role="img" aria-label={label}>
+        <Icon size={Math.round(size * 0.44)} aria-hidden="true" />
+      </span>
+    </HoverTip>
   );
 }
 

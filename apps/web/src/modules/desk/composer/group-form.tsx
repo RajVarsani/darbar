@@ -1,16 +1,16 @@
-import { useId, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { InboxItem } from '../../../lib/api/types';
 import { SECTION_LABEL } from '../../../lib/format/labels';
 import { Button } from '../../../ui/button/button';
 import { Select } from '../../../ui/select/select';
 import { useItemActions } from '../hooks/use-item-actions';
+import { CloseButton } from './close-button';
 import { useSubmit } from './use-submit';
 import styles from './composer.module.css';
 
 type Props = { item: InboxItem; allItems: InboxItem[]; onClose: () => void; onSelect: (id: string) => void };
 
 export function GroupForm({ item, allItems, onClose, onSelect }: Props) {
-  const id = useId();
   const actions = useItemActions();
   const { busy, note, run } = useSubmit();
   const [target, setTarget] = useState('');
@@ -26,25 +26,21 @@ export function GroupForm({ item, allItems, onClose, onSelect }: Props) {
       <form className={styles.form} onSubmit={e => { e.preventDefault(); if (!target) return; if (confirm !== 'merge') { setConfirm('merge'); return; } setConfirm(null); void run(async () => { onSelect(await actions.merge(item.id, target)); return 'Merged'; }); }}>
         <div className={styles.formHead}>
           <h3 className={styles.formTitle}>Merge into another item</h3>
-          <button type="button" className={styles.close} onClick={onClose} aria-label="Close">Esc</button>
+          <CloseButton onClose={onClose} />
         </div>
         <div className={styles.inline}>
-          <Select block id={`${id}-t`} value={target} onChange={e => { setTarget(e.target.value); setConfirm(null); }} aria-label="Merge into" autoFocus>
-            <option value="">Choose an item</option>
-            {targets.map(i => <option key={i.id} value={i.id}>{SECTION_LABEL[i.state]}: {i.title.slice(0, 90)}</option>)}
-          </Select>
-          <Button type="submit" tone="primary" disabled={busy || !target}>{confirm === 'merge' ? 'Confirm merge' : 'Merge'}</Button>
+          <Select label="Merge into" block autoFocus placeholder="Choose an item" value={target} onChange={v => { setTarget(v); setConfirm(null); }}
+            options={targets.map(i => ({ value: i.id, label: `${SECTION_LABEL[i.state]}: ${i.title.slice(0, 90)}` }))} />
+          <Button type="submit" tone="primary" isDisabled={busy || !target}>{confirm === 'merge' ? 'Confirm merge' : 'Merge'}</Button>
         </div>
       </form>
       {item.sources.length > 1 ? (
         <form className={styles.form} onSubmit={e => { e.preventDefault(); if (!source) return; if (confirm !== 'split') { setConfirm('split'); return; } setConfirm(null); void run(async () => { onSelect(await actions.split(item.id, source)); return 'Split into its own item'; }); }}>
           <h3 className={styles.formTitle}>Split a source out</h3>
           <div className={styles.inline}>
-            <Select block value={source} onChange={e => { setSource(e.target.value); setConfirm(null); }} aria-label="Source to split out">
-              <option value="">Choose a source</option>
-              {item.sources.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}
-            </Select>
-            <Button type="submit" disabled={busy || !source}>{confirm === 'split' ? 'Confirm split' : 'Split out'}</Button>
+            <Select label="Source to split out" block placeholder="Choose a source" value={source} onChange={v => { setSource(v); setConfirm(null); }}
+              options={item.sources.map(s => ({ value: s.id, label: s.label }))} />
+            <Button type="submit" isDisabled={busy || !source}>{confirm === 'split' ? 'Confirm split' : 'Split out'}</Button>
           </div>
         </form>
       ) : null}

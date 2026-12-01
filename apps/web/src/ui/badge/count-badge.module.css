@@ -1,0 +1,2 @@
+.badge { height: 20px; min-width: 20px; justify-content: center; padding: 0 var(--space-3); gap: 0; border-color: var(--tag-line); background: var(--tag-bg); color: var(--text-secondary); font: var(--text-label); font-size: var(--size-12); font-variant-numeric: tabular-nums; }
+.badge[data-tone='bad'] { color: var(--tone-bad); border-color: color-mix(in srgb, var(--tone-bad) 30%, var(--tag-line)); }

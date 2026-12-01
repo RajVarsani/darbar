@@ -1,5 +1,5 @@
 /* primitive palette: neutral-blue (default). Near-monochrome; blue only for data. */
-:root:where(:not([data-palette]), [data-palette="neutral-blue"]) {
+:root {
   --p1: #2453ff;
   --p2: #1f9d4c;
   --p3: #ec4a8c;

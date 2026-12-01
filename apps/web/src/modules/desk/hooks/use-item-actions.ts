@@ -1,15 +1,16 @@
 import { useSWRConfig } from 'swr';
+import { api } from '../../../lib/api/client';
 import { patch, post } from '../../../lib/api/fetcher';
 import { INBOX_KEY } from '../../../lib/queries/use-inbox';
 import type { InboxItem, InboxPayload, Outcome } from '../../../lib/api/types';
 
-const path = (id: string, route = '') => `/inbox/items/${encodeURIComponent(id)}${route ? '/' + route : ''}`;
+const path = (id: string, route = '') => `/desk/items/${encodeURIComponent(id)}${route ? '/' + route : ''}`;
 
 export function useItemActions() {
   const { mutate } = useSWRConfig();
   const refresh = () => mutate(INBOX_KEY);
 
-  // optimistic state flip so the row leaves its section immediately
+  // optimistic: the row leaves its view at once, the server confirms on revalidate
   async function setDone(item: InboxItem, done: boolean) {
     let token: string | undefined;
     await mutate<InboxPayload>(INBOX_KEY, async current => {
@@ -17,7 +18,7 @@ export function useItemActions() {
       token = res.undoToken;
       return current;
     }, {
-      optimisticData: current => current ? { ...current, items: current.items.map(i => i.id === item.id ? { ...i, state: done ? 'done' : 'needs_you' } : i) } : current!,
+      optimisticData: current => current ? { ...current, items: current.items.map(i => i.id === item.id ? { ...i, state: done ? 'done' : 'needs_you', turn: i.turn ? (done ? 'done' : 'you') : undefined } : i) } : current!,
       rollbackOnError: true,
       populateCache: false,
       revalidate: true,
@@ -37,5 +38,13 @@ export function useItemActions() {
     settle: async (id: string, outcome: Outcome, sourceId: string, text: string) => { await post(path(id, 'settle'), { outcome, sourceId, text }); await refresh(); },
     merge: async (id: string, targetId: string) => { const r = await post<{ id: string }>(path(id, 'merge'), { targetId }); await refresh(); return r.id; },
     split: async (id: string, sourceId: string) => { const r = await post<{ id: string }>(path(id, 'split-out'), { sourceId }); await refresh(); return r.id; },
+    waitOn: async (id: string, who: string) => { await api.put(path(id, 'waiting-on'), { who }); await refresh(); },
+    stopWaiting: async (id: string) => { await api.delete(path(id, 'waiting-on')); await refresh(); },
+    answer: async (taskRef: string, answer: string) => {
+      const r = await post<{ delivered: boolean; deliveryError: string | null }>(`/desk/asks/${encodeURIComponent(taskRef)}/answer`, { answer });
+      // every task list: the cross-orchestrator open list and any /o/:prefix page's own key
+      await Promise.all([refresh(), mutate(k => typeof k === 'string' && k.startsWith('/tasks?'))]);
+      return r;
+    },
   };
 }

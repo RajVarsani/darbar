@@ -3,6 +3,7 @@ import { ArrowUpRight } from '@phosphor-icons/react';
 import type { InboxItem } from '../../../lib/api/types';
 import { slackText, safeHttp } from '../../../lib/format/slack-text';
 import { slackSeconds, stamp } from '../../../lib/format/time';
+import { ButtonLink } from '../../../ui/button/button';
 import { EmptyState } from '../../../ui/empty-state/empty-state';
 import { SourceGlyph } from '../../../ui/glyphs/glyphs';
 import { groupMessages } from './group-messages';
@@ -29,7 +30,7 @@ export function MessageLog({ item, names }: Props) {
                   <span className={styles.eventKind}>{s.kind === 'linear' ? 'Linear' : s.kind === 'github' ? 'GitHub' : s.kind}{s.event ? `, ${s.event}` : ''}</span>
                   <span className={styles.eventText}>{s.identifier ? `${s.identifier} ${s.detail ?? ''}` : s.label}</span>
                 </span>
-                {href ? <a className={styles.eventLink} href={href} target="_blank" rel="noreferrer">Open<ArrowUpRight aria-hidden="true" /></a> : null}
+                {href ? <ButtonLink href={href} icon={<ArrowUpRight />}>Open</ButtonLink> : null}
               </div>
             );
           })}

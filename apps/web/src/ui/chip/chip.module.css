@@ -1,4 +1,4 @@
-.chip { display: inline-grid; grid-auto-flow: column; align-items: center; gap: var(--space-3); height: 30px; padding: 0 var(--space-7); border: 1px solid var(--chip-line); border-radius: var(--radius-round); background: var(--chip-bg); color: var(--chip-fg); font: var(--text-label); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; transition: border-color var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out); }
+.chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: border-color var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out); }
 a.chip:hover { color: var(--text-primary); border-color: var(--line-strong); }
 .chip svg { font-size: 13px; }
 .mono { font: var(--text-id); font-size: var(--size-12); }
