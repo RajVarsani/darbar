@@ -47,10 +47,10 @@ export function IconButton({ label, children, size = 44, className, onPress, tip
   return tip ? <Tip content={label} placement="bottom">{button}</Tip> : button;
 }
 
-export function IconLink({ label, children, href, size = 44 }: { label: string; children: ReactNode; href: string; size?: number }) {
+export function IconLink({ label, children, href, size = 44, className }: { label: string; children: ReactNode; href: string; size?: number; className?: string }) {
   return (
     <Tip content={label} placement="bottom">
-      <HeroLink href={href} target="_blank" rel="noreferrer" aria-label={label} className={[styles.round, styles.roundLink].join(' ')} style={{ '--round': `${size}px` } as CSSProperties}>
+      <HeroLink href={href} target="_blank" rel="noreferrer" aria-label={label} className={[styles.round, styles.roundLink, className].filter(Boolean).join(' ')} style={{ '--round': `${size}px` } as CSSProperties}>
         <span aria-hidden="true">{children}</span>
       </HeroLink>
     </Tip>

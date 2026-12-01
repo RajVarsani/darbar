@@ -1,6 +1,6 @@
 .tabs { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; min-width: 0; }
 .tabs :global(.tabs__list-container) { border-color: var(--line-subtle); }
-.strip { min-width: 0; padding: 0 var(--pane-gutter); }
+.strip { grid-row: 1; grid-column: 1; min-width: 0; padding: 0 var(--pane-gutter); }
 .list { gap: var(--space-6); }
 .tab {
   position: relative;
@@ -25,10 +25,14 @@
 .mark { display: grid; place-items: center; }
 .when { font-weight: var(--weight-regular); color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
 .label { max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
-.panel.panel { min-height: 0; padding: 0; overflow: hidden; outline: none; }
+.panel.panel { grid-row: 2; grid-column: 1; min-height: 0; padding: 0; overflow: hidden; outline: none; }
 .view { display: grid; height: 100%; min-height: 0; }
 .scroll { min-height: 0; overflow: auto; overscroll-behavior: contain; padding-bottom: var(--space-7); }
-.open { display: grid; justify-content: end; padding: var(--space-4) var(--pane-gutter) 0; }
+.strip[data-open] { padding-right: calc(var(--pane-gutter) + 28px + var(--space-4)); }
+/* shares the strip's grid cell, so the link sits on the tab line without its own band */
+.open { grid-row: 1; grid-column: 1; z-index: 1; display: grid; align-self: center; justify-self: end; padding-right: var(--pane-gutter); }
+.openLink.openLink { border-color: transparent; color: var(--text-tertiary); font-size: 15px; }
+.openLink.openLink:is(:hover, [data-hovered='true'], [data-focus-visible='true']) { color: var(--text-primary); }
 .card { padding: var(--space-6) var(--pane-gutter) 0; }
 @media (max-width: 760px) {
 }

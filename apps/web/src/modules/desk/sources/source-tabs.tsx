@@ -9,7 +9,7 @@ import { SourceMenu } from './source-menu';
 import type { InboxItem } from '../../../lib/api/types';
 import { useHotkeys } from '../../../lib/keys/use-hotkeys';
 import { fade } from '../../../lib/motion/spec';
-import { ButtonLink } from '../../../ui/button/button';
+import { IconLink } from '../../../ui/button/button';
 import { EmptyState } from '../../../ui/empty-state/empty-state';
 import { SourceIcon } from '../../../ui/glyphs/glyphs';
 import { Glide } from '../../../ui/motion/glide';
@@ -34,7 +34,6 @@ function rootStamp(g: SourceGroup) {
   const d = new Date(ts * 1000);
   return `${d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}, ${d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`;
 }
-const APP: Record<SourceGroup['kind'], string> = { slack: 'Slack', github: 'GitHub', linear: 'Linear', other: 'source' };
 
 // one tab per source (Slack thread, PR, Linear issue); the selected tab draws that source natively
 export function SourceTabs({ item, groups, names, rajNames, picked, onPick, onSourceAction }: Props) {
@@ -84,9 +83,12 @@ export function SourceTabs({ item, groups, names, rajNames, picked, onPick, onSo
   if (!groups.length || !selected) return <EmptyState title="No sources">This matter has no linked thread, PR or issue.</EmptyState>;
   const glide = `source-tab-${item.id}`;
   const live = slackActionsOn();
+  // PR and Linear views carry their own link; a Slack thread's sits at the end of the strip
+  const current = groups.find(g => g.key === selected);
+  const slackHref = current?.kind === 'slack' ? current.href : null;
   return (
     <Tabs variant="secondary" className={styles.tabs} selectedKey={selected} onSelectionChange={k => onPick(String(k))}>
-      <Tabs.ListContainer className={styles.strip} onContextMenu={onContextMenu}>
+      <Tabs.ListContainer className={styles.strip} data-open={slackHref ? '' : undefined} onContextMenu={onContextMenu}>
         <Tabs.List aria-label="Sources" className={styles.list}>
           {groups.map(g => (
             <Tabs.Tab key={g.key} id={g.key} className={styles.tab} data-source-tab={g.key}>
@@ -105,17 +107,14 @@ export function SourceTabs({ item, groups, names, rajNames, picked, onPick, onSo
           ))}
         </Tabs.List>
       </Tabs.ListContainer>
+      {slackHref ? <span className={styles.open}><IconLink label="Open in Slack" href={slackHref} size={28} className={styles.openLink}><ArrowSquareOut /></IconLink></span> : null}
       {groups.map(g => {
         const ref = g.key === selected ? panel : undefined;
-        const open = g.kind === 'slack' && g.href ? (
-          <div className={styles.open}><ButtonLink href={g.href} icon={<ArrowSquareOut />} quiet>Open in {APP[g.kind]}</ButtonLink></div>
-        ) : null;
         return (
           <Tabs.Panel key={g.key} id={g.key} className={styles.panel}>
             <motion.div className={styles.view} initial={fade.initial} animate={fade.animate} transition={fade.transition}>
-              {g.kind === 'slack' && live ? <LiveThread item={item} group={g} dir={dir} head={open} scrollRef={ref} scrollClass={styles.scroll} /> : (
+              {g.kind === 'slack' && live ? <LiveThread item={item} group={g} dir={dir} scrollRef={ref} scrollClass={styles.scroll} /> : (
                 <div className={styles.scroll} ref={ref}>
-                  {open}
                   {g.kind === 'slack' ? <SlackThread group={g} dir={dir} />
                     : g.kind === 'github' ? <PrView item={item} group={g} />
                     : <LinearView item={item} group={g} />}

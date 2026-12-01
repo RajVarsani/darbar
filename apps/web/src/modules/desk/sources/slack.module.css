@@ -37,8 +37,10 @@
 .reactionCount { font-weight: var(--weight-medium); font-variant-numeric: tabular-nums; }
 .replies { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: var(--space-4); padding: var(--space-4) var(--pane-gutter) var(--space-1); font-size: var(--size-12); color: var(--text-tertiary); }
 .replies::after { content: ''; height: 1px; background: var(--line-default); }
-.hoverBar { position: absolute; top: -12px; right: var(--pane-gutter); z-index: 2; padding: 2px; border: 1px solid var(--line-default); border-radius: 8px; background: var(--bg-surface); box-shadow: var(--shadow-1); opacity: 0; pointer-events: none; transition: opacity var(--duration-fast) var(--ease-out); }
-.hoverBar :global(button) { border-color: transparent; background: transparent; }
-.message:hover .hoverBar, .hoverBar:focus-within { opacity: 1; pointer-events: auto; }
+/* inside the row: top-aligned on tall messages, centred on one-line ones so it never reaches a neighbour */
+.hoverBar { position: absolute; top: min(var(--space-2), calc(50% - 12px)); right: var(--pane-gutter); z-index: 2; display: grid; border-radius: var(--radius-round); background: var(--bg-surface); box-shadow: var(--shadow-1); opacity: 0; pointer-events: none; transition: opacity var(--duration-fast) var(--ease-out); }
+.hoverBar :global(button) { border-color: var(--line-default); background: transparent; color: var(--text-secondary); font-size: 15px; }
+.hoverBar :global(button):hover { color: var(--text-primary); }
+.message:hover .hoverBar, .hoverBar:has(:focus-visible, [aria-expanded='true']) { opacity: 1; pointer-events: auto; }
 button.reaction { cursor: pointer; }
 button.reaction:hover { border-color: var(--line-strong); }

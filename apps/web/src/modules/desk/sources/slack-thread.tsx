@@ -94,7 +94,7 @@ function Message({ m, head, run, dir, onReact }: { m: ItemMessage; head: boolean
         <Mrkdwn text={m.text ?? ''} dir={dir} />
         {m.reactions?.length ? <Reactions m={m} reactions={m.reactions} dir={dir} onReact={onReact} /> : null}
       </div>
-      {onReact ? <div className={styles.hoverBar}><ReactionPicker onPick={name => onReact(m, name, true)} /></div> : null}
+      {onReact ? <div className={styles.hoverBar}><ReactionPicker size={24} onPick={name => onReact(m, name, true)} /></div> : null}
     </div>
   );
 }
