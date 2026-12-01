@@ -178,7 +178,7 @@ export async function pollPrStates(): Promise<PollStats> {
           if (s.prState === f.state && s.title === title && s.base === base && s.mergeOid === mergeOid && s.inMain === main) return s;
           if (main === true && s.inMain !== true) released.push(id);
           changed = true;
-          return { ...s, prState: f.state, ...(title ? { title } : {}), ...(base ? { base } : {}), ...(mergeOid ? { mergeOid } : {}), ...(main !== undefined ? { inMain: main as boolean } : {}) };
+          return { ...s, prState: f.state, ...(title ? { title } : {}), ...(base ? { base } : {}), ...(mergeOid ? { mergeOid } : {}), ...(main !== undefined ? { inMain: main } : {}) };
         });
         if (changed) { await InboxItems.updateOne({ _id: id }, { $set: { sources } }); stats.changed++; }
         // a PR reaching main is delivery news for the decision (DAR-540), raised once when it flips

@@ -113,10 +113,11 @@ test('Desk and Inbox register identical item handlers and local-only guards', ()
     .map(route => ({ method: route.method, path: route.path.slice(prefix.length), handler: route.handler }));
   const legacy = routes('/inbox');
   expect(legacy.length).toBeGreaterThan(0);
-  // DAR-504: the send routes live on /desk/slack only, never on the /inbox alias
+  // DAR-504: the send routes live on /desk/slack only, never on the /inbox alias; DAR-546: so does /desk/slack-file
   const desk = routes('/desk');
-  expect(desk.filter(route => route.path.startsWith('/slack/')).map(route => route.method + ' ' + route.path).sort())
-    .toEqual(['ALL /slack/*', 'DELETE /slack/reaction', 'POST /slack/reaction', 'POST /slack/reply']);
-  expect(desk.filter(route => !route.path.startsWith('/slack/'))).toEqual(legacy);
-  expect(legacy.some(route => route.path.startsWith('/slack/'))).toBe(false);
+  const deskOnly = (path: string) => path.startsWith('/slack/') || path.startsWith('/slack-file/');
+  expect(desk.filter(route => deskOnly(route.path)).map(route => route.method + ' ' + route.path).sort())
+    .toEqual(['ALL /slack-file/*', 'ALL /slack/*', 'DELETE /slack/reaction', 'GET /slack-file/:itemId/:fileId', 'POST /slack/reaction', 'POST /slack/reply', 'POST /slack/upload']);
+  expect(desk.filter(route => !deskOnly(route.path))).toEqual(legacy);
+  expect(legacy.some(route => deskOnly(route.path))).toBe(false);
 });

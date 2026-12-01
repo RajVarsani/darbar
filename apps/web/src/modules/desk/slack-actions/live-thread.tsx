@@ -44,7 +44,7 @@ export function LiveThread({ item, group, dir, scrollRef, scrollClass }: Props) 
   return (
     <div className={styles.live}>
       <div className={scrollClass} ref={scrollRef}>
-        <SlackThread group={view} dir={dir} onReact={self ? react : undefined} />
+        <SlackThread itemId={item.id} group={view} dir={dir} onReact={self ? react : undefined} />
       </div>
       {error ? <p className={styles.error} data-inline="" role="alert">{error}</p> : null}
       <SlackComposer item={item} group={group} names={dir.names} onPosted={m => setPosted(p => [...p, m])} />

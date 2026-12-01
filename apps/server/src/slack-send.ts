@@ -6,6 +6,7 @@ import { findInboxItem, getInboxItem, itemKey, itemMessages, joinSource, slackMe
 import { signalItem } from './item-decide';
 import { sourceKey } from './item-sources';
 import { nameOf } from './slack-inbox';
+import { onSlackFiles, readCapped, sniffImage, type Net } from './slack-files';
 
 // DAR-504: Raj replies and reacts in Slack from the Desk, as himself (SLACK_USER_TOKEN), on an explicit click.
 // This is the only code that posts as Raj. It is not reachable from MCP, Gabbar or an orchestrator: no tool wraps it,
@@ -14,6 +15,7 @@ import { nameOf } from './slack-inbox';
 //   POST   /api/desk/slack/reply     {itemId, sourceKey, text, alsoToChannel?}
 //   POST   /api/desk/slack/reaction  {itemId, sourceKey, ts, name}
 //   DELETE /api/desk/slack/reaction  {itemId, sourceKey, ts, name}
+//   POST   /api/desk/slack/upload    {itemId, sourceKey, text?, files: [{name, type, data (base64)}]}  (DAR-546)
 
 export const SLACK_SEND_LOCAL = 'Slack send is local only';
 const MAX_TEXT = 4000;
@@ -46,7 +48,13 @@ const liveSlack: SlackCall = async (method, body) => {
   return await r.json().catch(() => ({ ok: false, error: `http_${r.status}` })) as Awaited<ReturnType<SlackCall>>;
 };
 let slackCall: SlackCall = liveSlack;
-export const __slackSendTest = { setSlack(fn: SlackCall | null) { slackCall = fn ?? liveSlack; sent.length = 0; } };
+// uploads talk form-encoded to Slack and raw bytes to its pre-signed upload URL
+const liveNet: Net = (url, init) => fetch(url, init);
+let net: Net = liveNet;
+export const __slackSendTest = {
+  setSlack(fn: SlackCall | null) { slackCall = fn ?? liveSlack; sent.length = 0; },
+  setNet(fn: Net | null) { net = fn ?? liveNet; sent.length = 0; },
+};
 
 const sent: number[] = [];
 const overRate = () => {
@@ -56,10 +64,10 @@ const overRate = () => {
   sent.push(now);
   return false;
 };
-const audit = (kind: string, item: string, channel: string, ts: string) =>
-  console.log('audit desk-slack ' + JSON.stringify({ kind, item, channel, ts, at: new Date().toISOString() }));
+const audit = (kind: string, item: string, channel: string, ts: string, files?: number, persist?: string) =>
+  console.log('audit desk-slack ' + JSON.stringify({ kind, item, channel, ts, ...(files ? { files } : {}), ...(persist ? { persist } : {}), at: new Date().toISOString() }));
 
-const fail = (c: Context, status: 400 | 404 | 429 | 502 | 503, error: string) => c.json({ error }, status);
+const fail = (c: Context, status: 400 | 404 | 413 | 429 | 502 | 503, error: string) => c.json({ error }, status);
 async function body(c: Context): Promise<Record<string, unknown> | null> {
   const b = await c.req.json().catch(() => null);
   return b && typeof b === 'object' && !Array.isArray(b) ? b as Record<string, unknown> : null;
@@ -204,3 +212,97 @@ async function react(c: Context, on: boolean) {
 }
 slackSend.post('/reaction', c => react(c, true));
 slackSend.delete('/reaction', c => react(c, false));
+
+// DAR-546: Raj's images into the stored thread, as him. Same guard, flag, rate limit and source ownership as /reply.
+const UPLOAD_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
+// no repeated group: Bun's JSC returns false on long valid input for the strict form (DAR-FB-234)
+const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
+type Upload = { name: string; type: string; bytes: Uint8Array };
+const slackForm = async (method: string, params: Record<string, string>): Promise<Record<string, any>> => {
+  const r = await net(`${config.slackApiBase}/${method}`, {
+    method: 'POST', headers: { authorization: `Bearer ${config.slackUserToken}`, 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams(params).toString(), signal: AbortSignal.timeout(SLACK_MS),
+  });
+  return await r.json().catch(() => ({ ok: false, error: `http_${r.status}` })) as Record<string, any>;
+};
+const shareTs = (f: Record<string, any> | undefined, channel: string): string | null => {
+  const ts = f?.shares?.public?.[channel]?.[0]?.ts ?? f?.shares?.private?.[channel]?.[0]?.ts;
+  return typeof ts === 'string' && TS.test(ts) ? ts : null;
+};
+const slackError = (what: string, e: unknown) => what + (typeof e === 'string' && /^[a-z_]{1,60}$/.test(e) ? `: ${e}` : '');
+
+slackSend.post('/upload', async c => {
+  const cap = config.deskSlackFileMaxBytes, most = config.deskSlackUploadMaxFiles;
+  const raw = await readCapped(c.req.raw.body, most * Math.ceil(cap * 4 / 3) + 64_000);
+  if (!raw) return fail(c, 413, 'Upload is over the size cap');
+  let b: unknown = null;
+  try { b = JSON.parse(new TextDecoder().decode(raw)); } catch { /* answered below */ }
+  if (!b || typeof b !== 'object' || Array.isArray(b)) return fail(c, 400, 'body must be a JSON object');
+  const { itemId, sourceKey: key, text: rawText, files, alsoToChannel } = b as Record<string, unknown>;
+  const text = typeof rawText === 'string' ? rawText.trim() : '';
+  if (typeof itemId !== 'string' || typeof key !== 'string' || (rawText !== undefined && typeof rawText !== 'string') || text.length > MAX_TEXT || /\x00/.test(text)) {
+    return fail(c, 400, `itemId and sourceKey are strings, text is up to ${MAX_TEXT} characters`);
+  }
+  if (alsoToChannel !== undefined) return fail(c, 400, 'Images post in the thread only');
+  if (!Array.isArray(files) || !files.length || files.length > most) return fail(c, 400, `files is 1 to ${most} images`);
+  const uploads: Upload[] = [];
+  for (const f of files as unknown[]) {
+    const { name, type, data } = (f && typeof f === 'object' ? f : {}) as Record<string, unknown>;
+    if (!isStr(name, 200) || /[\x00-\x1f]/.test(name) || typeof type !== 'string' || !UPLOAD_TYPES.has(type) || !isStr(data, Infinity) || data.length % 4 !== 0 || !BASE64.test(data)) {
+      return fail(c, 400, 'each file is {name, type, data}: a png, jpeg, gif or webp image, base64');
+    }
+    const bytes = new Uint8Array(Buffer.from(data, 'base64'));
+    if (bytes.length > cap) return fail(c, 413, `Each image is at most ${cap} bytes`);
+    if (sniffImage(bytes) !== type) return fail(c, 400, `${type} does not match the file's bytes`);
+    uploads.push({ name, type, bytes });
+  }
+  const hit = await owned(itemId, key);
+  if (!hit) return fail(c, 404, 'Slack source not found on this item');
+  const { item, source } = hit;
+  const thread = source.threadTs && TS.test(source.threadTs) ? source.threadTs : null;
+  if (!config.slackUserToken) return fail(c, 503, 'SLACK_USER_TOKEN is not set');
+  if (overRate()) return fail(c, 429, 'Too many sends this minute');
+
+  const ids: string[] = [];
+  try {
+    for (const u of uploads) {
+      const slot = await slackForm('files.getUploadURLExternal', { filename: u.name, length: String(u.bytes.length) });
+      if (!slot.ok || !onSlackFiles(slot.upload_url) || typeof slot.file_id !== 'string' || !/^F[A-Z0-9]{2,20}$/.test(slot.file_id)) {
+        return fail(c, 502, slackError('Slack refused the upload', slot.error));
+      }
+      // pre-signed: the token never goes here
+      const put = await net(String(slot.upload_url), { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: u.bytes, signal: AbortSignal.timeout(SLACK_MS) });
+      if (put.status !== 200) return fail(c, 502, 'Slack refused the upload');
+      ids.push(slot.file_id);
+    }
+    const done = await slackForm('files.completeUploadExternal', {
+      files: JSON.stringify(ids.map((id, i) => ({ id, title: uploads[i]!.name }))), channel_id: source.channel,
+      ...(thread ? { thread_ts: thread } : {}), ...(text ? { initial_comment: text } : {}),
+    });
+    if (!done.ok) return fail(c, 502, slackError('Slack refused the upload', done.error));
+    let ts = shareTs(Array.isArray(done.files) ? done.files[0] : undefined, source.channel);
+    // shares can lag the complete call; one look before leaving it to the sync
+    if (!ts) ts = shareTs((await slackForm('files.info', { file: ids[0]! }).catch(() => null))?.file, source.channel);
+    // Slack accepted the post from here on: nothing below may turn into a failure the composer would retry
+    if (!ts) { audit('upload', item._id, source.channel, '', ids.length); return c.json({ message: null }); }
+    const user = ownerOf();
+    const message: SlackInboxMessage = {
+      ts, user, userName: nameOf(user) || 'Raj', text: text || uploads.map(u => `[file: ${u.name}]`).join(' '), via: 'raj',
+      files: uploads.map((u, i) => ({ id: ids[i]!, name: u.name, mimetype: u.type, size: u.bytes.length })),
+    };
+    try {
+      await recordPosted(item._id, source, message);
+      const presented = await getInboxItem(item._id);
+      audit('upload', item._id, source.channel, ts, ids.length);
+      return c.json({
+        message: presented?.messages.find(m => m.ts === ts) ?? message,
+        turn: presented?.turn, turnWhy: presented?.turnWhy, needsYou: presented?.needsYou,
+      });
+    } catch {
+      audit('upload', item._id, source.channel, ts, ids.length, 'failed');
+      return c.json({ message: null, warning: 'Posted to Slack, but the Desk could not save it yet. It appears after the next sync; do not send again.' });
+    }
+  } catch {
+    return fail(c, 502, 'Slack could not be reached');
+  }
+});

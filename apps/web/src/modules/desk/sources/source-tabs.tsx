@@ -115,7 +115,7 @@ export function SourceTabs({ item, groups, names, rajNames, picked, onPick, onSo
             <motion.div className={styles.view} initial={fade.initial} animate={fade.animate} transition={fade.transition}>
               {g.kind === 'slack' && live ? <LiveThread item={item} group={g} dir={dir} scrollRef={ref} scrollClass={styles.scroll} /> : (
                 <div className={styles.scroll} ref={ref}>
-                  {g.kind === 'slack' ? <SlackThread group={g} dir={dir} />
+                  {g.kind === 'slack' ? <SlackThread itemId={item.id} group={g} dir={dir} />
                     : g.kind === 'github' ? <PrView item={item} group={g} />
                     : <LinearView item={item} group={g} />}
                 </div>

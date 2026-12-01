@@ -1,9 +1,9 @@
 import { Button as HeroButton, Checkbox, Input, Popover, TextArea, TextField } from '@heroui/react';
-import { At, Code, CodeBlock, LinkSimple, ListBullets, ListNumbers, PaperPlaneRight, Plus, Quotes, Smiley, TextAa, TextB, TextItalic, TextStrikethrough } from '@phosphor-icons/react';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { At, Code, CodeBlock, LinkSimple, ListBullets, ListNumbers, PaperPlaneRight, Plus, Quotes, Smiley, TextAa, TextB, TextItalic, TextStrikethrough, X } from '@phosphor-icons/react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { useSWRConfig } from 'swr';
 import { errorText } from '../../../../lib/api/client';
-import { sendReply } from '../../../../lib/api/slack-actions';
+import { sendImages, sendReply } from '../../../../lib/api/slack-actions';
 import { useSlackDirectory } from '../../../../lib/api/slack-directory';
 import type { InboxItem, ItemMessage } from '../../../../lib/api/types';
 import { safeHttp } from '../../../../lib/format/slack-text';
@@ -19,6 +19,16 @@ import styles from './composer.module.css';
 
 type Props = { item: InboxItem; group: SourceGroup; names: Record<string, string>; onPosted: (m: ItemMessage) => void };
 type Draft = { text: string; tokens: Token[] };
+type Attached = { id: string; file: File; preview: string };
+
+// DAR-546: the types the server accepts (it checks the bytes too)
+const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+const base64 = (f: File) => new Promise<string>((resolve, reject) => {
+  const r = new FileReader();
+  r.onload = () => resolve(String(r.result).replace(/^data:[^,]*,/, ''));
+  r.onerror = () => reject(r.error ?? new Error('Could not read the image'));
+  r.readAsDataURL(f);
+});
 
 const draftKey = (item: string, source: string) => `darbar.draft.${item}.${source}`;
 function readDraft(key: string): Draft | null {
@@ -57,11 +67,14 @@ export function SlackComposer({ item, group, names, onPosted }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [linkOpen, setLinkOpen] = useState(false);
   const [url, setUrl] = useState('');
+  const [images, setImages] = useState<Attached[]>([]);
+  const [dragging, setDragging] = useState(false);
+  const picker = useRef<HTMLInputElement>(null);
   const area = useRef<HTMLTextAreaElement>(null);
   const back = useRef<HTMLDivElement>(null);
   const channel = group.label.startsWith('#') ? group.label : null;
   const inThread = !!group.source.threadTs;
-  const ready = !!text.trim() && !busy;
+  const ready = (!!text.trim() || images.length > 0) && !busy;
 
   const src = useMemo(() => sources(directory, item, names), [directory, item, names]);
   const list = useMemo(() => (trigger ? candidates(trigger, src) : []), [trigger, src]);
@@ -74,6 +87,29 @@ export function SlackComposer({ item, group, names, onPosted }: Props) {
     }, 400);
     return () => clearTimeout(id);
   }, [key, text, tokensJson]);
+
+  // previews are object URLs: free them when they leave and when the composer goes
+  const held = useRef<Attached[]>([]);
+  held.current = images;
+  useEffect(() => () => { for (const a of held.current) URL.revokeObjectURL(a.preview); }, []);
+  function attach(files: Iterable<File>) {
+    const add = [...files].filter(f => IMAGE_TYPES.includes(f.type))
+      .map(file => ({ id: `${file.name}-${file.size}-${Math.random().toString(36).slice(2)}`, file, preview: URL.createObjectURL(file) }));
+    if (add.length) { setImages(i => [...i, ...add]); setAlso(false); }
+    return add.length;
+  }
+  function detach(id: string) {
+    setImages(i => { const gone = i.find(a => a.id === id); if (gone) URL.revokeObjectURL(gone.preview); return i.filter(a => a.id !== id); });
+  }
+  function onPaste(e: ClipboardEvent<HTMLTextAreaElement>) {
+    if (attach(e.clipboardData.files)) e.preventDefault();
+  }
+  function onDrop(e: DragEvent<HTMLDivElement>) {
+    setDragging(false);
+    if (!e.dataTransfer.files.length) return;
+    e.preventDefault();
+    attach(e.dataTransfer.files);
+  }
 
   // the caret lands in the same commit as the text, so keys typed right after a pick go where they should
   const pending = useRef<Edit | null>(null);
@@ -124,11 +160,18 @@ export function SlackComposer({ item, group, names, onPosted }: Props) {
     setBusy(true);
     setError(null);
     try {
-      const res = await sendReply({ itemId: item.id, sourceKey: group.key, text: serialise(text.trim(), tokens), ...(inThread && channel && also ? { alsoToChannel: true } : {}) });
+      const body = serialise(text.trim(), tokens);
+      const res = images.length
+        ? await sendImages({ itemId: item.id, sourceKey: group.key, ...(body ? { text: body } : {}),
+          files: await Promise.all(images.map(async a => ({ name: a.file.name || 'image', type: a.file.type, data: await base64(a.file) }))) })
+        : await sendReply({ itemId: item.id, sourceKey: group.key, text: body, ...(inThread && channel && also ? { alsoToChannel: true } : {}) });
       if (res?.message) onPosted(res.message);
+      for (const a of images) URL.revokeObjectURL(a.preview);
+      setImages([]);
       setText(''); setTokens([]); setAlso(false); setTrigger(null);
       try { localStorage.removeItem(key); } catch { /* storage blocked */ }
       await mutate(INBOX_KEY);
+      if (res?.warning) setError(res.warning);
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -156,7 +199,10 @@ export function SlackComposer({ item, group, names, onPosted }: Props) {
   return (
     <form className={styles.composer} data-slack-composer="" onSubmit={e => { e.preventDefault(); void send(); }}>
       {trigger && list.length ? <PickerList kind={trigger.kind} items={list} active={active} onHover={setActive} onChoose={choose} /> : null}
-      <div className={styles.box} data-busy={busy || undefined}>
+      <div className={styles.box} data-busy={busy || undefined} data-dragging={dragging || undefined}
+        onDragOver={e => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDragging(true); } }}
+        onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false); }}
+        onDrop={onDrop}>
         {toolbar ? (
           <div className={styles.toolbar} role="toolbar" aria-label="Formatting">
             <Tool label="Bold" keys="⌘B" onPress={() => fmt('*')}><TextB weight="bold" /></Tool>
@@ -203,6 +249,7 @@ export function SlackComposer({ item, group, names, onPosted }: Props) {
               aria-controls="slack-picker"
               aria-activedescendant={trigger && list[active] ? `pick-${list[active]!.key}` : undefined}
               onKeyDown={onKeyDown}
+              onPaste={onPaste}
               onKeyUp={e => { if (e.key.startsWith('Arrow') && !(trigger && list.length)) sync(); }}
               onClick={sync}
               onScroll={() => { if (back.current && area.current) back.current.scrollTop = area.current.scrollTop; }}
@@ -210,14 +257,25 @@ export function SlackComposer({ item, group, names, onPosted }: Props) {
             />
           </TextField>
         </div>
+        {images.length ? (
+          <ul className={styles.attached} aria-label="Attached images">
+            {images.map(a => (
+              <li key={a.id} className={styles.thumb}>
+                <img src={a.preview} alt={a.file.name} />
+                <Tip content="Remove"><HeroButton isIconOnly size="sm" variant="ghost" aria-label={`Remove ${a.file.name}`} className={styles.thumbRemove} isDisabled={busy} onPress={() => detach(a.id)}><X weight="bold" /></HeroButton></Tip>
+              </li>
+            ))}
+          </ul>
+        ) : null}
         <div className={styles.bottom}>
-          <Tip content="Attachments are sent from Slack"><HeroButton isIconOnly variant="ghost" size="sm" aria-label="Attach" className={styles.round} isDisabled><Plus weight="bold" /></HeroButton></Tip>
+          <input ref={picker} type="file" accept={IMAGE_TYPES.join(',')} multiple hidden onChange={e => { attach(e.currentTarget.files ?? []); e.currentTarget.value = ''; }} />
+          <Tip content="Attach images (or paste, or drop)"><HeroButton isIconOnly variant="ghost" size="sm" aria-label="Attach images" className={styles.round} isDisabled={busy} onPress={() => picker.current?.click()}><Plus weight="bold" /></HeroButton></Tip>
           <Tool label={toolbar ? 'Hide formatting' : 'Show formatting'} isSelected={toolbar} onPress={() => setToolbar(t => !t)}><TextAa /></Tool>
           <span className={styles.emojiBtn}><ReactionPicker label="Emoji" icon={<Smiley />} onPick={n => insertAtCaret(`:${n}: `)} /></span>
           <Tool label="Mention someone" onPress={() => { const [a] = sel(); const pre = a > 0 && !/\s/.test(text[a - 1]!) ? ' @' : '@'; insertAtCaret(pre); }}><At /></Tool>
           <span className={styles.spacer} />
           {inThread && channel ? (
-            <Checkbox className={styles.also} isSelected={also} onChange={setAlso} isDisabled={busy}>
+            <Checkbox className={styles.also} isSelected={also} onChange={setAlso} isDisabled={busy || images.length > 0}>
               <Checkbox.Control className={styles.square}><Checkbox.Indicator /></Checkbox.Control>
               <Checkbox.Content>Also send to {channel}</Checkbox.Content>
             </Checkbox>

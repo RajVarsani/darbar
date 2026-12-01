@@ -22,6 +22,7 @@ import { getPrDetail, PrDetailError } from './pr-detail';
 import { getSlackList, SLACK_KINDS, SlackListError } from './slack-lists';
 import { getLinearDetail, LinearDetailError } from './linear-detail';
 import { guardProblem, slackSend } from './slack-send';
+import { slackFile } from './slack-files';
 import { ITEM_ID, clearWaitingOn, findInboxItem, getInboxItem, itemKey, listInboxItems, moveInboxItem, patchInboxItem, removeCopiedSource, setDoneWhen, setWaitingOn, transferSource } from './inbox-items';
 import { answerNote, askIsOpen, deliverAnswer, listOpenAsks } from './asks';
 import { configureItemHandoff, inboxTaskCopy, sendItemToOrchestrator, syncLinkedItems } from './inbox-handoff';
@@ -1613,6 +1614,8 @@ desk.post('/gabbar/edit', async c => {
 
 // DAR-504: the only route that posts as Raj; mounted on /desk/slack alone, not on the /inbox alias
 api.route('/desk/slack', slackSend);
+// DAR-546: Slack image bytes for the Desk; /desk only, never the /inbox alias or the proxy's public list
+api.route('/desk/slack-file', slackFile);
 api.route('/desk', desk);
 api.route('/inbox', desk);
 

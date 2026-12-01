@@ -48,7 +48,11 @@ export interface ItemMessage {
   // DAR-493
   author?: { id: string | null; name: string; avatarUrl: string | null };
   sourceThreadTs?: string;
+  // DAR-546: metadata only; image bytes come from slackFileUrl
+  files?: SlackFile[];
 }
+
+export interface SlackFile { id: string; name: string; mimetype: string; size: number }
 
 export interface ReplyDraft { sourceId: string; outcome: Outcome; text: string; sentAt?: string }
 
