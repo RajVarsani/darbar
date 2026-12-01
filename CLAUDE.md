@@ -42,8 +42,8 @@ The server reads `apps/server/web/*.html` from disk per request: edits there are
 ## Invariants (do not break)
 
 - **Gabbar is intake-only.** It creates or joins Desk items with verified Slack identity
-  silently. No text receipt, no confirmation reaction, no localhost URL in Slack. The eyes
-  reaction shows only while it works and is removed once the item is recorded.
+  silently. No text receipt, no localhost URL in Slack, and it never adds or removes a
+  Slack reaction. The DM assistant thinking status is the only progress signal.
 - **Orchestrators receive tasks through item handoff.** Confident triage can route
   work from conversations Raj belongs to. Raj can also send an item with a note.
   Tasks carry a neutral summary and item ID. Orchestrators read the source evidence
