@@ -1,13 +1,16 @@
 import { ArrowUpRight } from '@phosphor-icons/react';
+import { useMemo } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import type { InboxItem, OrchestratorRef, Task } from '../../../lib/api/types';
-import { safeHttp, slackLink, slackText } from '../../../lib/format/slack-text';
+import { slackText } from '../../../lib/format/slack-text';
 import { t3Deeplink } from '../../../lib/format/t3-link';
 import { ago, slackSeconds } from '../../../lib/format/time';
 import { rise } from '../../../lib/motion/spec';
 import { Chip } from '../../../ui/chip/chip';
 import { Composer, type ComposerMode } from '../composer/composer';
-import { MessageLog } from '../detail/message-log';
+import { SourceIcon } from '../../../ui/glyphs/glyphs';
+import { groupSources, sourceHrefOf, toneOf } from '../sources/source-groups';
+import { SourceViews } from '../sources/source-views';
 import { askLine } from '../model/desk-model';
 import { ActionBar } from './action-bar';
 import { AgentStrip } from './agent-strip';
@@ -30,10 +33,8 @@ type Props = {
   rajNames: Set<string>;
 };
 
-export const sourceHref = (i: InboxItem) => {
-  const s = i.sources[0];
-  return s ? (s.kind === 'slack' ? slackLink(s.permalink) : safeHttp(s.permalink)) : null;
-};
+// the thread root of the first source, so `o` opens the conversation rather than one reply
+export const sourceHref = (i: InboxItem) => groupSources(i)[0]?.href ?? sourceHrefOf(i.sources[0]);
 
 export function ItemPane(p: Props) {
   const { item } = p;
@@ -41,6 +42,7 @@ export function ItemPane(p: Props) {
   const hasSlack = item.sources.some(s => s.kind === 'slack');
   const raw = slackText(item.title, p.names).trim();
   const ask = askLine(item, p.names);
+  const groups = useMemo(() => groupSources(item), [item]);
   return (
     <>
       <ActionBar
@@ -67,14 +69,16 @@ export function ItemPane(p: Props) {
               <time>{ago(slackSeconds(item.lastActivityTs))} ago</time>
             </p>
             <div className={styles.chips}>
-              {item.sources.map(s => {
-                const href = s.kind === 'slack' ? slackLink(s.permalink) : safeHttp(s.permalink);
-                return <Chip key={s.id} href={href} external>{s.label}{href ? <ArrowUpRight aria-hidden="true" /> : null}</Chip>;
-              })}
+              {groups.map(g => (
+                <Chip key={g.key} href={g.href} external>
+                  <span className={styles.chipMark} style={{ color: toneOf(g.source) }}><SourceIcon source={g.source} size={12} /></span>
+                  {g.label}{g.href ? <ArrowUpRight aria-hidden="true" /> : null}
+                </Chip>
+              ))}
             </div>
             {item.taskRef ? <AgentStrip task={p.task} taskRef={item.taskRef} prefix={item.project} /> : null}
           </header>
-          <MessageLog item={item} names={p.names} />
+          <SourceViews item={item} groups={groups} names={p.names} rajNames={p.rajNames} />
         </motion.div>
       </AnimatePresence>
       <Composer key={item.id} item={item} mode={p.mode} onMode={p.onMode} allItems={p.allItems} orchestrators={p.orchestrators} onSelect={p.onSelect} rajNames={p.rajNames} />

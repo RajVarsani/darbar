@@ -34,3 +34,8 @@ export function safeHttp(url: string | null | undefined): string | null {
   const u = new URL(url);
   return u.protocol === 'https:' || u.protocol === 'http:' ? u.href : null;
 }
+
+export function safeHttps(url: string | null | undefined): string | null {
+  const u = safeHttp(url);
+  return u && u.startsWith('https:') ? u : null;
+}
