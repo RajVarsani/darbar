@@ -5,13 +5,13 @@ export const bucketOf = (pct: number, step: number) => Math.max(0, Math.floor(pc
 export type Label = '' | 'handoff' | 'safe' | 'no-handoff';
 export const titleFor = (title: string, bucket: number, label: Label = '') => `${bucket}%${label ? ` ${label}` : ''} · ${stripPrefix(title)}`;
 
-/** the handoff state shown in the title prefix */
-export function labelFor(st: { phase: string; gateAt?: unknown; retryAfter?: string | null }, resumeStatus: string | null): Label {
+/** the handoff state shown in the title prefix; `overThreshold`: context is still at or over the handoff threshold */
+export function labelFor(st: { phase: string; gateAt?: unknown; retryAfter?: string | null }, resumeStatus: string | null, overThreshold: boolean): Label {
   switch (st.phase) {
     case 'handoff_pending': case 'handoff_sent': return st.gateAt ? 'safe' : 'handoff';
     case 'resume_pending': return 'safe';
     case 'resume_sent': return resumeStatus === 'queued' || resumeStatus === null ? 'safe' : '';
-    case 'idle': return st.retryAfter ? 'no-handoff' : '';
+    case 'idle': return st.retryAfter && overThreshold ? 'no-handoff' : '';
     default: return '';
   }
 }
