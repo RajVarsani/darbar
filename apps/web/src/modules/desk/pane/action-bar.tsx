@@ -1,5 +1,5 @@
 import { Button as HeroButton, Dropdown, ToggleButton } from '@heroui/react';
-import { ArrowBendUpLeft, ArrowCounterClockwise, ArrowLeft, ArrowSquareOut, Check, DotsThree, GitMerge, Hourglass, PaperPlaneTilt, TerminalWindow } from '@phosphor-icons/react';
+import { ArrowBendUpLeft, ArrowCounterClockwise, ArrowSquareOut, Check, DotsThree, GitMerge, Hourglass, PaperPlaneTilt, TerminalWindow } from '@phosphor-icons/react';
 import type { ReactNode } from 'react';
 import { openT3 } from '../../../lib/format/t3-link';
 import { IconButton } from '../../../ui/button/button';
@@ -19,7 +19,6 @@ type Props = {
   source: string | null;
   t3: string | null;
   onDone: () => void;
-  onBack: () => void;
   canGroup: boolean;
 };
 
@@ -57,9 +56,8 @@ export function ActionBar(p: Props) {
 
   return (
     <div className={styles.bar}>
-      <span className={styles.back}><IconButton size={34} label="Back to list" onPress={p.onBack}><ArrowLeft /></IconButton></span>
       <Tip content={`${p.done ? 'Reopen' : 'Done'} (E)`} placement="bottom">
-        <HeroButton variant={p.done ? 'outline' : 'primary'} className={styles.primary} onPress={p.onDone} isDisabled={p.busy}>
+        <HeroButton variant="outline" className={styles.primary} data-done={p.done || undefined} onPress={p.onDone} isDisabled={p.busy}>
           <span className={styles.icon} aria-hidden="true">{p.done ? <ArrowCounterClockwise /> : <Check />}</span>
           <span>{p.done ? 'Reopen' : 'Done'}</span>
           <kbd className={styles.hint} aria-hidden="true">E</kbd>
@@ -81,7 +79,7 @@ export function ActionBar(p: Props) {
         ))}
       </div>
       <Dropdown>
-        <IconButton label="More actions" size={32}><DotsThree weight="bold" /></IconButton>
+        <IconButton label="More actions" size={30}><DotsThree weight="bold" /></IconButton>
         <Dropdown.Popover placement="bottom end">
           <OverlaySurface>
             <Dropdown.Menu aria-label="More actions" onAction={k => pick(String(k))}>

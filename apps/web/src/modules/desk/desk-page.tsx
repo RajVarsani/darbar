@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearch } from 'wouter';
 import { errorText } from '../../lib/api/client';
 import { useHotkeys } from '../../lib/keys/use-hotkeys';
-import { useInbox } from '../../lib/queries/use-inbox';
+import { INBOX_KEY, useInbox } from '../../lib/queries/use-inbox';
 import { useOpenTasks } from '../../lib/queries/use-orchestrators';
 import { openT3, t3Deeplink } from '../../lib/format/t3-link';
 import { EmptyState } from '../../ui/empty-state/empty-state';
@@ -17,13 +17,17 @@ import { ArchiveDrawer, type ArchiveRow } from '../../ui/archive/archive';
 import { slackSeconds } from '../../lib/format/time';
 import { AskPane } from './pane/ask-pane';
 import { ItemPane, sourceHref } from './pane/item-pane';
+import { copySource, moveSource, removeSource } from '../../lib/api/source-moves';
+import { mutate } from 'swr';
+import type { SourceDrag } from './sources/source-drag';
 import { activeGroup, groupSources, lastTs } from './sources/source-groups';
 import { slackActionsOn } from '../../lib/api/slack-actions';
 import pane from './pane/pane.module.css';
 import styles from './desk-page.module.css';
 
 const RAJ = new Set(['Raj']);
-type DeskUndo = { kind: 'done'; id: string; token: string } | { kind: 'merge'; target: string; sourceIds: string[]; from: string };
+type DeskUndo = { kind: 'done'; id: string; token: string } | { kind: 'merge'; target: string; sourceIds: string[]; from: string }
+  | { kind: 'move' | 'copy'; from: string; target: string; moved: string[]; label: string };
 const param = (k: string) => new URLSearchParams(location.search).get(k);
 const openUrl = (href: string | null | undefined) => { if (href) window.open(href, '_blank', 'noopener,noreferrer'); };
 
@@ -51,7 +55,7 @@ export function DeskPage() {
     const where = i.sources.find(s => s.label !== 'Gabbar intake')?.label ?? '';
     return { id: i.id, title, meta: <span>{[where, i.taskRef, how].filter(Boolean).join(' · ')}</span>, seconds: slackSeconds(i.lastActivityTs), search: `${title} ${how} ${where} ${i.taskRef ?? ''} ${i.title}`.toLowerCase() };
   }), [archived, names]);
-  const { show: showToast, takeUndo } = useDeskToast<DeskUndo>(u => void (u.kind === 'done' ? undo(u) : undoMerge(u)));
+  const { show: showToast, takeUndo } = useDeskToast<DeskUndo>(u => void (u.kind === 'done' ? undo(u) : u.kind === 'merge' ? undoMerge(u) : undoSource(u)));
 
   const items = data?.items ?? [];
   const row = rows.find(r => r.id === selectedId);
@@ -150,6 +154,29 @@ export function DeskPage() {
       showToast(`Merged into ${topic}`, { kind: 'merge', target, sourceIds: from.sources.map(src => src.id), from: fromId });
     } catch (e) { showToast(errorText(e)); }
   }
+  // DAR-529: a source tab dropped on a card (or picked in its menu) moves, or with Option/Alt copies, to that item
+  async function sourceAction(kind: 'move' | 'copy', drag: SourceDrag, targetId: string) {
+    const to = items.find(i => i.id === targetId);
+    const topic = to ? headline(to, names) : 'the item';
+    try {
+      const moved: string[] = [];
+      for (const sid of drag.sourceIds) {
+        const res = await (kind === 'move' ? moveSource(drag.itemId, sid, targetId) : copySource(drag.itemId, sid, targetId));
+        moved.push(typeof res?.sourceId === 'string' ? res.sourceId : sid);
+      }
+      await mutate(INBOX_KEY);
+      showToast(`${kind === 'move' ? 'Moved' : 'Copied'} ${drag.label} to ${topic}`, { kind, from: drag.itemId, target: targetId, moved, label: drag.label });
+    } catch (e) { showToast(errorText(e)); }
+  }
+  async function undoSource(u: { kind: 'move' | 'copy'; from: string; target: string; moved: string[] }) {
+    try {
+      for (const sid of [...new Set(u.moved)]) {
+        if (u.kind === 'move') await moveSource(u.target, sid, u.from); else await removeSource(u.target, sid);
+      }
+      await mutate(INBOX_KEY);
+      showToast(u.kind === 'move' ? 'Moved back' : 'Copy removed');
+    } catch (e) { showToast(errorText(e)); }
+  }
   async function undoMerge(u: { target: string; sourceIds: string[] }) {
     let restored: string | null = null;
     try {
@@ -212,7 +239,7 @@ export function DeskPage() {
   return (
     <div className={styles.page} data-pane-open={paneOpen || undefined}>
       {isLoading && !data ? <div className={styles.loading}><SkeletonRows rows={8} height={56} /></div> : (
-        <DeskBoard columns={columns} counts={counts} onArchive={() => setArchiveOpen(true)} onMerge={(a, b) => void mergeByDrop(a, b)} activeColumn={columnOf(selectedId)}
+        <DeskBoard columns={columns} counts={counts} onArchive={() => setArchiveOpen(true)} onMerge={(a, b) => void mergeByDrop(a, b)} onSource={(k, d, t) => void sourceAction(k, d, t)} activeColumn={columnOf(selectedId)}
           query={query} onQuery={setQuery} searchRef={searchRef} selectedId={selectedId} onSelect={select} names={names} />
       )}
       <section className={pane.pane} data-pane aria-label="Selected">
@@ -220,7 +247,7 @@ export function DeskPage() {
           {ask ? <AskPane key={ask.id} ask={ask} onBack={back} />
             : item ? (
               <ItemPane item={item} task={task} allItems={items} names={names} orchestrators={data?.orchestrators ?? []} mode={mode} busy={busy}
-                onMode={setMode} onDone={() => void toggleDone()} onBack={back} onSelect={id => setSelectedId(id)} rajNames={RAJ} sourceTab={sourceTab} onSourceTab={setSourceTab} />
+                onMode={setMode} onDone={() => void toggleDone()} onBack={back} onSelect={id => setSelectedId(id)} rajNames={RAJ} sourceTab={sourceTab} onSourceTab={setSourceTab} onSourceAction={(k, d, t) => void sourceAction(k, d, t)} />
             ) : <p className={pane.emptyPane}>{data ? 'Nothing selected.' : ''}</p>}
         </ErrorBoundary>
       </section>

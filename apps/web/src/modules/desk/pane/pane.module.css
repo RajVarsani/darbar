@@ -5,7 +5,7 @@
 .actions { grid-column: 2; display: grid; grid-auto-flow: column; justify-content: start; gap: var(--space-3); min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .links { grid-column: 3; display: grid; grid-auto-flow: column; justify-content: end; align-items: center; gap: var(--space-2); }
 .body { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; overflow: hidden; }
-.head { display: grid; gap: var(--space-4); max-height: 46dvh; overflow: auto; padding: var(--space-7) var(--pane-gutter) var(--space-7); border-bottom: 1px solid var(--line-subtle); }
+.head { display: grid; gap: var(--space-3); max-height: 46dvh; overflow: auto; padding: var(--space-4) var(--pane-gutter) var(--space-7); border-bottom: 1px solid var(--line-subtle); }
 .head[data-tabs] { border-bottom: 0; padding-bottom: var(--space-4); }
 .kicker { font: var(--text-label); color: var(--text-tertiary); }
 .ask { font: var(--weight-regular) var(--size-20) / 1.3 var(--font-sans); letter-spacing: -0.012em; text-wrap: pretty; max-width: 46em; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
