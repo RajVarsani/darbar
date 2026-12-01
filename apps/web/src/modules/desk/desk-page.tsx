@@ -150,7 +150,10 @@ export function DeskPage() {
       if (thread) setSourceTab(thread.key);
     }
     setPaneOpen(true);
-    requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-pane] [data-slack-composer] textarea')?.focus()));
+    const box = () => document.querySelector<HTMLElement>('[data-pane] [data-slack-composer] textarea');
+    // focus now when the thread tab is already open, so the next keystrokes land in the box, not on hotkeys
+    if (box()) box()!.focus();
+    else requestAnimationFrame(() => requestAnimationFrame(() => box()?.focus()));
   }
 
   useHotkeys({
