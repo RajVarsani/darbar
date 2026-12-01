@@ -37,6 +37,7 @@ export function LiveThread({ item, group, dir, head, scrollRef, scrollClass }: P
     setError(null);
     setOverrides(o => ({ ...o, [m.ts]: next }));
     setReaction(on, { itemId: item.id, sourceKey: group.key, ts: m.ts, name })
+      .then(res => { if (Array.isArray(res?.reactions)) setOverrides(o => ({ ...o, [m.ts]: res.reactions! })); })
       .catch(e => { setOverrides(o => ({ ...o, [m.ts]: before })); setError(errorText(e)); });
   }
 
