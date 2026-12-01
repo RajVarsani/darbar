@@ -9,7 +9,12 @@
 .error { margin: var(--space-4) var(--space-9) 0; padding: var(--space-4) var(--space-7); border-radius: 10px; background: var(--tone-bad-soft); color: var(--tone-bad); font: var(--text-label); }
 .scroll { display: grid; align-content: start; gap: var(--space-8); padding: var(--space-7) var(--space-7) var(--space-11); overflow: auto; overscroll-behavior: contain; min-height: 0; }
 .scroll > * { width: 100%; max-width: 920px; }
-.detail { display: grid; min-height: 0; }
+.split { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 0; min-width: 0; }
+.split[data-pane-open] { grid-template-columns: minmax(0, 1fr) clamp(460px, 40%, 680px); }
+/* the Court's reading pane: one gutter, 16px, 12px when the pane is narrow */
+.pane { --pane-gutter: 16px; container-type: inline-size; display: grid; min-height: 0; min-width: 0; border-left: 1px solid var(--line-default); }
+.paneBody { display: grid; min-height: 0; min-width: 0; }
+@container (max-width: 480px) { .pane > * { --pane-gutter: 12px; } }
 .boardView { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; min-width: 0; }
 .top { display: grid; gap: var(--space-5); padding: var(--space-6) var(--space-7) 0; }
 .boardView[data-bare] { grid-template-rows: minmax(0, 1fr); }
@@ -39,4 +44,10 @@
   .names { grid-template-columns: auto minmax(0, 1fr); }
   .scroll { padding-inline: var(--space-3); }
   .top { padding-inline: var(--space-3); }
+  /* one pane at a time: the task with Back, or the board */
+  .page[data-pane-open] { grid-template-rows: minmax(0, 1fr); }
+  .page[data-pane-open] > .head { display: none; }
+  .split[data-pane-open] { grid-template-columns: minmax(0, 1fr); }
+  .split[data-pane-open] > :not([data-pane]) { display: none; }
+  .pane { border-left: 0; }
 }

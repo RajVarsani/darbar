@@ -10,6 +10,7 @@ import { StatusDot } from '../../../ui/glyphs/glyphs';
 import { LaneCard } from '../../../ui/kanban/lane';
 import { Pressable } from '../../../ui/pressable/pressable';
 import { HoverTip } from '../../../ui/tooltip/tip';
+import { Markdown } from '../../../ui/markdown/markdown';
 import { isOpenFeedback } from '../hooks/use-board-model';
 import { ReviewPips } from './review-pips';
 import styles from './kanban.module.css';
@@ -38,8 +39,8 @@ export const TaskCard = memo(function TaskCard({ task, reviews, feedback, subtas
     >
       <LaneCard id={`task-${task.shortId}`} selected={selected === task.shortId} onPress={() => onOpen(task.shortId)}>
         <span className={styles.cardTitle}>{task.title}</span>
-        {asking ? <span className={styles.line} data-tone="ask">{task.ask!.text}</span> : null}
-        {task.status === 'blocked' && task.blocker ? <span className={styles.line}>{task.blocker}</span> : null}
+        {asking ? <span className={styles.line} data-tone="ask"><Markdown inline text={task.ask!.text} /></span> : null}
+        {task.status === 'blocked' && task.blocker ? <span className={styles.line}><Markdown inline text={task.blocker} /></span> : null}
         <span className={styles.meta}>
           {BUG.has(task.type) ? <HoverTip className={styles.bug} content={task.type === 'bug' ? 'Bug' : 'Regression'}><i aria-label={task.type} /></HoverTip> : null}
           <span className={styles.id}>{task.shortId}</span>

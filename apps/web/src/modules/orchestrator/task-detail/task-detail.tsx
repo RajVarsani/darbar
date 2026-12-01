@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowUpRight, Prohibit } from '@phosphor-icons/react';
+import { ArrowLeft, ArrowUpRight, Prohibit, X } from '@phosphor-icons/react';
 import { useState } from 'react';
 import { errorText } from '../../../lib/api/client';
 import type { BoardEvent, Task, TaskStatus } from '../../../lib/api/types';
@@ -10,6 +10,7 @@ import { IconButton } from '../../../ui/button/button';
 import { Pressable } from '../../../ui/pressable/pressable';
 import { Select } from '../../../ui/select/select';
 import { HoverTip } from '../../../ui/tooltip/tip';
+import { Markdown } from '../../../ui/markdown/markdown';
 import { AskBlock } from './ask-block';
 import { Link as HeroLink } from '@heroui/react';
 import type { BoardModel } from '../hooks/use-board-model';
@@ -46,17 +47,17 @@ export function TaskDetail({ task, model, events, onClose, onOpen, onMove }: Pro
   }
 
   return (
-    <aside className={styles.panel} aria-label={`Task ${task.shortId}`}>
+    <div className={styles.panel}>
       <header className={styles.top} data-task-detail>
-        <IconButton label="Back to tasks" size={34} onPress={onClose}><ArrowLeft /></IconButton>
+        <span className={styles.back}><IconButton label="Back to tasks" size={30} onPress={onClose}><ArrowLeft /></IconButton></span>
         <span className={styles.id}>{task.shortId}</span>
         <TypeTag type={task.type} />
         {t3 ? <HeroLink className={styles.link} href={t3}>T3 thread<ArrowUpRight aria-hidden="true" /></HeroLink> : <span />}
-        <span />
+        <span className={styles.close}><IconButton label="Close (Esc)" size={30} onPress={onClose}><X /></IconButton></span>
       </header>
       <div className={styles.scroll}>
         <h2 className={styles.title}>{task.title}</h2>
-        {task.now ? <p className={styles.now}>{task.now.text} <time>{ago(isoSeconds(task.now.at))} ago</time></p> : null}
+        {task.now ? <div className={styles.now}><Markdown breaks text={task.now.text} /><time>{ago(isoSeconds(task.now.at))} ago</time></div> : null}
         {task.ask && !task.ask.answeredAt ? <AskBlock task={task} /> : null}
         {parent ? <Pressable className={styles.parent} onPress={() => onOpen(parent.shortId)}>Subtask of {parent.shortId} {parent.title}</Pressable> : null}
         <dl className={styles.props}>
@@ -70,9 +71,9 @@ export function TaskDetail({ task, model, events, onClose, onOpen, onMove }: Pro
           <div><dt>Updated</dt><dd><HoverTip content={task.updatedAt}>{ago(isoSeconds(task.updatedAt))} ago</HoverTip></dd></div>
         </dl>
         {error ? <p className={styles.error} role="alert">{error}</p> : null}
-        {task.blocker ? <p className={styles.blocker}><Prohibit aria-hidden="true" /><span>{task.blocker}</span></p> : null}
-        {task.description ? <Section title="Description"><p className={styles.prose}>{task.description}</p></Section> : null}
-        {task.notes ? <Section title="Notes"><p className={styles.prose}>{task.notes}</p></Section> : null}
+        {task.blocker ? <p className={styles.blocker}><Prohibit aria-hidden="true" /><Markdown breaks text={task.blocker} /></p> : null}
+        {task.description ? <Section title="Description"><Markdown breaks className={styles.prose} text={task.description} /></Section> : null}
+        {task.notes ? <Section title="Notes"><Markdown breaks className={styles.prose} text={task.notes} /></Section> : null}
         {reviews.length ? (
           <Section title="Reviews" count={reviews.length}>
             <ul className={styles.rows}>
@@ -114,10 +115,10 @@ export function TaskDetail({ task, model, events, onClose, onOpen, onMove }: Pro
         ) : null}
         {mine.length ? (
           <Section title="Activity">
-            <ol className={styles.events}>{mine.map(e => <li key={e._id}><time>{ago(isoSeconds(e.at))}</time><span>{e.text}</span></li>)}</ol>
+            <ol className={styles.events}>{mine.map(e => <li key={e._id}><time>{ago(isoSeconds(e.at))}</time><Markdown breaks text={e.text} /></li>)}</ol>
           </Section>
         ) : null}
       </div>
-    </aside>
+    </div>
   );
 }
