@@ -9,7 +9,7 @@ import { ago, isoSeconds, stamp } from '../../../../lib/format/time';
 import { ButtonLink } from '../../../../ui/button/button';
 import { HoverTip } from '../../../../ui/tooltip/tip';
 import { LinearCard } from '../linear-card';
-import { Markdown } from '../pr/markdown';
+import { Markdown } from '../../../../ui/markdown/markdown';
 import type { SourceGroup } from '../source-groups';
 import { PriorityIcon, StateIcon, hex } from './linear-glyphs';
 import styles from './linear.module.css';

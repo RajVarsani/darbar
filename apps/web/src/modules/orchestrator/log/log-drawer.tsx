@@ -1,5 +1,6 @@
 import type { BoardEvent } from '../../../lib/api/types';
 import { Drawer, drawerStyles as styles } from '../../../ui/drawer/drawer';
+import { Markdown } from '../../../ui/markdown/markdown';
 
 const SHOWN = 120;
 
@@ -12,7 +13,7 @@ export function LogDrawer({ events, isOpen, onClose }: { events: BoardEvent[]; i
         {rows.map(e => (
           <li key={e._id}>
             <time dateTime={e.at}>{new Date(e.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</time>
-            <span>{e.text}</span>
+            <Markdown breaks text={e.text} />
           </li>
         ))}
         {!rows.length ? <li className={styles.none}>Nothing logged yet.</li> : null}

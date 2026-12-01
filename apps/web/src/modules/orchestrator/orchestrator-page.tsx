@@ -19,15 +19,18 @@ import { STATUS_LABEL } from '../../lib/format/labels';
 import { Pressable } from '../../ui/pressable/pressable';
 import { EmptyState } from '../../ui/empty-state/empty-state';
 import { SkeletonRows } from '../../ui/skeleton/skeleton';
+import { Markdown } from '../../ui/markdown/markdown';
 import { useBoardModel } from './hooks/use-board-model';
 import { setTaskStatus } from './hooks/use-task-actions';
-import { Kanban, boardOrder } from './kanban/kanban';
+import { KANBAN, Kanban, cardsFor, nested } from './kanban/kanban';
 import { LogDrawer } from './log/log-drawer';
 import { SettingsSheet } from './settings-sheet';
 import { TaskDetail } from './task-detail/task-detail';
 import styles from './orchestrator-page.module.css';
 
-const VIEW = rise(6);
+const PANE = rise(4);
+// the columns j/k/h/l walk, left to right; backlog stays folded
+const WALK = KANBAN.filter(s => s !== 'backlog');
 const param = (k: string) => new URLSearchParams(location.search).get(k);
 
 export function OrchestratorPage() {
@@ -62,6 +65,11 @@ export function OrchestratorPage() {
     url.searchParams.delete('view');
     history.replaceState(history.state, '', url);
   }, [openRef]);
+  // the open task's card stays in view beside the pane, also on a deep link once the board loads
+  const loaded = !!merged;
+  useEffect(() => {
+    if (openRef && loaded) requestAnimationFrame(() => document.getElementById(`task-${openRef}`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
+  }, [openRef, loaded]);
 
   const work = model.work;
   const archiveRows = useMemo<ArchiveRow[]>(() => work.filter(t => t.status === 'done' || t.status === 'cancelled').map(t => ({
@@ -72,7 +80,7 @@ export function OrchestratorPage() {
     search: `${t.shortId} ${t.title} ${t.assignee ?? ''}`.toLowerCase(),
   })), [work]);
   const asks = useMemo(() => work.filter(askOpen), [work]);
-  const order = useMemo(() => boardOrder(model), [model]);
+  const columns = useMemo(() => WALK.map(s => cardsFor(model, s)).filter(list => list.length), [model]);
   const task = openRef ? model.byRef.get(openRef) : undefined;
   const nowTask = useMemo(() => work.filter(t => t.now?.text && t.status !== 'done' && t.status !== 'cancelled').toSorted((a, b) => b.now!.at.localeCompare(a.now!.at))[0], [work]);
   const ctx = (system.data?.ctxwatch?.threads ?? []).filter(t => t.project === orch?.prefix).toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
@@ -88,26 +96,54 @@ export function OrchestratorPage() {
       throw e;
     }
   }
-  function step(delta: number) {
-    if (!order.length) return;
-    const at = selected ? order.findIndex(t => t.shortId === selected) : -1;
-    const next = order[Math.min(order.length - 1, Math.max(0, at + delta))];
-    if (next) { setSelected(next.shortId); document.getElementById(`task-${next.shortId}`)?.scrollIntoView({ block: 'nearest' }); }
+  // the column holding a ref's card; a nested subtask counts as its parent's card
+  function columnAt(ref: string | null): [number, number] {
+    const t = ref ? model.byRef.get(ref) : undefined;
+    const card = t && nested(model, t) ? model.byId.get(t.parentTaskId!) : t;
+    for (let c = 0; c < columns.length; c++) {
+      const r = columns[c]!.findIndex(x => x._id === card?._id);
+      if (r >= 0) return [c, r];
+    }
+    return [-1, -1];
   }
+  // the selection moves on the board and, while the pane is open, the pane follows it
+  function reveal(next: Task | undefined) {
+    if (!next) return;
+    setSelected(next.shortId);
+    if (openRef) setOpenRef(next.shortId);
+    requestAnimationFrame(() => document.getElementById(`task-${next.shortId}`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
+  }
+  function step(delta: number) {
+    const [c, r] = columnAt(selected);
+    if (c < 0) return reveal(columns[0]?.[0]);
+    const list = columns[c]!;
+    reveal(list[Math.min(list.length - 1, Math.max(0, r + delta))]);
+  }
+  function across(delta: number) {
+    const [c, r] = columnAt(selected);
+    if (c < 0) return reveal(columns[0]?.[0]);
+    const list = columns[c + delta];
+    if (list) reveal(list[Math.min(Math.max(0, r), list.length - 1)]);
+  }
+  function open(ref: string) { setSelected(ref); setOpenRef(ref); }
   function back() {
     setOpenRef(null);
     requestAnimationFrame(() => document.getElementById(`task-${selected}`)?.focus());
   }
 
   useHotkeys({
-    j: () => { if (!task) step(1); },
-    k: () => { if (!task) step(-1); },
-    arrowdown: () => { if (!task) step(1); },
-    arrowup: () => { if (!task) step(-1); },
-    enter: () => { if (!task && selected) setOpenRef(selected); },
+    j: () => step(1),
+    k: () => step(-1),
+    arrowdown: () => step(1),
+    arrowup: () => step(-1),
+    h: () => across(-1),
+    l: () => across(1),
+    arrowleft: () => across(-1),
+    arrowright: () => across(1),
+    enter: () => { if (selected) { setOpenRef(selected); requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-pane] button')?.focus()); } },
     t: () => openT3(t3),
     ',': () => setSettings(true),
-    l: () => setLogOpen(true),
+    'g l': () => setLogOpen(true),
     'g a': () => setArchiveOpen(true),
     escape: () => { if (task) back(); },
   });
@@ -116,7 +152,7 @@ export function OrchestratorPage() {
   if (board.error) return <EmptyState title="Orchestrator unavailable">{errorText(board.error)}</EmptyState>;
 
   return (
-    <div className={styles.page}>
+    <div className={styles.page} data-pane-open={task ? '' : undefined}>
       <div className={styles.head}>
       <header className={styles.header}>
         <div className={styles.names}>
@@ -127,47 +163,50 @@ export function OrchestratorPage() {
         <div className={styles.tools}>
           <ArchiveButton noun="tasks" count={archiveRows.length} onPress={() => setArchiveOpen(true)} />
           {t3 ? <Button tone="ghost" size="sm" icon={<TerminalWindow />} hint="T" onPress={() => openT3(t3)}>T3</Button> : null}
-          <Button tone="ghost" size="sm" icon={<ListBullets />} hint="L" onPress={() => setLogOpen(true)}>Log</Button>
+          <Button tone="ghost" size="sm" icon={<ListBullets />} hint="G L" onPress={() => setLogOpen(true)}>Log</Button>
           <Button tone="ghost" size="sm" icon={<Gear />} hint="," onPress={() => setSettings(true)}>Settings</Button>
         </div>
       </header>
       {moveError ? <p className={styles.error} role="alert">{moveError}</p> : null}
       </div>
       {!merged ? <div className={styles.scroll}><SkeletonRows rows={6} height={44} /></div> : (
-        <AnimatePresence mode="wait" initial={false}>
-          {task ? (
-            <motion.div key="detail" className={styles.detail} initial={VIEW.initial} animate={VIEW.animate} exit={VIEW.exit} transition={VIEW.transition}>
-              <TaskDetail key={task._id} task={task} model={model} events={merged.events} onClose={back} onOpen={r => { setSelected(r); setOpenRef(r); }} onMove={move} />
-            </motion.div>
-          ) : (
-            <motion.div key="board" className={styles.boardView} data-bare={!nowTask && !asks.length ? '' : undefined} initial={fade.initial} animate={fade.animate} exit={fade.exit} transition={fade.transition}>
-              {nowTask || asks.length ? (
-              <div className={styles.top}>
-                {nowTask ? <p className={styles.now}>{nowTask.now!.text} <span className={styles.nowMeta}>{nowTask.shortId} · {ago(isoSeconds(nowTask.now!.at))} ago</span></p> : null}
-                {asks.length ? (
-                  <section className={styles.asks} aria-label="Asks you">
-                    <h3 className={styles.asksHead}>Asks you</h3>
-                    <ul>
-                      {asks.map(t => (
-                        <li key={t._id}>
-                          <Pressable className={styles.askRow} onPress={() => { setSelected(t.shortId); setOpenRef(t.shortId); }}>
-                            <span className={styles.askId}>{t.shortId}</span>
-                            <span className={styles.askText}>{t.ask!.text}</span>
-                          </Pressable>
-                        </li>
-                      ))}
-                    </ul>
-                  </section>
-                ) : null}
-              </div>
+        <div className={styles.split} data-pane-open={task ? '' : undefined}>
+          <motion.div className={styles.boardView} data-bare={!nowTask && !asks.length ? '' : undefined} initial={fade.initial} animate={fade.animate} transition={fade.transition}>
+            {nowTask || asks.length ? (
+            <div className={styles.top}>
+              {nowTask ? <p className={styles.now}><Markdown inline text={nowTask.now!.text} /> <span className={styles.nowMeta}>{nowTask.shortId} · {ago(isoSeconds(nowTask.now!.at))} ago</span></p> : null}
+              {asks.length ? (
+                <section className={styles.asks} aria-label="Asks you">
+                  <h3 className={styles.asksHead}>Asks you</h3>
+                  <ul>
+                    {asks.map(t => (
+                      <li key={t._id}>
+                        <Pressable className={styles.askRow} onPress={() => open(t.shortId)}>
+                          <span className={styles.askId}>{t.shortId}</span>
+                          <span className={styles.askText}><Markdown inline text={t.ask!.text} /></span>
+                        </Pressable>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
               ) : null}
-              {work.length ? <Kanban model={model} selected={selected} onOpen={r => { setSelected(r); setOpenRef(r); }} onMove={move} /> : <p className={styles.quiet}>No tasks.</p>}
-            </motion.div>
-          )}
-        </AnimatePresence>
+            </div>
+            ) : null}
+            {work.length ? <Kanban model={model} selected={selected} onOpen={open} onMove={move} /> : <p className={styles.quiet}>No tasks.</p>}
+          </motion.div>
+          {task ? (
+            <section className={styles.pane} data-pane aria-label={`Task ${task.shortId}`}>
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.div key={task._id} className={styles.paneBody} initial={PANE.initial} animate={PANE.animate} exit={PANE.exit} transition={PANE.transition}>
+                  <TaskDetail task={task} model={model} events={merged.events} onClose={back} onOpen={open} onMove={move} />
+                </motion.div>
+              </AnimatePresence>
+            </section>
+          ) : null}
+        </div>
       )}
       <ArchiveDrawer noun="tasks" rows={archiveRows} isOpen={archiveOpen} onClose={() => setArchiveOpen(false)}
-        onOpen={r => { setSelected(r); setOpenRef(r); }}
+        onOpen={open}
         onReopen={r => { const t = model.byRef.get(r); if (t) void move(t, 'todo').catch(() => undefined); }} />
       <LogDrawer events={merged?.events ?? []} isOpen={logOpen} onClose={() => setLogOpen(false)} />
       <SettingsSheet orch={orch} isOpen={settings} onClose={() => setSettings(false)} />

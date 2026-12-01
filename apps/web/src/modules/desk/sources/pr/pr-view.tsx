@@ -9,7 +9,7 @@ import { ago, isoSeconds, stamp } from '../../../../lib/format/time';
 import { ButtonLink } from '../../../../ui/button/button';
 import { HoverTip } from '../../../../ui/tooltip/tip';
 import type { SourceGroup } from '../source-groups';
-import { Markdown } from './markdown';
+import { Markdown } from '../../../../ui/markdown/markdown';
 import styles from './pr.module.css';
 
 type State = PrDetail['pr']['state'];
