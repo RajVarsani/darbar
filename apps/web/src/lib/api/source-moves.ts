@@ -5,7 +5,8 @@ export const sourceMovesOn = () => true;
 
 const base = (itemId: string, sourceId: string) => `/desk/items/${encodeURIComponent(itemId)}/sources/${encodeURIComponent(sourceId)}`;
 // the server answers with where the source now lives; its id can change when it folds into a same-thread source
-export type SourceMoveResult = { mode?: 'move' | 'copy'; itemId?: string; targetId?: string; sourceId?: string };
+// folded: the source joined a thread the target already held (no undo for that)
+export type SourceMoveResult = { mode?: 'move' | 'copy'; itemId?: string; targetId?: string; sourceId?: string; folded?: boolean };
 
 export const moveSource = (itemId: string, sourceId: string, targetId: string) =>
   api.post<SourceMoveResult>(`${base(itemId, sourceId)}/move`, { targetId }).then(r => r.data);

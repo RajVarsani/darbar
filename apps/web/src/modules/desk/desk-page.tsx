@@ -3,6 +3,8 @@ import { useSearch } from 'wouter';
 import { errorText } from '../../lib/api/client';
 import { useHotkeys } from '../../lib/keys/use-hotkeys';
 import { INBOX_KEY, useInbox } from '../../lib/queries/use-inbox';
+import { fetcher } from '../../lib/api/fetcher';
+import type { InboxItem } from '../../lib/api/types';
 import { useDeskEvents } from '../../lib/queries/use-desk-events';
 import { useOpenTasks } from '../../lib/queries/use-orchestrators';
 import { openT3, t3Deeplink } from '../../lib/format/t3-link';
@@ -162,13 +164,21 @@ export function DeskPage() {
     const to = items.find(i => i.id === targetId);
     const topic = to ? headline(to, names) : 'the matter';
     try {
+      // the target's own sources before the drop: a source that folds into one of them must never be undone,
+      // since undoing would delete or move the target's own thread (DAR-536)
+      const before = await fetcher<InboxItem>(`/desk/items/${encodeURIComponent(targetId)}`).catch(() => to);
+      const held = new Set((before?.sources ?? []).flatMap(x => [x.id, ...(x.absorbedIds ?? [])]));
       const moved: string[] = [];
+      let folded = false;
       for (const sid of drag.sourceIds) {
         const res = await (kind === 'move' ? moveSource(drag.itemId, sid, targetId) : copySource(drag.itemId, sid, targetId));
-        moved.push(typeof res?.sourceId === 'string' ? res.sourceId : sid);
+        const id = typeof res?.sourceId === 'string' ? res.sourceId : sid;
+        if (typeof res?.folded === 'boolean' ? res.folded : held.has(id)) folded = true;
+        moved.push(id);
       }
       await mutate(INBOX_KEY);
-      showToast(`${kind === 'move' ? 'Moved' : 'Copied'} ${drag.label} to ${topic}`, { kind, from: drag.itemId, target: targetId, moved, label: drag.label });
+      if (folded) showToast(`Folded into ${topic}'s existing thread`);
+      else showToast(`${kind === 'move' ? 'Moved' : 'Copied'} ${drag.label} to ${topic}`, { kind, from: drag.itemId, target: targetId, moved, label: drag.label });
     } catch (e) { showToast(errorText(e)); }
   }
   async function undoSource(u: { kind: 'move' | 'copy'; from: string; target: string; moved: string[] }) {
