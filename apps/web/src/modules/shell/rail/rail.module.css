@@ -1,6 +1,6 @@
 .rail { display: grid; grid-template-rows: auto auto auto minmax(0, 1fr); align-content: start; gap: var(--space-2); width: 248px; height: 100%; padding: var(--space-6) var(--space-4); border-right: 1px solid var(--line-default); background: var(--bg-canvas); overflow: hidden; }
 .top { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: var(--space-4); padding: 0 var(--space-3) var(--space-6); }
-.brand { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 9px; corner-shape: squircle; background: var(--ink); color: var(--surface); font-size: 15px; text-decoration: none; }
+.brand { display: grid; place-items: center; width: 28px; height: 28px; color: var(--ink); text-decoration: none; }
 .top > :last-child { grid-column: 3; border-color: transparent; color: var(--text-tertiary); }
 .group { margin: var(--space-6) var(--space-4) var(--space-2); font: var(--text-label); font-size: var(--size-12); color: var(--text-tertiary); }
 .list { list-style: none; margin: 0; padding: 0; display: grid; align-content: start; gap: 1px; overflow: auto; min-height: 0; scrollbar-width: none; }
