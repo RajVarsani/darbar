@@ -305,11 +305,15 @@ export function schedule<T extends { attempts: number; t: SlackThreadDoc }>(queu
   return [fresh[0]!, retries[0]!, ...fresh.slice(1), ...retries.slice(1)];
 }
 
-export function triageCycle() {
-  const budget: Budget = { gh: GH_PER_CYCLE, model: Math.max(0, Math.floor(config.slackInboxTriagePerCycle)) || 0 };
+/** `extra`: an out-of-cycle run (DAR-530 refresh after a merge or move) with its own small model cap; it leaves the cycle's stats alone. */
+export function triageCycle(extra?: { model: number }) {
+  const perCycle = Math.max(0, Math.floor(config.slackInboxTriagePerCycle)) || 0;
+  const budget: Budget = { gh: extra ? 0 : GH_PER_CYCLE, model: extra ? Math.min(perCycle, extra.model) : perCycle };
   let timeRemaining = MODEL_TIME_PER_CYCLE_MS;
-  triageStats.modelCallsLastCycle = 0;
-  triageStats.ghCallsLastCycle = 0;
+  if (!extra) {
+    triageStats.modelCallsLastCycle = 0;
+    triageStats.ghCallsLastCycle = 0;
+  }
   for (const [key, failedAt] of prErrors) if (Date.now() - failedAt >= PR_ERROR_TTL_MS) prErrors.delete(key);
   if (!prErrors.size) triageWarnings.delete('gh');
 
