@@ -44,13 +44,13 @@ const prUrl = (key: string) => { const [repo, n] = key.split('#'); return `https
 const prNum = (key: string) => `#${key.split('#')[1]}`;
 
 export type PrState = 'OPEN' | 'MERGED' | 'CLOSED';
-type PrInfo = { state: PrState; checkedAt: number };
-export type GhRunner = (url: string) => Promise<{ state: string }>;
+type PrInfo = { state: PrState; checkedAt: number; title?: string; draft?: boolean };
+export type GhRunner = (url: string) => Promise<{ state: string; title?: string; isDraft?: boolean }>;
 
-async function ghView(url: string): Promise<{ state: string }> {
+async function ghView(url: string): ReturnType<GhRunner> {
   // gh's default login, not whatever token the server process carries
   const { GH_TOKEN: _a, GITHUB_TOKEN: _b, ...env } = process.env;
-  const p = Bun.spawn([config.ghCli, 'pr', 'view', url, '--json', 'state'], { stdout: 'pipe', stderr: 'ignore', stdin: 'ignore', env });
+  const p = Bun.spawn([config.ghCli, 'pr', 'view', url, '--json', 'state,title,isDraft'], { stdout: 'pipe', stderr: 'ignore', stdin: 'ignore', env });
   const timer = setTimeout(() => p.kill(), 20_000);
   try {
     const [out, code] = await Promise.all([new Response(p.stdout).text(), p.exited]);
@@ -65,31 +65,46 @@ const PR_ERROR_TTL_MS = 10 * 60_000;
 const prErrors = new Map<string, number>();
 export type Budget = { gh: number; model: number };
 
-export async function prState(key: string, budget: Budget): Promise<PrState | 'UNKNOWN'> {
+async function loadPr(key: string, budget: Budget, wantTitle: boolean): Promise<PrInfo | null> {
   const saved = await SlackInboxMeta.findOne({ _id: `pr:${key}` });
   let cached: Partial<PrInfo> | null = null;
   try { if (saved) cached = JSON.parse(saved.value); } catch { /* refresh an invalid cache entry */ }
-  if (cached?.state === 'MERGED') return 'MERGED';
-  if ((cached?.state === 'OPEN' || cached?.state === 'CLOSED') && Date.now() - (cached.checkedAt ?? 0) < PR_STATE_TTL_MS) return cached.state;
+  const titled = !wantTitle || cached?.title !== undefined;
+  if (cached?.state === 'MERGED' && titled) return cached as PrInfo;
+  if ((cached?.state === 'OPEN' || cached?.state === 'CLOSED') && titled && Date.now() - (cached.checkedAt ?? 0) < PR_STATE_TTL_MS) return cached as PrInfo;
   const failed = prErrors.get(key);
-  if (failed !== undefined && Date.now() - failed < PR_ERROR_TTL_MS) return 'UNKNOWN';
-  if (budget.gh <= 0) return 'UNKNOWN';
+  if (failed !== undefined && Date.now() - failed < PR_ERROR_TTL_MS) return null;
+  if (budget.gh <= 0) return null;
   budget.gh--;
   triageStats.ghCallsLastCycle++;
   try {
     const r = await gh(prUrl(key));
     const state = String(r?.state ?? '').toUpperCase();
     if (state !== 'OPEN' && state !== 'MERGED' && state !== 'CLOSED') throw new Error('gh returned no PR state');
-    const info: PrInfo = { state, checkedAt: Date.now() };
+    // string-typed and bounded: the title is third-party text
+    const title = typeof r.title === 'string' ? r.title.replace(/[\u0000-\u001f\u007f\s]+/g, ' ').trim().slice(0, 200) : '';
+    const info: PrInfo = { state, checkedAt: Date.now(), title, draft: r.isDraft === true };
     await SlackInboxMeta.updateOne({ _id: `pr:${key}` }, { $set: { value: JSON.stringify(info) } }, { upsert: true });
     prErrors.delete(key);
     if (!prErrors.size) triageWarnings.delete('gh');
-    return state;
+    return info;
   } catch {
     prErrors.set(key, Date.now());
     triageWarnings.set('gh', 'PR state unavailable from gh for at least one review ask');
-    return 'UNKNOWN';
+    return null;
   }
+}
+
+export async function prState(key: string, budget: Budget): Promise<PrState | 'UNKNOWN'> {
+  return (await loadPr(key, budget, false))?.state ?? 'UNKNOWN';
+}
+
+export type PrMeta = { title: string; prState: 'open' | 'draft' | 'merged' | 'closed' };
+/** DAR-500: title and display state for the Desk PR card. Shares prState's cache, gh login and budget. */
+export async function prMeta(key: string, budget: Budget): Promise<PrMeta | null> {
+  const info = await loadPr(key, budget, true);
+  if (!info) return null;
+  return { title: info.title ?? '', prState: info.state === 'OPEN' ? (info.draft ? 'draft' : 'open') : info.state === 'MERGED' ? 'merged' : 'closed' };
 }
 
 export function prReason(infos: [string, PrState][]): string {

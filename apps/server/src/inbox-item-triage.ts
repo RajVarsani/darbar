@@ -4,11 +4,11 @@ import { finishInboxMoves, itemKey, joinSource, releaseWaiting, retainInboxMessa
 import { isGabbarReceipt } from './item-sources';
 import {
   handedOff, MODEL_ATTEMPTS, ownerClosed, prLinks, prReason, prState, reviewPrs, roleOf, schedule,
-  triageCycle, triageStats, triageWarnings, validProse,
+  prMeta, triageCycle, triageStats, triageWarnings, validProse,
 } from './slack-triage';
 import { trustedContext } from './memory-trust';
 import { handoffItem } from './inbox-handoff';
-import type { PrState } from './slack-triage';
+import type { Budget, PrState } from './slack-triage';
 
 const ITEM_LIMIT = 24;
 const PROJECT_LIMIT = 50;
@@ -320,6 +320,39 @@ async function settleReviews(prs: [string, PrState | 'UNKNOWN'][], budget: Param
   });
 }
 
+const PR_REFRESH_KEYS = 40;
+/**
+ * DAR-500: keep title and state on GitHub sources current. Runs at the end of each triage cycle on what is
+ * left of the shared gh budget; merged PRs with a title are final, the rest ride prMeta's 10 minute cache.
+ */
+export async function refreshPrSources(budget: Budget) {
+  const items = await InboxItems.find({ ...active, 'sources.kind': 'github' }, { projection: { sources: 1 } }).toArray();
+  const keys = new Map<string, Set<string>>();
+  for (const item of items) for (const s of item.sources) {
+    if (s.kind !== 'github' || (s.prState === 'merged' && s.title !== undefined)) continue;
+    const key = `${s.repo}#${s.prNumber}`;
+    keys.set(key, (keys.get(key) ?? new Set()).add(item._id));
+  }
+  for (const [key, ids] of [...keys].slice(0, PR_REFRESH_KEYS)) {
+    if (budget.gh <= 0) break;
+    const meta = await prMeta(key, budget);
+    if (!meta) continue;
+    await writeInbox(async () => {
+      for (const id of ids) {
+        const doc = await InboxItems.findOne({ _id: id }, { projection: { sources: 1 } });
+        if (!doc) continue;
+        let changed = false;
+        const sources = doc.sources.map(s => {
+          if (s.kind !== 'github' || `${s.repo}#${s.prNumber}` !== key || (s.title === meta.title && s.prState === meta.prState)) return s;
+          changed = true;
+          return { ...s, title: meta.title, prState: meta.prState };
+        });
+        if (changed) await InboxItems.updateOne({ _id: id }, { $set: { sources } });
+      }
+    });
+  }
+}
+
 type Pending = { t: SlackThreadDoc; fresh: SlackInboxMessage[]; prs: string[]; attempts: number };
 export async function itemTriagePass(owner: string, since: string) {
   const { budget, countedModel, hasModelTime } = triageCycle();
@@ -409,6 +442,7 @@ export async function itemTriagePass(owner: string, since: string) {
   if (failed) triageWarnings.set('model', `Model triage failed on ${failed} conversation(s) this cycle`);
   if (invalid) triageWarnings.set('model-parse', `Model triage returned ${invalid} invalid answer(s) this cycle`);
   if (exhausted) triageWarnings.set('model-exhausted', `${exhausted} conversation(s) reached 3 triage attempts`);
+  try { await refreshPrSources(budget); } catch { /* the next cycle retries */ }
   triageStats.untriaged = untriaged;
   triageStats.triaged = docs.length - untriaged;
 }

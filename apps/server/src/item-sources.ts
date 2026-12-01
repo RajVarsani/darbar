@@ -63,6 +63,8 @@ function mergeGithub(a: InboxGithubSource, b: InboxGithubSource): InboxGithubSou
   const { reviews: _a, ...head } = b;
   return {
     ...head, id: a.id, ...(absorbedIds?.length ? { absorbedIds } : {}),
+    ...(head.title === undefined && a.title !== undefined ? { title: a.title } : {}),
+    ...(head.prState === undefined && a.prState !== undefined ? { prState: a.prState } : {}),
     reviews: dedupe([...(a.reviews ?? [entry(a)]), ...(b.reviews ?? [entry(b)])], r => r.reviewId),
   };
 }
