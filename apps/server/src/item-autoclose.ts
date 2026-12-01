@@ -1,5 +1,5 @@
-import { InboxItems } from '@darbar/core';
-import type { InboxLinearSource } from '@darbar/core';
+import { config, InboxItems } from '@darbar/core';
+import type { InboxItemDoc, InboxLinearSource } from '@darbar/core';
 import { writeInbox } from './inbox-items';
 import { linearFinished, prsFinished } from './item-sources';
 
@@ -47,6 +47,13 @@ export async function refreshLinearSources() {
   }
 }
 
+/**
+ * A thread with a non-review ask ("please deploy <PR>") is not finished by its PRs. A Slack source counts as review-only when triage
+ * saw only review requests in it, or when it lives in the PR review channel, where every thread is a review request.
+ */
+const holdsOtherAsk = (sources: InboxItemDoc['sources']) =>
+  sources.some(s => s.kind === 'slack' && !s.reviewPrs?.length && !(config.gabbarPRReviewChannelId && s.channel === config.gabbarPRReviewChannelId));
+
 const prKeys = (sources: { kind: string; repo?: string; prNumber?: number }[]) =>
   [...new Set(sources.flatMap(s => s.kind === 'github' ? [`${s.repo}#${s.prNumber}`] : []))].sort();
 
@@ -55,12 +62,11 @@ export async function closeFinishedItems() {
   const candidates = await InboxItems.find({ ...active, state: { $ne: 'done' }, taskRef: null, 'sources.kind': 'github' }).toArray();
   const closed: string[] = [];
   for (const candidate of candidates) {
-    if (!prsFinished(candidate.sources) || candidate.sources.some(s => s.kind === 'slack' && !s.reviewPrs?.length)) continue;
+    if (!prsFinished(candidate.sources) || holdsOtherAsk(candidate.sources)) continue;
     await writeInbox(async () => {
       const item = await InboxItems.findOne({ _id: candidate._id, ...active });
       if (!item || item.state === 'done' || item.taskRef || !prsFinished(item.sources)) return;
-      // a thread with a non-review ask (a deploy, a question) is not finished by its PRs
-      if (item.sources.some(s => s.kind === 'slack' && !s.reviewPrs?.length)) return;
+      if (holdsOtherAsk(item.sources)) return;
       const keys = prKeys(item.sources);
       // a reopen sticks: closed once for this set of PRs, or reopened by hand with nothing newer since
       if (item.autoClosedFor?.join() === keys.join() || Number(item.reopenedAtTs ?? 0) >= Number(item.lastActivityTs)) return;

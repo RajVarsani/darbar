@@ -62,8 +62,8 @@ without `titled: true` at the end of each cycle, batched, on the shared model bu
 Linked sources and auto-close (DAR-506): every GitHub PR and Linear issue URL in an item's stored messages becomes a source
 (`mentionSources`, capped at 30 per item; `syncMentionSources` runs after every join and Gabbar intake; Linear is keyed by identifier).
 At the end of each triage cycle `src/item-autoclose.ts` refreshes Linear state and closes an item when it has PR sources, all
-merged or closed, and every Linear source is done or canceled: `done`, why "PRs merged", `closedBy: merge`. A thread with a non-review
-ask (no `reviewPrs` on its Slack source, e.g. "please deploy <PR>") stays open, as before. Items with a linked task
+merged or closed (Linear state never blocks it, DAR-528): `done`, why "PRs merged", `closedBy: merge`. A thread with a non-review
+ask (no `reviewPrs` on its Slack source and not in the PR review channel, e.g. "please deploy <PR>") stays open, as before. Items with a linked task
 are left to the task, a hand reopen stands, and a reopen after a close sticks until the PR set changes (`autoClosedFor`). It never
 posts anywhere. `scripts/backfill-linked-sources.ts` is the one-time pass.
 Desk send (DAR-504): `src/slack-send.ts` posts as Raj with `SLACK_USER_TOKEN`: `POST /api/desk/slack/reply`
@@ -83,6 +83,8 @@ Topic and living summary (DAR-521): `src/item-summaries.ts` writes `topic` (2 to
 `nextOwner` (`raj`, `agent`, `none` or a name) on every open item from all its threads and PR/Linear state, at the end of each triage cycle on the shared model
 budget (at most 12 items per cycle, debounced 2 minutes, only when the content changed, previous values kept on failure). Topics are 2 to 6 words. A closed item shows `nextOwner: none` (`closeOwnerSweep` stores it each cycle). The Desk API shows the living one as
 `summary` and the stored ask summary as `askSummary`. `scripts/backfill-item-summaries.ts` is the one-time pass.
+PR poll (DAR-528): `src/pr-poll.ts` re-reads every open PR source of every open item every `PR_POLL_MS` (60 s, 0 = off) in batched `gh api graphql` queries
+(one alias per PR, 40 per query, about 1 GraphQL point each), writes only changes, then runs the close rule at once. Separate from the triage gh budget.
 Tunnel health (DAR-522): `tunnel()` in `src/system.ts` marks the tunnel down only after two failed probes in a row (the first keeps it up as "<error> (re-checking)" and is re-probed after 10 seconds); a missing ZROK_NAME or board is down at once.
 Slack lists (DAR-519): `GET /api/desk/slack-directory` (all) and `/slack-directory/{users,usergroups,channels,emoji}` return the composer's autocomplete lists
 (`src/slack-lists.ts`, Raj's user token, cached 15 minutes in memory and `slack_inbox_meta`, stale copy served while one background refresh runs). Local only.

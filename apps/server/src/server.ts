@@ -3,6 +3,7 @@ import { Hono } from 'hono';
 import { api, reconcileAllProxies } from './api';
 import { startMemoryInboxWatcher } from './memory-inbox';
 import { startLinearSync } from './linear-sync';
+import { startPrPoll } from './pr-poll';
 import { startT3Outbox } from './t3';
 import { prepareSlackInbox, startSlackInbox } from './slack-inbox';
 import { inboxPage } from './inbox-items';
@@ -120,11 +121,13 @@ startLinearSync();
 startT3Outbox();
 startSlackInbox();
 const stopGithubReviews = startGithubReviews();
+const stopPrPoll = startPrPoll();
 
 // Bare SIGTERM with no handler kills immediately and drops in-flight requests (verified).
 // server.stop() drains: stops taking new connections, finishes what's in flight, then resolves.
 process.on('SIGTERM', () => {
   console.log(`darbar (pid ${process.pid}) draining on SIGTERM...`);
   stopGithubReviews();
+  stopPrPoll();
   server.stop().then(() => process.exit(0));
 });

@@ -44,6 +44,8 @@ export const config = {
   githubReviewOwner: env.GITHUB_REVIEW_OWNER || '',
   githubReviewAccount: env.GITHUB_REVIEW_ACCOUNT || '',
   githubReviewToken: env.GITHUB_REVIEW_TOKEN || '',
+  // DAR-528: how often open PR sources are re-read from GitHub in one batched query; 0 = off
+  prPollMs: Number(env.PR_POLL_MS || 60_000),
   ghCli: env.GH_CLI || 'gh', // PR state for inbox triage; runs on gh's default login
   // DAR-440: new actionable tickets become pending feedback; anything that fits no project lands here
   slackInboxForward: (env.SLACK_INBOX_FORWARD || 'on').toLowerCase() !== 'off',
