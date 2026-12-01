@@ -29,6 +29,10 @@ export interface ItemMessage {
 
 export interface ReplyDraft { sourceId: string; outcome: Outcome; text: string; sentAt?: string }
 
+// DAR-483 fields; absent on servers older than b7f84a2, so every reader treats them as optional
+export type Turn = 'you' | 'them' | 'agent' | 'none' | 'done';
+export interface WaitingOn { who: string; userId: string | null; since: string }
+
 export interface InboxItem {
   id: string;
   title: string;
@@ -44,6 +48,29 @@ export interface InboxItem {
   closedAt: string | null;
   closedBy: string | null;
   replyDraft?: ReplyDraft;
+  turn?: Turn;
+  turnWhy?: string;
+  needsYou?: boolean;
+  waitingOn?: WaitingOn | null;
+  openAsk?: string;
+}
+
+// an agent's open question to Raj (GET /desk/items `asks`, GET /desk/asks)
+export interface DeskAsk {
+  kind: 'ask';
+  id: string;
+  taskRef: string;
+  itemId: string | null;
+  orchestrator: string;
+  orchestratorName: string;
+  taskTitle: string;
+  taskStatus: TaskStatus;
+  text: string;
+  options: string[];
+  askedAt: string;
+  lastActivityTs: string;
+  now: TaskNow | null;
+  t3Link: string | null;
 }
 
 export interface OrchestratorRef { prefix: string; name: string; capId: string }
@@ -62,6 +89,7 @@ export interface InboxPayload {
   orchestrators: OrchestratorRef[];
   status: InboxStatus;
   names: Record<string, string>;
+  asks?: DeskAsk[];
 }
 
 export interface ReviewLane { lane: string; label?: string; manager: string }
@@ -104,7 +132,12 @@ export interface Task {
   t3Link?: string | null;
   createdAt: string;
   updatedAt: string;
+  ask?: TaskAsk;
+  now?: TaskNow;
 }
+
+export interface TaskAsk { text: string; options?: string[]; askedAt: string; answeredAt: string | null; answer: string | null }
+export interface TaskNow { text: string; at: string }
 
 export interface Feedback {
   _id: string;

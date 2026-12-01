@@ -1,33 +1,32 @@
-import { lazy, Suspense } from 'react';
+import { MotionConfig } from 'motion/react';
+import type { ReactNode } from 'react';
+import { RouterProvider } from 'react-aria-components';
 import { SWRConfig } from 'swr';
-import { Redirect, Route, Router, Switch } from 'wouter';
+import { Router, useLocation, useRouter } from 'wouter';
 import { fetcher } from '../lib/api/fetcher';
+import { T } from '../lib/motion/spec';
 import { Shell } from '../modules/shell/shell';
-import { DeskPage } from '../modules/desk/desk-page';
-import { SkeletonRows } from '../ui/skeleton/skeleton';
+import { ToastHost } from '../modules/shell/toast/toast-host';
+import { Routes } from './routes';
 
-const ConsolePage = lazy(() => import('../modules/console/console-page').then(m => ({ default: m.ConsolePage })));
-const BoardPage = lazy(() => import('../modules/board/board-page').then(m => ({ default: m.BoardPage })));
-const MemoryPage = lazy(() => import('../modules/memory/memory-page').then(m => ({ default: m.MemoryPage })));
+// HeroUI links navigate through wouter instead of a full page load
+function AriaRouter({ children }: { children: ReactNode }) {
+  const [, navigate] = useLocation();
+  const { base } = useRouter();
+  return <RouterProvider navigate={to => navigate(to)} useHref={to => (to.startsWith('/') ? base + to : to)}>{children}</RouterProvider>;
+}
 
 export function App() {
   return (
     <SWRConfig value={{ fetcher, revalidateOnFocus: true, dedupingInterval: 2000 }}>
-      <Router base="/app">
-        <Shell>
-          <Suspense fallback={<SkeletonRows rows={8} />}>
-          <Switch>
-            <Route path="/desk" component={DeskPage} />
-            <Route path="/"><Redirect to={`/desk${location.search}`} replace /></Route>
-            <Route path="/inbox"><Redirect to={`/desk${location.search}`} replace /></Route>
-            <Route path="/orchestrators" component={ConsolePage} />
-            <Route path="/o/:prefix" component={BoardPage} />
-            <Route path="/memory" component={MemoryPage} />
-            <Route><Redirect to="/desk" replace /></Route>
-          </Switch>
-          </Suspense>
-        </Shell>
-      </Router>
+      <MotionConfig reducedMotion="user" transition={T.enter}>
+        <Router base="/app">
+          <AriaRouter>
+            <ToastHost />
+            <Shell><Routes /></Shell>
+          </AriaRouter>
+        </Router>
+      </MotionConfig>
     </SWRConfig>
   );
 }

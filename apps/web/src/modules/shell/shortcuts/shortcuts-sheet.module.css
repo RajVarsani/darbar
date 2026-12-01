@@ -1,7 +1,8 @@
+.container { padding: var(--space-7); }
 .sheet { width: min(760px, calc(100vw - 32px)); padding: var(--space-11); border: 1px solid var(--card-border); border-radius: 40px; corner-shape: squircle; background: var(--card-bg); color: var(--text-primary); box-shadow: var(--shadow-3), inset 0 1px 0 var(--highlight-inner); }
-.sheet::backdrop { background: var(--scrim-fill); backdrop-filter: blur(4px); }
-.title { font: var(--text-card-title); font-size: var(--size-28); letter-spacing: var(--tracking-title); margin-bottom: var(--space-10); }
-.groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--space-10); }
+.header { padding: 0; margin-bottom: var(--space-10); }
+.title { margin: 0; }
+.groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--space-10); padding: 0; margin: 0; overflow: visible; }
 .group { font: var(--text-label); color: var(--text-tertiary); margin: 0 0 var(--space-7); }
 .list { display: grid; gap: var(--space-5); margin: 0; }
 .row { display: grid; grid-template-columns: 92px 1fr; align-items: center; gap: var(--space-5); }

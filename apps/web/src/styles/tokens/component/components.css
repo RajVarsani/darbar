@@ -28,21 +28,23 @@
   --pill-active-fg: var(--surface);
   --pill-fg: var(--text-secondary);
 
-  --button-bg: var(--bg-surface);
-  --button-fg: var(--text-primary);
-  --button-line: var(--line-default);
-  --button-bg-hover: var(--bg-hover);
-  --button-primary-bg: var(--ink);
-  --button-primary-fg: var(--surface);
-  --button-height: 34px;
+  --action-bg: var(--bg-surface);
+  --action-fg: var(--text-primary);
+  --action-line: var(--line-default);
+  --action-bg-hover: var(--bg-hover);
+  --action-primary-bg: var(--ink);
+  --action-primary-fg: var(--surface);
+  --action-height: 34px;
 
-  --input-bg: var(--bg-surface);
-  --input-line: var(--line-default);
-  --input-line-focus: var(--line-strong);
+  --entry-bg: var(--bg-surface);
+  --entry-line: var(--line-default);
+  --entry-line-focus: var(--line-strong);
+  --entry-radius: 16px;
+  --entry-ring: color-mix(in srgb, var(--ink) 5%, transparent);
 
-  --chip-bg: var(--bg-surface);
-  --chip-fg: var(--text-secondary);
-  --chip-line: var(--line-default);
+  --tag-bg: var(--bg-surface);
+  --tag-fg: var(--text-secondary);
+  --tag-line: var(--line-default);
 
   --kbd-bg: var(--bg-sunken);
   --kbd-fg: var(--text-tertiary);
@@ -59,8 +61,12 @@
   --tooltip-bg: color-mix(in srgb, var(--surface) 92%, transparent);
   --tooltip-border: var(--line-default);
 
-  --dot-size: 7px;
-  --dot-gap: 3px;
+  --popover-bg: var(--card-bg);
+  --popover-border: var(--card-border);
+  --popover-radius: 24px;
+  --popover-shadow: var(--shadow-3), inset 0 1px 0 var(--highlight-inner);
+  --option-bg-hover: var(--bg-hover);
+  --option-bg-selected: var(--bg-selected);
 
   --status-backlog: var(--text-faint);
   --status-todo: var(--text-tertiary);

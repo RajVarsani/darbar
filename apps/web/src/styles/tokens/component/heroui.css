@@ -1,0 +1,69 @@
+/* component: HeroUI theme variables read our semantic tokens. Unlayered, so they beat
+   HeroUI's own light/dark blocks; values re-resolve per palette and mode through the semantics.
+   Shared names (--accent, --accent-soft, --surface, --muted, --border, --scrollbar-thumb) already
+   mean the same thing in both systems and come from the palette contract. */
+:root {
+  --background: var(--bg-canvas);
+  --foreground: var(--text-primary);
+  --surface-foreground: var(--text-primary);
+  --surface-secondary: var(--bg-sunken);
+  --surface-secondary-foreground: var(--text-primary);
+  --surface-tertiary: var(--bg-selected);
+  --surface-tertiary-foreground: var(--text-primary);
+  --surface-hover: var(--bg-hover);
+  --overlay: var(--bg-surface);
+  --overlay-foreground: var(--text-primary);
+
+  --default: var(--bg-selected);
+  --default-hover: color-mix(in srgb, var(--ink) 8%, var(--surface));
+  --default-foreground: var(--text-primary);
+  --default-soft: var(--bg-hover);
+  --default-soft-hover: var(--bg-selected);
+  --default-soft-foreground: var(--text-primary);
+
+  --accent-foreground: var(--on-accent);
+  --accent-hover: color-mix(in srgb, var(--accent) 88%, var(--surface));
+  --accent-soft-foreground: var(--text-primary);
+  --accent-soft-hover: var(--bg-selected);
+
+  --success: var(--tone-ok);
+  --success-foreground: var(--on-ok);
+  --success-soft: var(--tone-ok-soft);
+  --success-soft-foreground: var(--tone-ok);
+  --warning: var(--tone-warn);
+  --warning-foreground: var(--on-accent);
+  --warning-soft: var(--tone-warn-soft);
+  --warning-soft-foreground: var(--tone-warn);
+  --danger: var(--tone-bad);
+  --danger-foreground: var(--on-bad);
+  --danger-soft: var(--tone-bad-soft);
+  --danger-soft-foreground: var(--tone-bad);
+
+  --segment: var(--pill-active-bg);
+  --segment-foreground: var(--pill-active-fg);
+  --separator: var(--line-subtle);
+  --focus: var(--focus-ring);
+  --link: var(--text-link);
+  --backdrop: var(--scrim-fill);
+
+  --field-background: var(--entry-bg);
+  --field-foreground: var(--text-primary);
+  --field-placeholder: var(--text-tertiary);
+  --field-border: var(--entry-line);
+  --field-border-hover: var(--line-strong);
+  --field-border-focus: var(--entry-line-focus);
+  --field-hover: var(--entry-bg);
+  --field-focus: var(--entry-bg);
+  --field-border-width: 1px;
+  --field-radius: var(--entry-radius);
+
+  --surface-shadow: var(--shadow-1);
+  --overlay-shadow: var(--shadow-pop), inset 0 1px 0 var(--highlight-inner);
+  --field-shadow: var(--shadow-1), inset 0 1px 0 var(--highlight-inner);
+
+  --radius: var(--radius-2);
+  --border-width: 1px;
+  --disabled-opacity: 0.45;
+  --tooltip-delay: 500ms;
+  --tooltip-close-delay: 0ms;
+}

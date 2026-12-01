@@ -1,0 +1,4 @@
+.pill, .row, .ring { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+.pill { background: var(--pill-active-bg); box-shadow: var(--nav-pill-shadow); }
+.row { background: var(--row-bg-selected); }
+.ring { inset: -1px; z-index: 1; border: 1px solid var(--row-marker-selected); corner-shape: squircle; }

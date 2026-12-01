@@ -40,17 +40,7 @@
   --data-green-soft: var(--chart-green-soft, color-mix(in srgb, var(--p-ok) 35%, var(--surface)));
   --data-pink: var(--chart-pink, var(--p3));
   --data-pink-soft: var(--chart-pink-soft, color-mix(in srgb, var(--p3) 28%, var(--surface)));
-  --dot-off: var(--dot-idle);
 
-  /* hatched fill: thin diagonal stripes over a fading tint */
-  --hatch-blue:
-    repeating-linear-gradient(135deg, var(--data-blue) 0 2px, transparent 2px 9px),
-    linear-gradient(180deg, color-mix(in srgb, var(--data-blue) 28%, transparent), color-mix(in srgb, var(--data-blue) 4%, transparent));
-  --hatch-blue-solid: linear-gradient(160deg, var(--data-blue-2), var(--data-blue) 60%, color-mix(in srgb, var(--data-blue) 80%, var(--ink)));
-  --hatch-green: repeating-linear-gradient(120deg, var(--data-green) 0 2px, color-mix(in srgb, var(--data-green) 45%, transparent) 2px 6px);
-  --hatch-pink: repeating-linear-gradient(120deg, var(--data-pink) 0 2px, color-mix(in srgb, var(--data-pink) 45%, transparent) 2px 6px);
-  --hatch-ink: repeating-linear-gradient(120deg, var(--muted) 0 2px, color-mix(in srgb, var(--muted) 35%, transparent) 2px 6px);
-  --glow-column: linear-gradient(180deg, color-mix(in srgb, var(--data-blue) 0%, transparent), color-mix(in srgb, var(--data-blue) 14%, transparent) 55%, color-mix(in srgb, var(--data-blue) 4%, transparent));
 
   --shadow-1: 0 1px 2px color-mix(in srgb, var(--neutral-shadow) 4%, transparent);
   --shadow-2: 0 1px 2px color-mix(in srgb, var(--neutral-shadow) 4%, transparent), 0 12px 32px -16px color-mix(in srgb, var(--neutral-shadow) 10%, transparent);
@@ -59,9 +49,6 @@
   --shadow-sheet: 0 -16px 40px -20px color-mix(in srgb, var(--neutral-shadow) 14%, transparent);
   --scrim-fill: color-mix(in srgb, var(--neutral-shadow) 30%, transparent);
   --scrollbar-thumb: color-mix(in srgb, var(--muted) 40%, transparent);
-
-  --gradient-photo: var(--grad-a1);
-  --gradient-photo-fg: var(--grad-a1-fg);
 
   --text-body: var(--weight-regular) var(--size-14) / var(--leading-normal) var(--font-sans);
   --text-meta: var(--weight-regular) var(--size-13) / var(--leading-normal) var(--font-sans);
