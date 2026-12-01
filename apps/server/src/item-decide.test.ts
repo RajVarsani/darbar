@@ -3,7 +3,7 @@
 import { afterAll, afterEach, beforeEach, expect, test } from 'bun:test';
 import { config, InboxItems, SlackThreads } from '@darbar/core';
 import type { InboxItemDoc, InboxSlackSource, SlackInboxMessage, SlackThreadDoc } from '@darbar/core';
-import { req, reset, teardown } from './test-harness';
+import { req, reset, teardown, deskReq } from './test-harness';
 import { itemTriagePass } from './inbox-item-triage';
 import { itemKey } from './inbox-items';
 import { __triageTest } from './slack-triage';
@@ -41,7 +41,7 @@ function decide(answer: Answer) {
     const data = JSON.parse(user.split('\n')[1]!);
     if (system.startsWith('You are the one triage')) {
       asked.push(...data.items);
-      return { text: JSON.stringify({ items: data.items.map((i: { id: string }) => ({ id: i.id, owedAsk: null, ...answer })) }), inputTokens: 1, outputTokens: 1 };
+      return { text: JSON.stringify({ items: data.items.map((i: { id: string }) => ({ id: i.id, owedAsk: null, doneWhen: null, raisedBy: 'teammate', doneWhenCheck: 'No done-when given', ...answer })) }), inputTokens: 1, outputTokens: 1 };
     }
     return { text: JSON.stringify(system.includes('join is the default') ? { groups: [] } : { items: [] }), inputTokens: 1, outputTokens: 1 };
   });
@@ -96,7 +96,7 @@ test('a manual Desk Done wins over an AI reopen until someone else writes', asyn
   const messages = [msg(1, ALAN, 'Alan', 'Can you add JPEG support?'), msg(2, RAJ, 'Raj', 'shipped')];
   await InboxItems.insertOne(item([slack(messages)]));
   await SlackThreads.insertOne(thread(messages));
-  expect((await req('PATCH', `/inbox/items/${ID}`, { done: 'true' })).status).toBe(200);
+  expect((await deskReq('PATCH', `/inbox/items/${ID}`, { done: 'true' })).status).toBe(200);
   // Raj's own later message in the thread (via Gabbar) is not a reason to undo his Done
   const raj = await req('POST', '/desk/gabbar', { channel: CH, channelType: 'channel', ts: ts(4), threadTs: root, senderId: RAJ, senderName: 'Raj', text: 'fyi the build is out' });
   expect(raj.status).toBe(200);
@@ -130,7 +130,7 @@ test('DAR-537: while Raj\'s Desk Reopen stands, no AI state change applies (wait
   const messages = [msg(1, ALAN, 'Alan', 'Can you add JPEG support?'), msg(2, RAJ, 'Raj', 'shipped')];
   await InboxItems.insertOne(item([slack(messages)], { state: 'done', closedBy: 'triage', closedAt: new Date() }));
   await SlackThreads.insertOne(thread(messages));
-  expect((await req('PATCH', `/inbox/items/${ID}`, { done: 'false' })).status).toBe(200);
+  expect((await deskReq('PATCH', `/inbox/items/${ID}`, { done: 'false' })).status).toBe(200);
   const signal = () => InboxItems.updateOne({ _id: ID }, { $push: { pendingSignals: { kind: 'linear', text: 'CORE-1 moved', at: new Date(0) } } } as never);
   await signal();
   decide({ action: 'waiting', openAsk: false, reason: 'Waiting on Alan', nextOwner: 'Alan' });
@@ -160,7 +160,7 @@ test('DAR-537: one item per decision call, and a reaction on a fresh message is 
     if (system.startsWith('You are the one triage')) {
       calls.push(data.items.length);
       signals.push(...data.items.flatMap((i: { signals: { kind: string }[] }) => i.signals.map(s => s.kind)));
-      return { text: JSON.stringify({ items: data.items.map((i: { id: string }) => ({ id: i.id, action: 'keep', openAsk: true, owedAsk: null, reason: 'Still owed', nextOwner: 'raj' })) }), inputTokens: 1, outputTokens: 1 };
+      return { text: JSON.stringify({ items: data.items.map((i: { id: string }) => ({ id: i.id, action: 'keep', openAsk: true, owedAsk: null, doneWhen: null, raisedBy: 'teammate', doneWhenCheck: 'No done-when given', reason: 'Still owed', nextOwner: 'raj' })) }), inputTokens: 1, outputTokens: 1 };
     }
     if (system.includes('join is the default')) {
       return { text: JSON.stringify({ groups: [{ messages: [1], action: 'join', itemId: ID, title: null, summary: null, state: 'needs_you', why: 'Alan asks again', project: null, taskRef: null }] }), inputTokens: 1, outputTokens: 1 };

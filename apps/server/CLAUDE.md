@@ -97,6 +97,15 @@ that says nothing is needed unless the ask is newer than it (`openRefusal`);
 a failed, invalid or budget-refused call changes nothing (3 failures drop the signals with a logged decision). Every decision, applied or refused,
 is pushed to the item's `decisions` (last 30) and logged as `audit item-decision {...}`. `decisions` and `pendingSignals` are served on `GET /api/desk/items/:id` only, never in the list. AI closes carry `closedBy: triage`. Task-linked items still
 mirror their task (`syncLinkedItems`), and Raj's Desk Done, Reopen, settle, merge and split stay manual. `scripts/backfill-item-decisions.ts` is the one-time re-decision of rule closes.
+Done-when and delivery context (DAR-540): the decision runs on `ITEM_DECISION_MODEL`, the summary on `ITEM_SUMMARY_MODEL` (both default claude-haiku-5-5; grouping stays on
+`SLACK_INBOX_TRIAGE_MODEL`). Each matter carries `doneWhen` (one sentence in the requester's terms), `doneWhenBy` (`ai`/`raj`) and `raisedBy`. A new matter raises an `event`
+signal so the decision writes them; a merge or move marks `doneWhenStale` so an AI one is rewritten; Raj's own (`PATCH /api/desk/items/:id {doneWhen}` from the Desk page only,
+empty hands it back) is used verbatim and never replaced. The decision view is compact: original ask always, newest 10 messages first (400 chars), linked task status and
+notes tail, each PR's `base` and `inMain` (the PR poll reads `baseRefName`/`mergeCommit` and asks GitHub whether main contains a merge into another base; a PR reaching main
+raises an `event` signal), Linear state and team, channels, summary. The schema orders the reasoning: doneWhen, raisedBy, doneWhenCheck (met/unmet with evidence), then action.
+Only a real Desk click records `closedBy: owner` (and the manual-Done rail): Done, Reopen, Undo and settle need `x-darbar-intent: raj-desk` plus the DAR-504 same-origin checks;
+anything else (scripts, agents, MCP) gets 202 and becomes a signal. Migrations record `migration`, sweeps `system`. Grouping counts Raj's own outgoing asks (a PR or Linear
+link he shares, a request he makes) and never lets a closed matter swallow a later unrelated ask. `scripts/backfill-dar540.ts` holds the one-time passes.
 Rewrite on merge/move (DAR-530): after a merge, split, source move or copy, or removal of a copy, `refreshTouched` (`src/item-refresh.ts`) rewrites the
 touched matters' topic, summary and nextOwner and re-decides them at once (both debounces bypassed, at most 2 model calls per matter within the per-cycle
 cap, out-of-cycle so cycle stats stay; failures keep the old values), one refresh at a time after the request returns. `GET /api/desk/stream` (local only,

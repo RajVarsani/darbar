@@ -27,9 +27,9 @@ const REACTION = /^[a-z0-9_+-]{1,100}(?:::skin-tone-[2-6])?$/;
 const appOrigins = () => [`http://127.0.0.1:${config.port}`, `http://localhost:${config.port}`, `http://[::1]:${config.port}`];
 
 /** Why a request may not send, or null. Every check must hold: a custom header, JSON, our origin, same-origin fetch, and no tunnel. */
-export function guardProblem(c: Context): string | null {
+export function guardProblem(c: Context, intent: 'raj-send' | 'raj-desk' = 'raj-send'): string | null {
   if (c.req.header('x-forwarded-host') !== undefined) return SLACK_SEND_LOCAL;
-  if (c.req.header('x-darbar-intent') !== 'raj-send') return 'Missing intent header';
+  if (c.req.header('x-darbar-intent') !== intent) return 'Missing intent header';
   if (!/^application\/json(?:\s*;|$)/i.test(c.req.header('content-type') ?? '')) return 'JSON only';
   const origin = c.req.header('origin');
   if (!origin || !appOrigins().includes(origin)) return 'Origin not allowed';

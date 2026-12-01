@@ -715,13 +715,16 @@ export type SlackThreadDoc = {
 };
 export const INBOX_ITEM_STATES = ['needs_you', 'needs_routing', 'with_orchestrator', 'waiting', 'done'] as const;
 export type InboxItemState = typeof INBOX_ITEM_STATES[number];
-export type InboxItemClosure = 'owner' | 'merge' | 'orchestrator' | 'noise' | 'triage';
+/** DAR-540: 'owner' only from a real Desk click (intent header, same-origin page); scripts and agents record 'system', migrations 'migration' */
+export type InboxItemClosure = 'owner' | 'merge' | 'orchestrator' | 'noise' | 'triage' | 'system' | 'migration';
 /** DAR-534: an input to the central item decision (a reaction, PRs finished, a Linear move, a new message). Never an action by itself. */
 export type ItemSignal = { kind: 'reaction' | 'prs_finished' | 'linear' | 'message' | 'gabbar' | 'event' | 'reply' | 'recheck' | 'edited' | 'deleted'; text: string; at: Date };
 /** DAR-534: one decision of the central triage, applied or refused by a safety rail, with its reason. */
 export type ItemDecisionLog = {
   at: Date; by: 'decide' | 'triage'; action: string; from: InboxItemState; to: InboxItemState;
   reason: string; nextOwner: string | null; signals: string[]; applied: boolean; refused?: string;
+  /** DAR-540: which part of doneWhen is met or unmet, as the model judged it */
+  doneWhenCheck?: string;
 };
 export type InboxSlackSource = {
   kind: 'slack';
@@ -752,6 +755,10 @@ export type InboxGithubSource = LinkedSource & {
   /** DAR-500: PR title and state from gh, refreshed on the triage cycle. Local Desk only. `state` above is the review verdict. */
   title?: string;
   prState?: 'open' | 'draft' | 'merged' | 'closed';
+  /** DAR-540: the branch it merges into, its merge commit, and whether main contains that commit (null/absent while unknown) */
+  base?: string;
+  mergeOid?: string;
+  inMain?: boolean;
 };
 export type InboxLinearSource = LinkedSource & {
   kind: 'linear'; issueId?: string; identifier: string;
@@ -802,6 +809,14 @@ export type InboxItemDoc = {
   copies?: { key: string; sourceId: string; from: string; at: Date }[];
   /** DAR-536: source keys moved away from this item; mention sync never re-adds them until Raj moves or copies one back */
   suppressedKeys?: string[];
+  /** DAR-540: what finishes this matter, in the requester's terms; written by the decision model unless Raj set it (then used verbatim) */
+  doneWhen?: string;
+  doneWhenBy?: 'ai' | 'raj';
+  doneWhenAt?: Date;
+  /** DAR-540: a merge or source move changed what the matter is; the next decision rewrites an AI doneWhen */
+  doneWhenStale?: boolean;
+  /** DAR-540: who originally raised it, as the decision model inferred from the thread ("customer via Hedy (CS)", "teammate Ada", "you") */
+  raisedBy?: string;
   /** DAR-534: the PR set a "PRs finished" signal was raised for, so it is raised once per set */
   prSignaledFor?: string[];
   /** DAR-534: signals waiting for the central decision, its failed attempts, and the last 30 decisions (the item's activity) */

@@ -6,7 +6,7 @@ export const ITEM_OUTCOMES = ['resolved', 'rejected', 'needs_clarification'] as 
 type Outcome = typeof ITEM_OUTCOMES[number];
 const active = { mergedInto: { $exists: false } } as const;
 
-export function settleItem(id: string, outcome: Outcome, text: string, sourceId?: string) {
+export function settleItem(id: string, outcome: Outcome, text: string, sourceId?: string, byRaj = false) {
   return writeInbox(async () => {
     await finishInboxMoves();
     const item = await InboxItems.findOne({ _id: id, ...active });
@@ -14,6 +14,15 @@ export function settleItem(id: string, outcome: Outcome, text: string, sourceId?
     const source = item.sources.find(link => link.kind === 'slack' && (!sourceId || link.id === sourceId || !!link.absorbedIds?.includes(sourceId)));
     if (text && !source) return { status: 400 as const, error: 'Choose a Slack source for the reply draft' };
     if (outcome === 'needs_clarification' && !text) return { status: 400 as const, error: 'Write the question to ask in Slack' };
+    // DAR-540: not Raj's Desk click: keep the draft, change no state, and let the decision weigh the request
+    if (!byRaj) {
+      if (text && source) {
+        await InboxItems.updateOne({ _id: id, ...active }, { $set: { replyDraft: { sourceId: source.id, outcome, text } } });
+      }
+      const { signalItem } = await import('./item-decide');
+      await signalItem(id, 'event', `A script or agent (not your Desk click) settled it as ${outcome.replace('_', ' ')}`);
+      return { status: 202 as const, id };
+    }
     const closed = outcome !== 'needs_clarification';
     const set: Partial<InboxItemDoc> = {
       state: closed ? 'done' : 'needs_you',

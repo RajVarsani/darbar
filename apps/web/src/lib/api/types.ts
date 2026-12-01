@@ -81,6 +81,10 @@ export interface InboxItem {
   nextOwner?: string | null;
   summaryAt?: string | null; // set when topic/summary/nextOwner were written; then `summary` is the living one
   askSummary?: string;
+  // DAR-540: what finishes the matter; doneWhenBy 'raj' when Raj wrote it (the AI never replaces it)
+  doneWhen?: string | null;
+  doneWhenBy?: 'ai' | 'raj' | null;
+  raisedBy?: string | null;
   // DAR-493: resolve <@U..> and <#C..> in message text
   users?: Record<string, SlackPerson>;
   channels?: Record<string, { name: string }>;

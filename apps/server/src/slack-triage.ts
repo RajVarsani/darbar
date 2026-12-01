@@ -146,14 +146,16 @@ export function reviewPrs(t: Pick<SlackThreadDoc, 'messages' | 'messageCount'>, 
 
 // ---------- model ----------
 export type ModelAnswer = { verdict: SlackInboxVerdict; reason: string; work: boolean; project: string | null; why: string };
-export type ModelRequest = { system: string; user: string; schema: Record<string, unknown>; signal?: AbortSignal; effort?: 'low' };
+export type ModelRequest = { system: string; user: string; schema: Record<string, unknown>; signal?: AbortSignal; effort?: 'low'; /** DAR-540: defaults to SLACK_INBOX_TRIAGE_MODEL */ model?: string };
+/** low effort for Haiku, the model's default otherwise */
+export const effortFor = (model: string) => (model === 'claude-haiku-5-5' ? { effort: 'low' as const } : {});
 export type ModelRunner = (req: ModelRequest) => Promise<{ text: string; inputTokens: number; outputTokens: number; stopReason?: string | null }>;
 
 let client: Anthropic | null = null;
 async function anthropicRun(req: ModelRequest) {
   client ??= new Anthropic({ apiKey: config.anthropicApiKey, maxRetries: 0 });
   const r = await client.messages.create({
-    model: config.slackInboxTriageModel,
+    model: req.model ?? config.slackInboxTriageModel,
     max_tokens: 4000, // output tokens include adaptive thinking: 800 still cut a 170-char answer
     system: [{ type: 'text', text: req.system, cache_control: { type: 'ephemeral' } }], // the project list repeats every call
     messages: [{ role: 'user', content: req.user }],

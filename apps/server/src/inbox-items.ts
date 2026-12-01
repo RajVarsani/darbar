@@ -192,7 +192,7 @@ export async function migrateInboxItems(visibleTickets: () => Promise<LegacyTick
     const state = legacyState === 'needs_reply' ? 'needs_you' : legacyState;
     const closedBy = state !== 'done' ? null
       : taskDone ? 'orchestrator'
-      : Number(t.closedAtTs) >= Number(t.lastTs) || verdict?.source === 'reaction' ? 'owner'
+      : Number(t.closedAtTs) >= Number(t.lastTs) || verdict?.source === 'reaction' ? 'migration'
       : verdict?.source === 'pr_state' ? 'merge' : 'noise';
     const id = itemKey('legacy', t._id);
     const source = slackSource(t, t.messages, t.messages.length === t.messageCount);
@@ -341,13 +341,22 @@ export function taskStateForItem(task: Task): Partial<InboxItemDoc> {
   };
 }
 
-type ItemPatch = { done?: string; project?: string | null; taskRef?: string | null; expectedLastTs?: string; undoToken?: string };
+type ItemPatch = { done?: string; project?: string | null; taskRef?: string | null; expectedLastTs?: string; undoToken?: string; byRaj?: boolean; reason?: string };
 export async function patchInboxItem(id: string, body: ItemPatch) {
   return writeInbox(async () => {
     await finishInboxMoves();
     const doc = await InboxItems.findOne({ _id: id, ...activeItem });
     if (!doc) return missing;
     if (body.expectedLastTs !== undefined && body.expectedLastTs !== doc.lastActivityTs) return conflict;
+    // DAR-540: only Raj's own Desk click records a manual Done/Reopen ('owner'); a script, agent or MCP call becomes a signal for the decision
+    if (!body.byRaj && (body.done !== undefined || body.undoToken !== undefined)) {
+      if (body.done !== undefined && body.done !== 'true' && body.done !== 'false') return { status: 400 as const, error: 'done must be "true" or "false"' };
+      const asked = body.undoToken !== undefined ? 'undo the last change' : body.done === 'true' ? 'close it' : 'reopen it';
+      const { signalItem } = await import('./item-decide');
+      await signalItem(id, 'event', `A script or agent (not your Desk click) asked to ${asked}${body.reason ? ': ' + body.reason.slice(0, 200) : ''}`);
+      console.log('audit desk-state-request ' + JSON.stringify({ id, asked, at: new Date().toISOString() }));
+      return { status: 202 as const, item: { ...await presentOne(doc), queued: true } };
+    }
     const now = new Date();
     const set: Partial<InboxItemDoc> = {};
     let undoToken: string | undefined;
@@ -501,6 +510,21 @@ export async function findInboxItem(id: string) {
 export async function getInboxItem(id: string) {
   const doc = await findInboxItem(id);
   return doc ? presentOne(doc) : null;
+}
+
+/** DAR-540: Raj writes the matter's "done when"; the decision uses it verbatim and never replaces it. Empty hands it back to the model. */
+export function setDoneWhen(id: string, text: string) {
+  return writeInbox(async () => {
+    await finishInboxMoves();
+    const doc = await InboxItems.findOne({ _id: id, ...activeItem });
+    if (!doc) return missing;
+    const updated = await InboxItems.findOneAndUpdate({ _id: id, ...activeItem }, text
+      ? { $set: { doneWhen: text, doneWhenBy: 'raj', doneWhenAt: new Date() }, $unset: { doneWhenStale: '' } }
+      : { $unset: { doneWhen: '', doneWhenBy: '', doneWhenAt: '', doneWhenStale: '' } }, { returnDocument: 'after' });
+    if (!updated) return missing;
+    console.log('audit desk-done-when ' + JSON.stringify({ id, by: text ? 'raj' : 'cleared', at: new Date().toISOString() }));
+    return { status: 200 as const, item: await presentOne(updated) };
+  });
 }
 
 // DAR-483: Raj waits on a named person. The stored state stays; `turn` reads 'them' until that person posts.

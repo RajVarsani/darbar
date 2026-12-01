@@ -125,7 +125,7 @@ test('the triage cycle fills PR state from gh, signals, and the central decision
       if (!system.startsWith('You are the one triage')) return { text: '{"items":[]}', inputTokens: 1, outputTokens: 1 };
       const data = JSON.parse(user.split('\n')[1]!);
       asked.push(...data.items.flatMap((i: { signals: { kind: string }[] }) => i.signals.map(x => x.kind)));
-      return { text: JSON.stringify({ items: data.items.map((i: { id: string }) => ({ id: i.id, action: 'done', openAsk: false, owedAsk: null, reason: 'Both PRs merged; the review is done', nextOwner: 'none' })) }), inputTokens: 1, outputTokens: 1 };
+      return { text: JSON.stringify({ items: data.items.map((i: { id: string }) => ({ id: i.id, action: 'done', openAsk: false, owedAsk: null, doneWhen: null, raisedBy: 'teammate', doneWhenCheck: 'No done-when given', reason: 'Both PRs merged; the review is done', nextOwner: 'none' })) }), inputTokens: 1, outputTokens: 1 };
     });
     const stub = { issueByIdentifier: async () => ({ stateType: 'completed' }) } as unknown as LinearClient;
     setLinearClient(stub);

@@ -23,6 +23,7 @@ import { __directoryTest } from './slack-directory';
 import { __triageTest } from './slack-triage';
 import { __decideTest } from './item-decide';
 import { __refreshTest } from './item-refresh';
+import { __summaryTest } from './item-summaries';
 
 // Minimal structural types: apps/server does not depend on the mongodb package, and this needs four
 // methods off it, so the driver's types are not worth pulling in.
@@ -96,10 +97,22 @@ export async function req<T = AnyDoc>(method: string, path: string, body?: unkno
   return { status: r.status, body: j, error: j.error ?? '' };
 }
 
+/** DAR-540: a request as Raj's own Desk page sends it (intent header, same-origin, loopback origin), the only way to record a manual Done/Reopen */
+export async function deskReq<T = AnyDoc>(method: string, path: string, body?: unknown): Promise<Res<T>> {
+  const r = await api.request(path, {
+    method,
+    headers: { 'content-type': 'application/json', 'x-darbar-intent': 'raj-desk', origin: `http://127.0.0.1:${core.config.port}`, 'sec-fetch-site': 'same-origin' },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  const j = (await r.json()) as T & { error?: string };
+  return { status: r.status, body: j, error: j.error ?? '' };
+}
+
 /** every collection emptied; call it in beforeEach so one test's rows can never explain another's */
 export async function reset() {
   __decideTest.setDebounce(0);
-  await __refreshTest.idle(); // DAR-530: a refresh queued by the previous test finishes before its data goes
+  await __refreshTest.idle();
+  __summaryTest.reset(); // per-item summary failure counts are module state: one test's failures must not skip another's summary // DAR-530: a refresh queued by the previous test finishes before its data goes
   for (const coll of [Projects, Tasks, Feedback, Events, MemoryNodes, MemoryEdges, MemoryEpisodes, InboxItems, SlackThreads, SlackInboxCursors, SlackInboxMeta]) await coll.deleteMany({});
   // SCRATCH is one pid-scoped database SHARED by every test file in this bun run, and teardown()
   // (dropDatabase) from a file that finishes before this one starts drops EVERY index out from
@@ -205,7 +218,7 @@ __directoryTest.setFetch(async () => null);
 
 // DAR-534: a stubbed model for both triage prompts. `grouping` answers the message-grouping call (null: no groups expected),
 // `decide` answers the central item decision per item view. Returns the item views the decision saw.
-export type DecideView = { id: string; state: string; messages: { speaker: string; text: string }[]; signals: { kind: string; text: string }[] };
+export type DecideView = { id: string; state: string; originalAsk: { speaker: string; text: string } | null; recent: { speaker: string; text: string }[]; signals: { kind: string; text: string }[] };
 export type DecideAnswer = { action: string; openAsk: boolean; reason: string; nextOwner: string; owedAsk?: string | null };
 export function stubTriage(grouping: ((data: any) => unknown[]) | null, decide: (view: DecideView) => DecideAnswer) {
   const seen: DecideView[] = [];
@@ -213,7 +226,7 @@ export function stubTriage(grouping: ((data: any) => unknown[]) | null, decide: 
     const data = JSON.parse(user.split('\n')[1]!);
     if (system.startsWith('You are the one triage')) {
       seen.push(...data.items);
-      return { text: JSON.stringify({ items: data.items.map((v: DecideView) => ({ id: v.id, owedAsk: null, ...decide(v) })) }), inputTokens: 1, outputTokens: 1 };
+      return { text: JSON.stringify({ items: data.items.map((v: DecideView) => ({ id: v.id, owedAsk: null, doneWhen: null, raisedBy: 'teammate', doneWhenCheck: 'No done-when given', ...decide(v) })) }), inputTokens: 1, outputTokens: 1 };
     }
     if (system.includes('join is the default')) return { text: JSON.stringify({ groups: grouping ? grouping(data) : [] }), inputTokens: 1, outputTokens: 1 };
     return { text: '{"items":[]}', inputTokens: 1, outputTokens: 1 };

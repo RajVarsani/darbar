@@ -21,8 +21,8 @@ import { configureSlackInbox, inboxMentionNames, listTickets, patchTicket, slack
 import { getPrDetail, PrDetailError } from './pr-detail';
 import { getSlackList, SLACK_KINDS, SlackListError } from './slack-lists';
 import { getLinearDetail, LinearDetailError } from './linear-detail';
-import { slackSend } from './slack-send';
-import { ITEM_ID, clearWaitingOn, findInboxItem, getInboxItem, itemKey, listInboxItems, moveInboxItem, patchInboxItem, removeCopiedSource, setWaitingOn, transferSource } from './inbox-items';
+import { guardProblem, slackSend } from './slack-send';
+import { ITEM_ID, clearWaitingOn, findInboxItem, getInboxItem, itemKey, listInboxItems, moveInboxItem, patchInboxItem, removeCopiedSource, setDoneWhen, setWaitingOn, transferSource } from './inbox-items';
 import { answerNote, askIsOpen, deliverAnswer, listOpenAsks } from './asks';
 import { configureItemHandoff, inboxTaskCopy, sendItemToOrchestrator, syncLinkedItems } from './inbox-handoff';
 import { gabbarThreadItem, recordGabbarItem } from './gabbar-inbox';
@@ -1401,11 +1401,23 @@ desk.patch('/items/:id', async c => {
   if (!ITEM_ID.test(id)) return c.json({ error: 'malformed item id' }, 400);
   const body = await readBody(c);
   if (!body) return c.json({ error: 'body must be a JSON object' }, 400);
-  const errs = typeErrors(body, { done: 'string', project: 'string|null', taskRef: 'string|null', expectedLastTs: 'string', undoToken: 'string' });
+  const errs = typeErrors(body, { done: 'string', project: 'string|null', taskRef: 'string|null', expectedLastTs: 'string', undoToken: 'string', doneWhen: 'string', reason: 'string' });
   if (errs.length) return c.json({ error: errs.join('; ') }, 400);
   const done = str(body.done), project = strOrNull(body.project), taskRef = strOrNull(body.taskRef), undoToken = str(body.undoToken);
+  // DAR-540: Raj's own "done when" for the matter (1 to 300 characters; empty hands it back to the model)
+  const doneWhen = str(body.doneWhen);
+  if (doneWhen !== undefined) {
+    if (doneWhen.trim().length > 300) return c.json({ error: 'doneWhen is at most 300 characters' }, 400);
+    if ([done, project, taskRef, undoToken].some(value => value !== undefined)) return c.json({ error: 'Update doneWhen on its own' }, 400);
+    if (guardProblem(c, 'raj-desk')) return c.json({ error: 'Only your Desk page edits the done-when' }, 403);
+    const result = await setDoneWhen(id, doneWhen.replace(/\s+/g, ' ').trim());
+    if (result.status !== 200) return c.json({ error: result.error }, result.status);
+    return c.json(result.item);
+  }
   if ([done, project, taskRef, undoToken].every(value => value === undefined)) return c.json({ error: 'Nothing to update' }, 400);
-  const result = await patchInboxItem(id, { done, project, taskRef, undoToken, expectedLastTs: str(body.expectedLastTs) });
+  // DAR-540: a manual Done/Reopen/Undo is Raj's only when it comes from his Desk page (intent header, same-origin); anything else is a signal
+  const result = await patchInboxItem(id, { done, project, taskRef, undoToken, expectedLastTs: str(body.expectedLastTs), byRaj: !guardProblem(c, 'raj-desk'), reason: str(body.reason) });
+  if (result.status === 202) return c.json(result.item, 202);
   if (result.status !== 200) return c.json({ error: result.error }, result.status);
   return c.json(result.item);
 });
@@ -1530,7 +1542,8 @@ desk.post('/items/:id/settle', async c => {
   if (errs.length) return c.json({ error: errs.join('; ') }, 400);
   const outcome = ITEM_OUTCOMES.find(value => value === body.outcome);
   if (!outcome) return c.json({ error: 'Expected resolved, rejected or needs_clarification' }, 400);
-  const result = await settleItem(id, outcome, (str(body.text) ?? '').trim().slice(0, 4000), str(body.sourceId));
+  const result = await settleItem(id, outcome, (str(body.text) ?? '').trim().slice(0, 4000), str(body.sourceId), !guardProblem(c, 'raj-desk'));
+  if (result.status === 202) return c.json({ id, queued: true }, 202);
   return result.status === 200 ? c.json({ id }) : c.json({ error: result.error }, result.status);
 });
 const slackChannelId = /^[CDG][A-Z0-9]+$/;
