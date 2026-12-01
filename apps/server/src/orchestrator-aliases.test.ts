@@ -113,5 +113,10 @@ test('Desk and Inbox register identical item handlers and local-only guards', ()
     .map(route => ({ method: route.method, path: route.path.slice(prefix.length), handler: route.handler }));
   const legacy = routes('/inbox');
   expect(legacy.length).toBeGreaterThan(0);
-  expect(routes('/desk')).toEqual(legacy);
+  // DAR-504: the send routes live on /desk/slack only, never on the /inbox alias
+  const desk = routes('/desk');
+  expect(desk.filter(route => route.path.startsWith('/slack/')).map(route => route.method + ' ' + route.path).sort())
+    .toEqual(['ALL /slack/*', 'DELETE /slack/reaction', 'POST /slack/reaction', 'POST /slack/reply']);
+  expect(desk.filter(route => !route.path.startsWith('/slack/'))).toEqual(legacy);
+  expect(legacy.some(route => route.path.startsWith('/slack/'))).toBe(false);
 });

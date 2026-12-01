@@ -30,6 +30,8 @@ export const config = {
   linearPollMs: Number(env.LINEAR_POLL_MS || 120_000),
   // DAR-436: owner's user token for the read-only Slack inbox; absent = inbox off
   slackUserToken: env.SLACK_USER_TOKEN || '',
+  // DAR-504: posting as Raj from the Desk. Off unless DESK_SLACK_SEND=on; off means /api/desk/slack/* answers 404 and nothing is sent
+  deskSlackSend: (env.DESK_SLACK_SEND || 'off').toLowerCase() === 'on',
   slackInboxPollMs: Number(env.SLACK_INBOX_POLL_MS || 60_000),
   slackInboxBackfillDays: Number(env.SLACK_INBOX_BACKFILL_DAYS || 14),
   slackInboxCallsPerMin: Number(env.SLACK_INBOX_CALLS_PER_MIN || 30),

@@ -1,6 +1,6 @@
 import { config, InboxItems } from '@darbar/core';
 import type { InboxItemDoc, InboxSlackSource, SlackInboxMessage } from '@darbar/core';
-import { finishInboxMoves, itemKey, joinSource, releaseWaiting, slackMessageLink, writeInbox } from './inbox-items';
+import { finishInboxMoves, itemKey, joinSource, releaseWaiting, slackMessageLink, syncMentionSources, writeInbox } from './inbox-items';
 
 type Report = {
   channel: string;
@@ -43,6 +43,7 @@ export function recordGabbarItem(report: Report) {
     });
     if (existing) {
       if (attachments.length) await joinSource(existing._id, source);
+      await syncMentionSources(existing._id);
       return { id: existing._id, joined: true };
     }
     // DAR-497: a top-level message can be the root of a thread an item already owns; a DM stream has no thread
@@ -69,6 +70,7 @@ export function recordGabbarItem(report: Report) {
       };
       await InboxItems.updateOne({ _id: id }, { $setOnInsert: doc }, { upsert: true });
     }
+    await syncMentionSources(id);
     return { id, joined: !!previous };
   });
 }

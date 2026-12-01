@@ -78,6 +78,7 @@ export function setLinearClient(c: LinearClient | null) {
 export const MAX_FAILURES = 5;
 const RETRY_BASE_MS = 60_000;
 export const linearEnabled = () => client !== null;
+export const currentLinearClient = () => client;
 
 // ---------- status mapping, by Linear state type ----------
 const byPos = (a: LinearState, b: LinearState) => a.position - b.position;

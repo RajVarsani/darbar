@@ -18,7 +18,9 @@ import { kickT3, setT3Logger, t3LinkFor, validThreadId } from './t3';
 import { ctxGate } from './ctx-gate';
 import { systemStatus } from './system';
 import { configureSlackInbox, inboxMentionNames, listTickets, patchTicket, slackInboxStatus, TICKET_ID } from './slack-inbox';
-import { ITEM_ID, clearWaitingOn, getInboxItem, itemKey, listInboxItems, moveInboxItem, patchInboxItem, setWaitingOn } from './inbox-items';
+import { getPrDetail, PrDetailError } from './pr-detail';
+import { slackSend } from './slack-send';
+import { ITEM_ID, clearWaitingOn, findInboxItem, getInboxItem, itemKey, listInboxItems, moveInboxItem, patchInboxItem, setWaitingOn } from './inbox-items';
 import { answerNote, askIsOpen, deliverAnswer, listOpenAsks } from './asks';
 import { configureItemHandoff, inboxTaskCopy, sendItemToOrchestrator, syncLinkedItems } from './inbox-handoff';
 import { gabbarThreadItem, recordGabbarItem } from './gabbar-inbox';
@@ -1406,6 +1408,20 @@ for (const [kind, route, key] of [['merge', 'merge', 'targetId'], ['split', 'spl
     return c.json({ id: result.id });
   });
 }
+// DAR-508: a PR source's GitHub conversation. Repo and number come from the stored source, never the request.
+desk.get('/items/:id/sources/:sourceId/pr', async c => {
+  const id = c.req.param('id'), sourceId = c.req.param('sourceId');
+  if (!ITEM_ID.test(id) || !ITEM_ID.test(sourceId)) return c.json({ error: 'malformed id' }, 400);
+  const item = await findInboxItem(id);
+  const source = item?.sources.find(x => x.kind === 'github' && (x.id === sourceId || !!x.absorbedIds?.includes(sourceId)));
+  if (!item || !source || source.kind !== 'github') return c.json({ error: 'PR source not found on this item' }, 404);
+  try {
+    return c.json({ itemId: item._id, sourceId: source.id, ...await getPrDetail(source.repo, source.prNumber, c.req.query('refresh') === '1') });
+  } catch (e) {
+    if (e instanceof PrDetailError) return c.json({ error: e.message }, e.status);
+    throw e;
+  }
+});
 desk.get('/items/:id', async c => {
   const id = c.req.param('id');
   if (!ITEM_ID.test(id)) return c.json({ error: 'malformed item id' }, 400);
@@ -1475,6 +1491,8 @@ desk.post('/gabbar', async c => {
   }));
 });
 
+// DAR-504: the only route that posts as Raj; mounted on /desk/slack alone, not on the /inbox alias
+api.route('/desk/slack', slackSend);
 api.route('/desk', desk);
 api.route('/inbox', desk);
 

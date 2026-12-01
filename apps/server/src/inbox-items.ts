@@ -5,7 +5,7 @@ import type { InboxItemDoc, InboxItemSource, InboxSlackSource, SlackInboxMessage
 
 import { reviewPrs, validTriage } from './slack-triage';
 import { itemTurn, waitingReleased } from './desk-turn';
-import { addSource, collapseItemSources, isGabbarReceipt } from './item-sources';
+import { addSource, collapseItemSources, isGabbarReceipt, mentionSources } from './item-sources';
 import { MENTION_CHANNEL, MENTION_USER, resolveDirectory } from './slack-directory';
 import type { DirChannel, DirUser } from './slack-directory';
 
@@ -51,6 +51,34 @@ export function retainInboxMessages(messages: SlackInboxMessage[], through: stri
   const firstUnread = messages.findIndex(m => Number(m.ts) > Number(through ?? 0));
   const read = firstUnread === -1 ? messages.length : firstUnread;
   return messages.slice(Math.min(Math.max(0, messages.length - 30), read));
+}
+
+/** every stored message that belongs to the item's Slack sources, receipts excluded */
+export function itemMessages(doc: Pick<InboxItemDoc, 'sources'>, threads: Map<string, SlackInboxMessage[]>) {
+  const seen = new Map<string, SlackInboxMessage>();
+  for (const s of doc.sources) {
+    if (s.kind !== 'slack') continue;
+    for (const m of [...(s.sourceMessages ?? []), ...(threads.get(s.conversationId) ?? []), ...(s.gabbarMessage ? [s.gabbarMessage] : [])]) {
+      if (!isGabbarReceipt(m) && sourceContains(s, m.ts)) seen.set(`${s.channel}:${m.ts}`, m);
+    }
+  }
+  return [...seen.values()].sort((a, b) => Number(a.ts) - Number(b.ts));
+}
+
+/** DAR-506: the item's sources plus a source for every PR and Linear issue its messages link. Pure. */
+export function withMentionSources(doc: Pick<InboxItemDoc, 'sources'>, threads: Map<string, SlackInboxMessage[]>) {
+  let sources = doc.sources;
+  for (const link of mentionSources(itemMessages(doc, threads).map(m => m.text))) sources = addSource(sources, link).sources;
+  return { sources, added: sources.length - doc.sources.length };
+}
+
+/** Call inside writeInbox after messages join an item. Never touches Slack or GitHub. */
+export async function syncMentionSources(id: string) {
+  const doc = await InboxItems.findOne({ _id: id });
+  if (!doc) return 0;
+  const { sources, added } = withMentionSources(doc, await conversations([doc]));
+  if (added) await InboxItems.updateOne({ _id: id }, { $set: { sources } });
+  return added;
 }
 
 type SourceUpdate = { set?: Partial<InboxItemDoc>; unset?: Record<string, ''>; max?: { lastActivityTs: string } };

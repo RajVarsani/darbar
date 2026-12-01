@@ -740,14 +740,16 @@ export type InboxSlackSource = {
 type LinkedSource = { id: string; permalink: string; label: string; absorbedIds?: string[] };
 // DAR-493: one source per PR / Linear issue. The headline fields describe the latest event; earlier ones sit in reviews / updates.
 export type InboxGithubSource = LinkedSource & {
-  kind: 'github'; repo: string; prNumber: number; reviewId: string; author: string; state: string;
+  kind: 'github'; repo: string; prNumber: number; reviewId?: string; author?: string; state?: string; // review fields are absent on a PR only linked in a thread (DAR-506)
   reviews?: { reviewId: string; author: string; state: string; permalink: string }[];
   /** DAR-500: PR title and state from gh, refreshed on the triage cycle. Local Desk only. `state` above is the review verdict. */
   title?: string;
   prState?: 'open' | 'draft' | 'merged' | 'closed';
 };
 export type InboxLinearSource = LinkedSource & {
-  kind: 'linear'; issueId: string; identifier: string; event: 'status' | 'mention'; detail: string;
+  kind: 'linear'; issueId?: string; identifier: string; event: 'status' | 'mention'; detail: string;
+  /** DAR-506: Linear workflow state type (started, completed, canceled, ...), refreshed on the triage cycle */
+  stateType?: string;
   updates?: { event: 'status' | 'mention'; detail: string; permalink: string }[];
 };
 export type InboxItemSource = InboxSlackSource | InboxGithubSource | InboxLinearSource
@@ -773,7 +775,12 @@ export type ItemWaitingOn = { who: string; userId: string | null; since: Date; s
 
 export type InboxItemDoc = {
   _id: string;
+  /** DAR-503: a short noun phrase (at most 60 characters). `why` carries the triage reasoning. */
   title: string;
+  /** a model-written short title is stored; items without it are titled by the next triage cycle */
+  titled?: boolean;
+  /** DAR-506: the PR keys this item was auto-closed for; a reopen sticks until the set changes */
+  autoClosedFor?: string[];
   summary: string;
   state: InboxItemState;
   why: string;

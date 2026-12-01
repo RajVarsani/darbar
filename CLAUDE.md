@@ -49,8 +49,14 @@ The server reads `apps/server/web/*.html` from disk per request: edits there are
   Tasks carry a neutral summary and item ID. Orchestrators read the source evidence
   and attributed notes through the local Desk API. Task transitions respect owner
   closure and clarification.
-- **Raj sends Slack replies.** The Desk panel saves drafts, copies the text, and
-  opens the Slack thread. Raj pastes and sends in Slack.
+- **Only Raj sends Slack replies and reactions, from the Desk or Slack itself.** The Desk
+  panel can post as Raj through `POST /api/desk/slack/reply` and `/reaction` (his user token,
+  an explicit click, `apps/server/src/slack-send.ts`). Nothing else ever sends as him or
+  reacts: not MCP, Gabbar, an orchestrator, triage or a saved draft. The routes refuse
+  `x-forwarded-host`, wait for `x-darbar-intent: raj-send`, JSON, an Origin equal to the
+  loopback app origin and `Sec-Fetch-Site: same-origin`, take channel and thread only from the
+  item's stored source, and log one audit line per send without the text. Gabbar stays
+  intake-only.
 - **Nothing binds beyond loopback.** Outside traffic comes through the tunnel -> proxy,
   and the proxy's per-route `public` regex list defines the exposed surface
   (boards `/p/`, board API `/api/p/`, files `/files/` by default). The public/local

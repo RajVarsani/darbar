@@ -49,6 +49,8 @@ export interface LinearClient {
   createChildLabel(input: { parentId: string; name: string; teamId?: string | null }): Promise<{ id: string }>;
   /** null when the issue does not exist (never created, deleted, or not visible to the key) */
   getIssue(id: string): Promise<LinearIssue | null>;
+  /** DAR-506: by identifier such as CORE-477; null when missing or not visible. Optional so older stubs still fit. */
+  issueByIdentifier?(identifier: string): Promise<LinearIssue | null>;
   createIssue(input: IssueCreateInput): Promise<LinearIssue>;
   updateIssue(id: string, input: IssueUpdateInput): Promise<LinearIssue>;
   mentionsSince?(labelId: string, since: string, through: string): Promise<LinearMention[]>;
@@ -130,6 +132,14 @@ export function graphqlLinearClient(
         'mutation($i:IssueLabelCreateInput!){ issueLabelCreate(input:$i){ success issueLabel{ id } } }',
         { i: { parentId, name, ...(teamId ? { teamId } : {}) } });
       return d.issueLabelCreate.issueLabel;
+    },
+    async issueByIdentifier(identifier) {
+      const m = /^([A-Z][A-Z0-9]*)-(\d{1,9})$/.exec(identifier);
+      if (!m) return null;
+      const d = await gql<{ issues: { nodes: RawIssue[] } }>(
+        `query($k:String!,$n:Float!){ issues(filter:{team:{key:{eq:$k}}, number:{eq:$n}}){ nodes{ ${ISSUE_FIELDS} } } }`, { k: m[1]!, n: Number(m[2]) });
+      const n = d.issues.nodes[0];
+      return n ? toIssue(n) : null;
     },
     async getIssue(id) {
       // a filter rather than issue(id:), which answers a missing id with an error we would have to
