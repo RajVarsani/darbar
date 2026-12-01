@@ -28,6 +28,8 @@
 .list li::marker { color: var(--text-secondary); }
 .emoji { font-size: 1.1em; line-height: 1; vertical-align: -0.1em; font-family: 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif; }
 .custom { color: var(--text-tertiary); font-size: var(--size-12); }
+.customImg { display: inline-block; width: 1.3em; height: 1.3em; vertical-align: -0.3em; object-fit: contain; }
+.reaction .customImg { width: 14px; height: 14px; vertical-align: middle; }
 .reactions { display: flex; flex-wrap: wrap; gap: var(--space-2); padding-top: 3px; }
 .reaction { display: inline-grid; grid-auto-flow: column; align-items: center; gap: 3px; height: 20px; padding: 0 6px; border: 1px solid var(--thread-reaction-line); border-radius: 10px; background: var(--thread-reaction-bg); font-size: var(--size-11); color: var(--text-secondary); }
 .reaction[data-self] { border-color: var(--thread-reaction-self-line); background: var(--thread-reaction-self-bg); color: var(--thread-mention); }

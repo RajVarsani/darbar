@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import useSWR from 'swr';
 import { fetcher } from './fetcher';
 
@@ -33,5 +34,6 @@ function shape(w: Wire): SlackDirectory {
 
 export function useSlackDirectory() {
   const { data, error } = useSWR<Wire>(DIRECTORY_PATH, fetcher, { revalidateOnFocus: false, shouldRetryOnError: false, dedupingInterval: 15 * 60_000 });
-  return { directory: data && !error ? shape(data) : null, live: !!data && !error };
+  const directory = useMemo(() => (data && !error ? shape(data) : null), [data, error]);
+  return { directory, live: !!directory };
 }

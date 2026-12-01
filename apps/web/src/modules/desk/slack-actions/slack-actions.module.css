@@ -10,11 +10,8 @@
 .send :global(button) { color: var(--text-faint); background: transparent; border-color: transparent; }
 .send[data-ready] :global(button) { color: var(--action-primary-fg); background: var(--send-ready); border-color: var(--send-ready); }
 .error { font: var(--text-label); color: var(--tone-bad); }
-.picker { padding: var(--space-3); }
-.pickerGrid { display: grid; grid-template-columns: repeat(6, 32px); gap: 2px; outline: none; }
-.pickerGrid :global(button) { border-color: transparent; background: transparent; }
-.pickerGrid :global(button:hover) { background: var(--bg-hover); }
-.pickEmoji { font-size: 16px; line-height: 1; font-family: 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif; }
+.picker { padding: 0; overflow: hidden; }
+.pickerDialog { outline: none; }
 @media (max-width: 760px) {
   .composer { padding-inline: var(--space-6); }
 }

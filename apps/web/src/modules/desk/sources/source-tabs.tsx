@@ -14,6 +14,7 @@ import type { Directory } from './mrkdwn';
 import { PrView } from './pr/pr-view';
 import { SlackThread } from './slack-thread';
 import { slackActionsOn } from '../../../lib/api/slack-actions';
+import { useSlackDirectory } from '../../../lib/api/slack-directory';
 import { LiveThread } from '../slack-actions/live-thread';
 import { activeGroup, toneOf, type SourceGroup } from './source-groups';
 import styles from './tabs.module.css';
@@ -35,11 +36,14 @@ const APP: Record<SourceGroup['kind'], string> = { slack: 'Slack', github: 'GitH
 export function SourceTabs({ item, groups, names, rajNames, picked, onPick }: Props) {
   const selected = activeGroup(groups, picked)?.key ?? null;
   const panel = useRef<HTMLDivElement>(null);
+  const { directory } = useSlackDirectory();
+  const customEmoji = directory?.emoji;
   const dir = useMemo<Directory>(() => {
     const self = new Set(Object.entries(names).filter(([, n]) => rajNames.has(n)).map(([id]) => id));
     for (const [id, u] of Object.entries(item.users ?? {})) if (rajNames.has(u.name)) self.add(id);
-    return { users: item.users ?? {}, channels: item.channels ?? {}, names, self };
-  }, [item.users, item.channels, names, rajNames]);
+    const emoji = Object.fromEntries((customEmoji ?? []).map(e => [e.name, { url: e.url, aliasOf: e.aliasOf ?? null }]));
+    return { users: item.users ?? {}, channels: item.channels ?? {}, names, self, emoji };
+  }, [item.users, item.channels, names, rajNames, customEmoji]);
 
   // a thread opens at its latest message; the selected tab scrolls into the strip
   useEffect(() => { const el = panel.current; if (el) el.scrollTop = el.scrollHeight; }, [selected, item.messages.length]);

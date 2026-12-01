@@ -6,8 +6,7 @@ import { slackSeconds, stamp } from '../../../lib/format/time';
 import { Pressable } from '../../../ui/pressable/pressable';
 import { HoverTip } from '../../../ui/tooltip/tip';
 import { ReactionPicker } from '../slack-actions/reaction-picker';
-import { emoji } from './emoji';
-import { Mrkdwn, type Directory } from './mrkdwn';
+import { EmojiMark, Mrkdwn, type Directory } from './mrkdwn';
 import type { SourceGroup } from './source-groups';
 import styles from './slack.module.css';
 
@@ -42,10 +41,9 @@ function Reactions({ m, reactions, dir, onReact }: { m: ItemMessage; reactions: 
       {reactions.map(r => {
         const who = r.users.map(u => own(dir.users, u)?.name ?? ownText(dir.names, u) ?? u);
         const mine = r.users.some(u => dir.self.has(u));
-        const glyph = emoji(r.name);
         const body = (
           <>
-            {glyph ? <span className={styles.emoji} aria-hidden="true">{glyph}</span> : <span className={styles.custom}>:{r.name}:</span>}
+            <EmojiMark name={r.name} dir={dir} />
             <span className={styles.reactionCount}>{r.count ?? r.users.length}</span>
           </>
         );
