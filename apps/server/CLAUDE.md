@@ -97,6 +97,12 @@ that says nothing is needed unless the ask is newer than it (`openRefusal`);
 a failed, invalid or budget-refused call changes nothing (3 failures drop the signals with a logged decision). Every decision, applied or refused,
 is pushed to the item's `decisions` (last 30) and logged as `audit item-decision {...}`. `decisions` and `pendingSignals` are served on `GET /api/desk/items/:id` only, never in the list. AI closes carry `closedBy: triage`. Task-linked items still
 mirror their task (`syncLinkedItems`), and Raj's Desk Done, Reopen, settle, merge and split stay manual. `scripts/backfill-item-decisions.ts` is the one-time re-decision of rule closes.
+Slack edits and deletes (DAR-538): `src/slack-edits.ts` `applySlackEdit` rewrites an edited message's text (marked `edited`) or removes a deleted one from the
+thread cache and from every item holding it (thread sources, `messageTs`, `sourceMessages`, Gabbar `gabbarMessage`/`intakeTs`; a source a delete empties goes unless
+it is the item's last), clears `aiBasis` so the summary is rewritten, and raises an `edited`/`deleted` signal. Inputs: `POST /api/desk/gabbar/edit`
+`{channel, channelType?, ts, threadTs?, deleted: "true"|"false", text?}` (local only, string-typed) from Gabbar, and `refreshThread` in the sync, which
+compares texts it reads and re-reads a thread whose parent `reply_count` dropped below the stored count. One `audit slack-edit` line per change. Never calls Slack.
+`scripts/cleanup-deleted-slack-message.ts` removes stored messages Slack confirms are gone (dry run first).
 Tunnel health (DAR-522): `tunnel()` in `src/system.ts` marks the tunnel down only after two failed probes in a row (the first keeps it up as "<error> (re-checking)" and is re-probed after 10 seconds); a missing ZROK_NAME or board is down at once.
 Slack lists (DAR-519): `GET /api/desk/slack-directory` (all) and `/slack-directory/{users,usergroups,channels,emoji}` return the composer's autocomplete lists
 (`src/slack-lists.ts`, Raj's user token, cached 15 minutes in memory and `slack_inbox_meta`, stale copy served while one background refresh runs). Local only.

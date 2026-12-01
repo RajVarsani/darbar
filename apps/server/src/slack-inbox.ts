@@ -8,6 +8,7 @@ import { configureForward, forwardStats, forwardWarnings, pickProject, routeCtx 
 import { workItemEvidence } from './slack-work-item';
 import { itemTriagePass } from './inbox-item-triage';
 import { finishInboxMoves, migrateInboxItems, retainInboxMessages } from './inbox-items';
+import { applySlackEdit } from './slack-edits';
 
 // ---------- pure derived state (unit-tested) ----------
 const tsNum = (ts: string | null | undefined) => (ts ? Number(ts) : 0);
@@ -177,11 +178,12 @@ const mentionsOwner = (text: string) => !!ownerId && text.includes(`<@${ownerId}
 const reactionsOf = (m: SlackJson): SlackInboxReaction[] =>
   (Array.isArray(m.reactions) ? m.reactions : []).filter((r: SlackJson) => r?.name).map((r: SlackJson) => ({ name: String(r.name), users: (Array.isArray(r.users) ? r.users : []).map(String) }));
 
+const textOf = (m: SlackJson) => String(m.text ?? '').trim() ||
+  (m.files ?? []).map((f: SlackJson) => `[file: ${f.name ?? f.title ?? 'attachment'}]`).join(' ') || (m.attachments?.[0]?.fallback ?? '');
 async function shape(m: SlackJson): Promise<SlackInboxMessage> {
   const u: string | null = m.user ?? null;
   const userName = u ? await resolveName(u) : m.bot_profile?.name || m.username || 'bot';
-  const files = (m.files ?? []).map((f: SlackJson) => `[file: ${f.name ?? f.title ?? 'attachment'}]`).join(' ');
-  const text = String(m.text ?? '').trim() || files || (m.attachments?.[0]?.fallback ?? '');
+  const text = textOf(m);
   const reactions = reactionsOf(m);
   const bot = !!m.bot_id || m.subtype === 'bot_message';
   return { ts: String(m.ts), user: u, userName, text, via: owned(u), ...(reactions.length ? { reactions } : {}), ...(bot ? { bot } : {}) };
@@ -294,6 +296,30 @@ function channelReason(conv: Conv, msgs: SlackJson[]): SlackInboxReason | null {
 const GONE = /thread_not_found|message_not_found|channel_not_found|not_in_channel|is_archived|access_denied|missing_scope/;
 const goneIds = new Set<string>();
 
+/**
+ * DAR-538: edits and deletes the refresh can see. A stored message whose text changed is an edit. When the parent's reply count says the
+ * thread is shorter than stored, the whole thread is re-read once and every stored message Slack no longer has is a delete. Both go through
+ * applySlackEdit, so items holding the thread change too. Returns whether anything changed.
+ */
+async function reconcileEdits(conv: Conv, threadTs: string, existing: SlackThreadDoc, got: SlackJson[]) {
+  const stored = new Map(existing.messages.map(m => [m.ts, m]));
+  let changed = false;
+  for (const m of got.filter(keep)) {
+    const was = stored.get(String(m.ts));
+    const text = textOf(m);
+    if (was && text && was.text !== text) changed = (await applySlackEdit({ channel: conv.id, ts: String(m.ts), threadTs, deleted: false, text })).threads > 0 || changed;
+  }
+  const parent = got.find(m => String(m.ts) === threadTs);
+  if (parent?.reply_count === undefined || Number(parent.reply_count) + 1 >= existing.messageCount) return changed;
+  const all = await fetchReplies(conv.id, threadTs, null);
+  if (!all.complete) return changed;
+  const present = new Set(all.msgs.filter(keep).map(m => String(m.ts)));
+  for (const m of existing.messages) {
+    if (!present.has(m.ts)) changed = (await applySlackEdit({ channel: conv.id, ts: m.ts, threadTs, deleted: true })).threads > 0 || changed;
+  }
+  return changed;
+}
+
 async function refreshThread(conv: Conv, threadTs: string, existing: SlackThreadDoc | null, forced?: SlackInboxReason, fallback?: SlackInboxReason) {
   const id = `${conv.id}:${threadTs}`;
   if (refreshedThisCycle.has(id) || goneIds.has(id)) return;
@@ -315,6 +341,7 @@ async function refreshThread(conv: Conv, threadTs: string, existing: SlackThread
       { count: (dm?.messageCount ?? 0) + merged.size - (dm?.messages.length ?? 0) });
     return;
   }
+  if (existing && await reconcileEdits(conv, threadTs, existing, got.msgs)) existing = await SlackThreads.findOne({ _id: id });
   const checkedAt = got.complete ? new Date() : new Date(0); // unfinished: first in the next rotation
   const parent = got.msgs.find((m) => String(m.ts) === threadTs && keep(m)) ?? null;
   const after = tsNum(existing?.lastTs);

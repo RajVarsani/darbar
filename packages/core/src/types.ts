@@ -635,7 +635,7 @@ export type SlackInboxVia = 'raj' | 'gabbar' | null;
 export type SlackInboxState = 'needs_reply' | 'waiting' | 'done';
 export type SlackInboxReaction = { name: string; users: string[] };
 // bot: posted by a bot/app (bot_id or bot_message); older rows lack it and a null user means the same
-export type SlackInboxMessage = { ts: string; user: string | null; userName: string; text: string; via: SlackInboxVia; reactions?: SlackInboxReaction[]; bot?: boolean; sourceThreadTs?: string; attachments?: string[] };
+export type SlackInboxMessage = { ts: string; user: string | null; userName: string; text: string; via: SlackInboxVia; reactions?: SlackInboxReaction[]; bot?: boolean; sourceThreadTs?: string; attachments?: string[]; /** DAR-538: edited in Slack after it was stored */ edited?: boolean };
 // DAR-439: whether anything is actually owed, computed for one lastTs (forTs)
 export type SlackInboxVerdict = 'needs_reply' | 'waiting' | 'no_action';
 export type SlackInboxTriageSource = 'pr_state' | 'reaction' | 'bot' | 'model' | 'rule';
@@ -717,7 +717,7 @@ export const INBOX_ITEM_STATES = ['needs_you', 'needs_routing', 'with_orchestrat
 export type InboxItemState = typeof INBOX_ITEM_STATES[number];
 export type InboxItemClosure = 'owner' | 'merge' | 'orchestrator' | 'noise' | 'triage';
 /** DAR-534: an input to the central item decision (a reaction, PRs finished, a Linear move, a new message). Never an action by itself. */
-export type ItemSignal = { kind: 'reaction' | 'prs_finished' | 'linear' | 'message' | 'gabbar' | 'event' | 'reply' | 'recheck'; text: string; at: Date };
+export type ItemSignal = { kind: 'reaction' | 'prs_finished' | 'linear' | 'message' | 'gabbar' | 'event' | 'reply' | 'recheck' | 'edited' | 'deleted'; text: string; at: Date };
 /** DAR-534: one decision of the central triage, applied or refused by a safety rail, with its reason. */
 export type ItemDecisionLog = {
   at: Date; by: 'decide' | 'triage'; action: string; from: InboxItemState; to: InboxItemState;
