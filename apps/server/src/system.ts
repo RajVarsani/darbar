@@ -44,22 +44,35 @@ async function launchd(name: string): Promise<Service> {
   });
 }
 
-// the public board answers only through the tunnel; one slow zrok probe must not be repeated per poll
-let tunnelCache: { at: number; svc: Service } | null = null;
+// The public board answers only through the tunnel; one slow zrok probe must not be repeated per poll.
+// DAR-522: one failed probe (a zrok edge hiccup) is not an outage. The first failure keeps the tunnel up with the error as detail
+// and is re-probed after ~10s; only a second failure in a row marks it down, with that last error as the detail.
+let tunnelCache: { at: number; ttl: number; svc: Service } | null = null;
+let tunnelFails = 0;
+type Probe = { ok: true; detail: string } | { ok: false; detail: string; hiccup: boolean };
+async function probeTunnel(): Promise<Probe> {
+  // a missing setting or board is not a network hiccup: down at once, nothing to re-probe
+  if (!config.zrokName) return { ok: false, detail: 'ZROK_NAME not set', hiccup: false };
+  try {
+    return await withTimeout((async (): Promise<Probe> => {
+      // the proxy exposes only /p/, /api/p/ and /files/ publicly, so the root 403s: probe a real board, as watchdog.sh does
+      const board = await Projects.findOne({ archivedAt: null }, { projection: { capId: 1 } });
+      if (!board) return { ok: false, detail: 'no board to probe', hiccup: false };
+      const r = await fetch(`https://${config.zrokName}.shares.zrok.io/p/${board.capId}`, { headers: { skip_zrok_interstitial: 'true' }, signal: AbortSignal.timeout(7500) });
+      return r.ok ? { ok: true, detail: 'public url answers' } : { ok: false, detail: `public url answered ${r.status}`, hiccup: true };
+    })(), 8000);
+  } catch (e) { return { ok: false, detail: String((e as Error)?.message || e), hiccup: true }; }
+}
 async function tunnel(): Promise<Service> {
-  if (tunnelCache && Date.now() - tunnelCache.at < 60_000) return tunnelCache.svc;
-  const svc = await check('tunnel', 8000, async () => {
-    if (!config.zrokName) throw new Error('ZROK_NAME not set');
-    // the proxy exposes only /p/, /api/p/ and /files/ publicly, so the root 403s: probe a real board, as watchdog.sh does
-    const board = await Projects.findOne({ archivedAt: null }, { projection: { capId: 1 } });
-    if (!board) throw new Error('no board to probe');
-    const r = await fetch(`https://${config.zrokName}.shares.zrok.io/p/${board.capId}`, { headers: { skip_zrok_interstitial: 'true' }, signal: AbortSignal.timeout(7500) });
-    if (!r.ok) throw new Error(`public url answered ${r.status}`);
-    return 'public url answers';
-  });
-  tunnelCache = { at: Date.now(), svc };
+  if (tunnelCache && Date.now() - tunnelCache.at < tunnelCache.ttl) return tunnelCache.svc;
+  const probe = await probeTunnel();
+  tunnelFails = probe.ok || !probe.hiccup ? 0 : tunnelFails + 1;
+  const pending = !probe.ok && probe.hiccup && tunnelFails < 2;
+  const svc: Service = { name: 'tunnel', ok: probe.ok || pending, detail: pending ? `${probe.detail} (re-checking)` : probe.detail };
+  tunnelCache = { at: Date.now(), ttl: pending ? 10_000 : 60_000, svc };
   return svc;
 }
+export const __systemTest = { reset() { tunnelCache = null; tunnelFails = 0; } };
 
 const proxy = () => check('proxy', 2000, async () => {
   const r = await fetch(`http://127.0.0.1:${config.proxyPort}/`, { signal: AbortSignal.timeout(1800) });

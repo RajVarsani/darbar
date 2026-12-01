@@ -193,7 +193,10 @@ test('only the Desk route sends: not on the inbox alias, and no MCP or Gabbar co
 });
 
 test('switched off by default: the routes answer 404 before any check and nothing is sent', async () => {
-  expect(saved.deskSlackSend).toBe(false);
+  // the default, read in a clean process (the live .env may turn the flag on)
+  const probe = Bun.spawnSync(['bun', '-e', `import { config } from ${JSON.stringify(new URL('../../../packages/core/src/config.ts', import.meta.url).pathname)}; console.log(config.deskSlackSend)`],
+    { cwd: (await import('node:os')).tmpdir(), env: { PATH: process.env.PATH ?? '' } });
+  expect(probe.stdout.toString().trim()).toBe('false');
   config.deskSlackSend = false;
   expect((await send('/desk/slack/reply', reply())).status).toBe(404);
   expect((await send('/desk/slack/reaction', { itemId: ITEM, sourceKey: KEY, ts: ts(1), name: 'eyes' })).status).toBe(404);

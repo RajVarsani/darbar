@@ -25,20 +25,22 @@ export function headline(i: InboxItem, names: Record<string, string>) {
 }
 
 // the triage line under the headline, when it says something the headline does not
+// a done or archived item: its living summary and next owner froze when it closed, so neither is shown
+const closed = (i: InboxItem) => i.state === 'done' || viewOf(i) === 'done';
+
 export function whyLine(i: InboxItem, names: Record<string, string>) {
-  // with a DAR-521 topic, `summary` is the living one-line status; before it, the triage line
-  const living = typeof i.topic === 'string' && i.topic.trim() && typeof i.summary === 'string' ? i.summary.trim() : '';
+  // DAR-521: once summaryAt is set, `summary` is the living one-line status; before that, and once closed, the ask/closing line
+  const living = !closed(i) && i.summaryAt && typeof i.summary === 'string' ? slackText(i.summary, names).trim() : '';
   const why = living || askLine(i, names);
   return why !== headline(i, names) ? why : '';
 }
 
-// DAR-521 nextOwner in words: "Waiting on you", "Waiting on Linus"; null when the server has not said
+// DAR-521 nextOwner in the pane header: 'raj' -> you, a first name, 'agent'; 'none' says nothing
 export function ownerLine(i: InboxItem): string | null {
   const o = typeof i.nextOwner === 'string' ? i.nextOwner.trim() : '';
-  if (!o) return null;
+  if (!o || o === 'none' || closed(i)) return null;
   if (o === 'raj') return 'Waiting on you';
-  if (o === 'agent') return 'Waiting on the orchestrator';
-  if (o === 'none') return 'Nothing owed';
+  if (o === 'agent') return 'With the agent';
   return `Waiting on ${o}`;
 }
 
@@ -57,7 +59,7 @@ export function viewOf(i: InboxItem): DeskView {
 }
 
 const text = (i: InboxItem, names: Record<string, string>) =>
-  [askLine(i, names), i.title, i.summary, i.project, i.taskRef, i.waitingOn?.who, ...i.sources.map(s => s.label), ...i.messages.flatMap(m => [m.userName, m.text])]
+  [askLine(i, names), i.topic, i.title, i.summary, i.project, i.taskRef, i.waitingOn?.who, ...i.sources.map(s => s.label), ...i.messages.flatMap(m => [m.userName, m.text])]
     .join('\n').toLowerCase();
 
 export type DeskColumns = Record<BoardView, Row[]>;

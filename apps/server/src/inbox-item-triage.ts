@@ -3,6 +3,7 @@ import type { InboxItemDoc, InboxItemState, InboxItemTriagePlan, InboxSlackSourc
 import { finishInboxMoves, itemKey, joinSource, releaseWaiting, retainInboxMessages, slackSource, syncMentionSources, writeInbox } from './inbox-items';
 import { isGabbarReceipt } from './item-sources';
 import { cleanTitle, titleOpenItems } from './item-titles';
+import { closeOwnerSweep, summarizeOpenItems } from './item-summaries';
 import { closeFinishedItems, refreshLinearSources } from './item-autoclose';
 import {
   handedOff, MODEL_ATTEMPTS, ownerClosed, prLinks, prReason, prState, reviewPrs, roleOf, schedule,
@@ -324,6 +325,7 @@ async function settleReviews(prs: [string, PrState | 'UNKNOWN'][], budget: Param
 }
 
 const PR_REFRESH_KEYS = 40;
+const SUMMARY_PER_CYCLE = 12; // three model calls: triage keeps the rest of the budget
 /**
  * DAR-500: keep title and state on GitHub sources current. Runs at the end of each triage cycle on what is
  * left of the shared gh budget; merged PRs with a title are final, the rest ride prMeta's 10 minute cache.
@@ -449,9 +451,11 @@ export async function itemTriagePass(owner: string, since: string) {
     await refreshPrSources(budget);
     await refreshLinearSources();
     await closeFinishedItems();
+    await closeOwnerSweep({ write: true });
   } catch { /* the next cycle retries */ }
   if (config.anthropicApiKey && budget.model > 0 && hasModelTime()) {
     try { await titleOpenItems(countedModel, { write: true }); } catch { /* the next cycle retries */ }
+    try { await summarizeOpenItems(countedModel, { write: true, limit: SUMMARY_PER_CYCLE }); } catch { /* the next cycle retries */ }
   }
   triageStats.untriaged = untriaged;
   triageStats.triaged = docs.length - untriaged;

@@ -6,7 +6,7 @@ import { startLinearSync } from './linear-sync';
 import { startT3Outbox } from './t3';
 import { prepareSlackInbox, startSlackInbox } from './slack-inbox';
 import { inboxPage } from './inbox-items';
-import { webAppAsset, webAppShell } from './web-app';
+import { registerWebAppRootFiles, webAppAsset, webAppShell } from './web-app';
 import { backfillMemoryTrust } from './memory-trust';
 import { initDb, config, db, Projects } from '@darbar/core';
 
@@ -86,6 +86,7 @@ app.get('/', async (c) => (isLocal(c) ? c.redirect('/app/desk') : c.html(await B
 // DAR-436: the private Slack inbox page; 403 for anything the proxy marked as public
 app.get('/inbox', (c) => (isLocal(c) ? c.redirect('/app/desk') : inboxPage(c)));
 app.get('/app/assets/:name', webAppAsset);
+registerWebAppRootFiles(app);
 app.get('/app', webAppShell);
 app.get('/app/*', webAppShell);
 

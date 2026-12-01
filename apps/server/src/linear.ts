@@ -51,6 +51,9 @@ export interface LinearClient {
   getIssue(id: string): Promise<LinearIssue | null>;
   /** DAR-506: by identifier such as CORE-477; null when missing or not visible. Optional so older stubs still fit. */
   issueByIdentifier?(identifier: string): Promise<LinearIssue | null>;
+  /** DAR-517: the raw detail answers behind the Desk Linear tab (shaped in linear-detail.ts); null when missing or not visible */
+  issueDetail?(identifier: string): Promise<unknown | null>;
+  projectDetail?(slugId: string): Promise<unknown | null>;
   createIssue(input: IssueCreateInput): Promise<LinearIssue>;
   updateIssue(id: string, input: IssueUpdateInput): Promise<LinearIssue>;
   mentionsSince?(labelId: string, since: string, through: string): Promise<LinearMention[]>;
@@ -69,6 +72,24 @@ const toIssue = (r: RawIssue): LinearIssue => ({
   id: r.id, identifier: r.identifier, url: r.url, title: r.title, description: r.description,
   stateId: r.state.id, stateType: r.state.type, updatedAt: r.updatedAt, labelIds: r.labelIds ?? [],
 });
+
+const USER = 'name displayName avatarUrl';
+const STATE = 'name type color';
+const ISSUE_DETAIL = `id identifier title description url priority priorityLabel estimate dueDate createdAt updatedAt startedAt completedAt canceledAt archivedAt
+  state{${STATE}} team{key name} project{name slugId url} cycle{number name startsAt endsAt} assignee{${USER}} creator{${USER}}
+  labels(first:30){nodes{name color}}
+  parent{identifier title url state{${STATE}}}
+  children(first:50){nodes{identifier title url state{${STATE}} assignee{${USER}}}}
+  attachments(first:30){nodes{id title subtitle url sourceType createdAt}}
+  comments(first:100){nodes{id body createdAt editedAt url user{${USER}} parent{id}}}
+  history(first:100){nodes{id createdAt actor{${USER}} fromState{${STATE}} toState{${STATE}} fromAssignee{${USER}} toAssignee{${USER}}
+    fromPriority toPriority addedLabels{name color} removedLabels{name color} fromEstimate toEstimate fromDueDate toDueDate fromTitle toTitle
+    fromProject{name} toProject{name} fromCycle{number name} toCycle{number name} fromParent{identifier} toParent{identifier} archived trashed}}`;
+const PROJECT_DETAIL = `id name slugId url description content color icon priority progress health startDate targetDate createdAt updatedAt completedAt canceledAt
+  status{${STATE}} lead{${USER}} members(first:25){nodes{${USER}}} teams(first:10){nodes{key name}}
+  projectMilestones(first:25){nodes{id name description targetDate sortOrder}}
+  projectUpdates(first:3){nodes{id body health createdAt url user{${USER}}}}`;
+const PROJECT_ISSUES = `identifier title url state{${STATE}} assignee{name avatarUrl}`;
 
 const TIMEOUT_MS = 15_000;
 
@@ -140,6 +161,24 @@ export function graphqlLinearClient(
         `query($k:String!,$n:Float!){ issues(filter:{team:{key:{eq:$k}}, number:{eq:$n}}){ nodes{ ${ISSUE_FIELDS} } } }`, { k: m[1]!, n: Number(m[2]) });
       const n = d.issues.nodes[0];
       return n ? toIssue(n) : null;
+    },
+    async issueDetail(identifier) {
+      const m = /^([A-Z][A-Z0-9]*)-(\d{1,9})$/.exec(identifier);
+      if (!m) return null;
+      const d = await gql<{ issues: { nodes: unknown[] } }>(
+        `query($k:String!,$n:Float!){ issues(filter:{team:{key:{eq:$k}}, number:{eq:$n}}){ nodes{ ${ISSUE_DETAIL} } } }`, { k: m[1]!, n: Number(m[2]) });
+      return d.issues.nodes[0] ?? null;
+    },
+    async projectDetail(slugId) {
+      if (!/^[a-z0-9]{6,32}$/i.test(slugId)) return null;
+      const d = await gql<{ projects: { nodes: { id: string }[] } }>(
+        `query($s:String!){ projects(filter:{slugId:{eq:$s}}){ nodes{ ${PROJECT_DETAIL} } } }`, { s: slugId });
+      const project = d.projects.nodes[0];
+      if (!project) return null;
+      // the project's issues in a second call: one query with both exceeds Linear's complexity limit
+      const issues = await gql<{ project: { issues: { nodes: unknown[] } } }>(
+        `query($id:String!){ project(id:$id){ issues(first:50){ nodes{ ${PROJECT_ISSUES} } } } }`, { id: project.id });
+      return { ...project, issues: issues.project.issues };
     },
     async getIssue(id) {
       // a filter rather than issue(id:), which answers a missing id with an error we would have to

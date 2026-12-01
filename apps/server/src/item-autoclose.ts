@@ -19,7 +19,7 @@ export async function refreshLinearSources() {
   const items = await InboxItems.find({ ...active, state: { $ne: 'done' }, 'sources.kind': 'linear' }, { projection: { sources: 1 } }).toArray();
   const want = new Map<string, Set<string>>();
   for (const item of items) for (const s of item.sources) {
-    if (s.kind !== 'linear' || (s.stateType !== undefined && linearFinished(s))) continue;
+    if (s.kind !== 'linear' || s.entity === 'project' || (s.stateType !== undefined && linearFinished(s))) continue;
     const key = s.identifier.toUpperCase();
     want.set(key, (want.get(key) ?? new Set()).add(item._id));
   }
