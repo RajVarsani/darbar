@@ -90,6 +90,7 @@
   --diff-del-bg: var(--diff-del-bg-p);
   --diff-hunk-bg: var(--diff-hunk-bg-p);
   --diff-add: var(--brand-pr-open);
+  --linear-urgent: var(--brand-linear-urgent);
   --diff-del: var(--brand-pr-closed);
 
   /* kanban: hairline columns, compact cards */
@@ -112,6 +113,8 @@
   --thread-quote: var(--line-strong);
   --thread-hover: var(--bg-hover);
   --send-ready: var(--brand-slack-send);
+  --slack-pick-active: var(--brand-slack-pick);
+  --slack-pick-active-fg: var(--neutral-white);
   --thread-avatar-fg: var(--neutral-white);
   --thread-reaction-bg: var(--bg-sunken);
   --thread-reaction-line: transparent;

@@ -45,10 +45,12 @@
   --slack-mention-self-bg: #fef5d8;
   --slack-code: #c01343;
   --brand-slack-send: #007a5a;
+  --brand-slack-pick: #1264a3;
   --diff-add-bg-p: #dafbe1;
   --diff-del-bg-p: #ffebe9;
   --diff-hunk-bg-p: #ddf4ff;
   --pr-draft-p: #6e7781;
+  --brand-linear-urgent: #f2994a;
   --avatar-1: #e8912d; --avatar-2: #2bac76; --avatar-3: #4a90d9; --avatar-4: #9b59b6;
   --avatar-5: #e01e5a; --avatar-6: #36c5f0; --avatar-7: #8a7b4f; --avatar-8: #5e6ad2;
 

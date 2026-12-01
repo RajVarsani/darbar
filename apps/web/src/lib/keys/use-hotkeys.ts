@@ -32,6 +32,8 @@ export function useHotkeys(map: Hotkeys, enabled = true) {
       if (!on.current || e.metaKey || e.ctrlKey || e.altKey) return;
       const key = e.key.toLowerCase();
       if (typing(e.target) && key !== 'escape') return;
+      // a field that owns Esc (an open picker, a composer) handles it itself
+      if (key === 'escape' && e.target instanceof Element && e.target.closest('[data-keys-own]')) return;
       if ((key === 'enter' || key === ' ' || key.startsWith('arrow')) && control(e.target)) return;
       if ((overlayOpen() || inOverlay(e.target)) && key !== '?') return;
       const name = (e.shiftKey && key.length === 1 && !/[a-z0-9]/.test(key) ? '' : e.shiftKey ? 'shift+' : '') + key;
