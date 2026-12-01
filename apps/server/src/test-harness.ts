@@ -19,6 +19,7 @@
 // It is eight lines and it is the only duplication here.
 import { mock } from 'bun:test';
 import * as core from '@darbar/core';
+import { __directoryTest } from './slack-directory';
 
 // Minimal structural types: apps/server does not depend on the mongodb package, and this needs four
 // methods off it, so the driver's types are not worth pulling in.
@@ -193,3 +194,6 @@ export async function children(parentRef: string): Promise<TaskRow[]> {
   const r = await req<{ tasks: (TaskRow & { origin: string })[] }>('GET', '/tasks?limit=1000');
   return r.body.tasks.filter((t) => t.origin === `pipeline:${parentRef}`).reverse();
 }
+
+// Desk reads resolve Slack names; tests never reach Slack, whatever token .env carries.
+__directoryTest.setFetch(async () => null);

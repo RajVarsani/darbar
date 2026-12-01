@@ -1,6 +1,6 @@
 import { config, InboxItems } from '@darbar/core';
 import type { InboxItemDoc, InboxSlackSource, SlackInboxMessage } from '@darbar/core';
-import { finishInboxMoves, itemKey, releaseWaiting, slackMessageLink, writeInbox } from './inbox-items';
+import { finishInboxMoves, itemKey, joinSource, releaseWaiting, slackMessageLink, writeInbox } from './inbox-items';
 
 type Report = {
   channel: string;
@@ -41,9 +41,7 @@ export function recordGabbarItem(report: Report) {
       ...active, sources: { $elemMatch: { kind: 'slack', channel, messageTs: ts } },
     });
     if (existing) {
-      if (attachments.length) {
-        await InboxItems.updateOne({ _id: existing._id, 'sources.id': { $ne: source.id } }, { $push: { sources: source } });
-      }
+      if (attachments.length) await joinSource(existing._id, source);
       return { id: existing._id, joined: true };
     }
     const previous = report.threadTs ? await gabbarThreadItem(channel, threadTs) : null;
@@ -51,14 +49,13 @@ export function recordGabbarItem(report: Report) {
     if (previous) {
       const newer = Number(ts) > Number(previous.lastActivityTs);
       const reopen = newer && (previous.state === 'done' || previous.state === 'waiting');
-      await InboxItems.updateOne({ _id: id, 'sources.id': { $ne: source.id } }, {
-        $push: { sources: source },
-        ...(newer ? { $set: {
+      await joinSource(id, source, newer ? {
+        set: {
           lastActivityTs: ts,
           ...(reopen ? { state: previous.taskRef ? 'needs_you' : 'needs_routing', why: 'New reply via Gabbar',
             closedAt: null, closedBy: null, closedAtTs: null } : {}),
-        }, $unset: { undo: '' } } : {}),
-      });
+        }, unset: { undo: '' },
+      } : {});
       await releaseWaiting(id, [message]);
     } else {
       const summary = report.summary || text || 'Attachment via Gabbar';

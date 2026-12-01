@@ -45,6 +45,12 @@ item ID. Local item reads carry source evidence and notes with owner or orchestr
 Task status transitions preserve owner closure, undo and clarification. Merge carries a linked
 task to the survivor and rejects items tied to different tasks. Original item IDs still resolve.
 
+One source per thread (DAR-493): `src/item-sources.ts` keys a source by Slack channel + thread root
+(`conversationId`), GitHub `repo#number`, or Linear issue id. Joins fold into that source
+(`messageTs`, `sourceMessages`, `intakeTs`, `absorbedIds`), never add one. Gabbar's "Added to ... inbox item"
+receipts are never stored or shown. Desk reads add `author` per message and `users`/`channels` maps
+(`src/slack-directory.ts`, bot token, cached). `scripts/collapse-item-sources.ts` is the one-time migration.
+
 | Local API | Behavior |
 |---|---|
 | `GET /api/desk/items` and `GET /api/desk/items/:id` | Read items with source links and messages. The panel list uses `view=panel` for reply drafts. |

@@ -1,6 +1,7 @@
 import { config, InboxItems, INBOX_ITEM_STATES, Projects, SlackInboxCursors, SlackThreads, Tasks } from '@darbar/core';
 import type { InboxItemDoc, InboxItemState, InboxItemTriagePlan, SlackInboxMessage, SlackThreadDoc } from '@darbar/core';
-import { finishInboxMoves, itemKey, releaseWaiting, retainInboxMessages, slackSource, writeInbox } from './inbox-items';
+import { finishInboxMoves, itemKey, joinSource, releaseWaiting, retainInboxMessages, slackSource, writeInbox } from './inbox-items';
+import { isGabbarReceipt } from './item-sources';
 import {
   handedOff, MODEL_ATTEMPTS, ownerClosed, prLinks, prReason, prState, reviewPrs, roleOf, schedule,
   triageCycle, triageStats, triageWarnings, validProse,
@@ -162,9 +163,9 @@ function prompt(t: SlackThreadDoc, fresh: SlackInboxMessage[], owner: string, pr
   });
   return '<inbox_data>\n' + JSON.stringify({
     conversation: { channel: t.channel, threadTs: t.threadTs, kind: t.channelKind, name: t.channelName },
-    recentContext: t.messages.filter(m => Number(m.ts) < first).slice(-12).map(row),
+    recentContext: t.messages.filter(m => Number(m.ts) < first && !isGabbarReceipt(m)).slice(-12).map(row),
     newMessages: fresh.map((m, i) => ({ index: i + 1, ...row(m) })),
-    reactedContext: t.itemTriage?.reactionTs === t.lastTs ? t.messages.slice(-1).map(row) : [],
+    reactedContext: t.itemTriage?.reactionTs === t.lastTs ? t.messages.slice(-1).filter(m => !isGabbarReceipt(m)).map(row) : [],
     openItems: openItems.map(modelItem), recentClosedItems: recentClosedItems.map(modelItem),
     verifiedPrStates: prs, orchestrators: routing.projects.map(({ id, channel, ...project }) => project), openTasks: routing.tasks, trustedMemory,
   }).replaceAll('<', '\\u003c') + '\n</inbox_data>';
@@ -180,7 +181,7 @@ async function applyPlan(t: SlackThreadDoc, plan: InboxItemTriagePlan) {
   for (const group of plan.groups) {
     const { source } = group;
     const confident = group.canAutoRoute && group.state !== 'needs_routing';
-    const replay = await InboxItems.findOne({ ...active, 'sources.id': source.id });
+    const replay = await InboxItems.findOne({ ...active, $or: [{ 'sources.id': source.id }, { 'sources.absorbedIds': source.id }] });
     if (replay) {
       if (confident && group.project && !replay.taskRef && replay.state === 'needs_you' && !replay.manualRouting) {
         await handoffItem(replay._id, group.project);
@@ -189,7 +190,7 @@ async function applyPlan(t: SlackThreadDoc, plan: InboxItemTriagePlan) {
     }
     let previous = (group.itemId ? await InboxItems.findOne({ _id: group.itemId }) : null)
       ?? await InboxItems.findOne({ ...active, sources: { $elemMatch: {
-        channel: source.channel, 'gabbarMessage.ts': { $in: source.messageTs ?? [] },
+        channel: source.channel, $or: [{ 'gabbarMessage.ts': { $in: source.messageTs ?? [] } }, { intakeTs: { $in: source.messageTs ?? [] } }],
       } } });
     while (previous?.mergedInto) previous = await InboxItems.findOne({ _id: previous.mergedInto });
     const project = previous?.taskRef || previous?.manualRouting ? previous.project
@@ -214,10 +215,7 @@ async function applyPlan(t: SlackThreadDoc, plan: InboxItemTriagePlan) {
     } : {};
     const id = previous?._id ?? itemKey('slack', source.id);
     if (previous) {
-      await InboxItems.updateOne({ _id: id, 'sources.id': { $ne: source.id } }, {
-        $push: { sources: source },
-        ...(newer ? { $set: { ...set, lastActivityTs: source.toTs }, $unset: { undo: '' } } : {}),
-      });
+      await joinSource(id, source, newer ? { set: { ...set, lastActivityTs: source.toTs }, unset: { undo: '' } } : {});
       await releaseWaiting(id, source.sourceMessages ?? []);
     } else {
       const doc: InboxItemDoc = {
@@ -332,12 +330,18 @@ export async function itemTriagePass(owner: string, since: string) {
       });
       t.itemTriage = { through: pending.through, reactionTs: t.itemTriage?.reactionTs };
     }
-    const fresh = t.messages.filter(m => Number(m.ts) > Number(t.itemTriage?.through ?? 0) && m.ts !== t.itemTriage?.reactionTs);
+    const unseen = t.messages.filter(m => Number(m.ts) > Number(t.itemTriage?.through ?? 0) && m.ts !== t.itemTriage?.reactionTs);
+    const fresh = unseen.filter(m => !isGabbarReceipt(m));
     if (ownerClosed(last, owner) && t.itemTriage?.reactionTs !== last.ts && await settleReacted(t, last)) {
       if (fresh.at(-1)?.ts === last.ts) fresh.pop();
       t.itemTriage = { ...t.itemTriage, through: fresh.length ? t.itemTriage?.through ?? null : t.lastTs, reactionTs: last.ts };
       await checkpoint(t, t.itemTriage);
       if (!fresh.length) continue;
+    }
+    if (unseen.length && !fresh.length) {
+      // only Gabbar receipts arrived: nothing to triage, move the cursor past them
+      await checkpoint(t, { through: t.lastTs, ...(t.itemTriage?.reactionTs ? { reactionTs: t.itemTriage.reactionTs } : {}) });
+      continue;
     }
     const old = t.itemTriage;
     if (fresh.length && fresh.every(m => roleOf(m, owner) === 'app' && !ownerClosed(m, owner)) &&
@@ -404,7 +408,7 @@ export function triageItemSource(source: import('@darbar/core').InboxGithubSourc
   return writeInbox(async () => {
     await finishInboxMoves();
     const active = { mergedInto: { $exists: false } } as const;
-    if (await InboxItems.findOne({ ...active, 'sources.id': source.id }, { projection: { _id: 1 } })) return;
+    if (await InboxItems.findOne({ ...active, $or: [{ 'sources.id': source.id }, { 'sources.absorbedIds': source.id }] }, { projection: { _id: 1 } })) return;
     const open = { ...active, state: { $ne: 'done' as const } };
     const link = source.kind === 'github' ? { $or: [
       { 'sources.reviewPrs': source.repo + '#' + source.prNumber },
@@ -418,8 +422,7 @@ export function triageItemSource(source: import('@darbar/core').InboxGithubSourc
       (route.taskRef ? await InboxItems.findOne({ ...active, taskRef: route.taskRef }, { sort }) : null);
     const lastActivityTs = (Date.parse(occurredAt) / 1000).toFixed(6);
     if (existing) {
-      await InboxItems.updateOne({ _id: existing._id, 'sources.id': { $ne: source.id } },
-        { $push: { sources: source }, $max: { lastActivityTs } });
+      await joinSource(existing._id, source, { max: { lastActivityTs } });
     } else {
       await InboxItems.insertOne({ _id: itemKey('event', source.id), title: source.label,
         summary: source.label, state: 'with_orchestrator', why: 'Linked to ' + (route.taskRef ?? route.project),

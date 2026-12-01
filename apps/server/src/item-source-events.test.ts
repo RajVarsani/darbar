@@ -19,7 +19,8 @@ test('a review creates one orchestrator item and later reviews join by PR across
   const items = await InboxItems.find().toArray();
   expect(items).toHaveLength(1);
   expect(items[0]).toMatchObject({ ...route, state: 'with_orchestrator' });
-  expect(items[0]!.sources).toHaveLength(2);
+  expect(items[0]!.sources).toHaveLength(1);
+  expect(items[0]!.sources[0]).toMatchObject({ kind: 'github', reviewId: '6', reviews: [{ reviewId: '5' }, { reviewId: '6' }] });
 });
 test('a changes request on a Slack-linked PR stays with its current orchestrator', async () => {
   await InboxItems.insertOne({ _id: 'existing', title: 'Review', summary: '', state: 'with_orchestrator',
@@ -38,7 +39,7 @@ test('Linear status joins the issue item', async () => {
   await triageItemSource(status, now, route);
   await triageItemSource({ ...status, id: 'closed' }, now, { ...route, taskRef: null });
   expect(await InboxItems.countDocuments()).toBe(1);
-  expect((await InboxItems.findOne())!.sources).toHaveLength(3);
+  expect((await InboxItems.findOne())!.sources.map(s => s.kind)).toEqual(['github', 'linear']);
 });
 
 test('routing a review preserves T3 delivery arguments and does not call GitHub', async () => {
