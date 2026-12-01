@@ -4,7 +4,7 @@ import { ago, isoSeconds, slackSeconds, stamp } from '../../../lib/format/time';
 import { SourceIcon } from '../../../ui/glyphs/glyphs';
 import { LaneCard } from '../../../ui/kanban/lane';
 import { HoverTip } from '../../../ui/tooltip/tip';
-import { askLine, type Row } from '../model/desk-model';
+import { headline, whyLine, type Row } from '../model/desk-model';
 import { SOURCE_TONE, toneOf } from '../sources/source-groups';
 import styles from './board.module.css';
 
@@ -22,7 +22,8 @@ export const DeskCard = memo(function DeskCard({ row, selected, onSelect, names 
   const ask = row.kind === 'ask' ? row.ask : null;
   const item = row.kind === 'item' ? row.item : null;
   const source = item?.sources.find(s => s.label !== 'Gabbar intake') ?? item?.sources[0];
-  const title = ask ? ask.text : askLine(item!, names);
+  const title = ask ? ask.text : headline(item!, names);
+  const why = ask ? '' : whyLine(item!, names);
   const who = ask ? ask.orchestratorName : asker(row as Extract<Row, { kind: 'item' }>);
   // the glyph already says # for a channel, so the label drops its own
   const where = ask ? '' : (source?.label ?? '').replace(/^#/, '');
@@ -32,6 +33,7 @@ export const DeskCard = memo(function DeskCard({ row, selected, onSelect, names 
     <li className={styles.slot}>
       <LaneCard id={`row-${row.id}`} layoutId={`desk-${row.id}`} selected={selected} tone={ask ? SOURCE_TONE.agent : toneOf(source)} onPress={() => onSelect(row.id)}>
         <span className={styles.title}>{title}</span>
+        {why ? <span className={styles.why}>{why}</span> : null}
         <span className={styles.meta}>
           <span className={styles.line}>
             <span className={styles.icon}>{ask ? <Robot weight="fill" aria-label={`${ask.orchestrator} asks`} /> : <SourceIcon source={source} />}</span>

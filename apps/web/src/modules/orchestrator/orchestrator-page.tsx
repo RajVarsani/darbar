@@ -14,6 +14,8 @@ import { useBoard } from '../../lib/queries/use-board';
 import { useOrchestrators, useSystem } from '../../lib/queries/use-orchestrators';
 import { askOpen } from '../../lib/work/agents';
 import { Button } from '../../ui/button/button';
+import { ArchiveButton, ArchiveDrawer, type ArchiveRow } from '../../ui/archive/archive';
+import { STATUS_LABEL } from '../../lib/format/labels';
 import { Pressable } from '../../ui/pressable/pressable';
 import { EmptyState } from '../../ui/empty-state/empty-state';
 import { SkeletonRows } from '../../ui/skeleton/skeleton';
@@ -44,6 +46,7 @@ export function OrchestratorPage() {
   const [openRef, setOpenRef] = useState<string | null>(() => param('task'));
   const [settings, setSettings] = useState(false);
   const [logOpen, setLogOpen] = useState(false);
+  const [archiveOpen, setArchiveOpen] = useState(false);
   const [moveError, setMoveError] = useState<string | null>(null);
   const seenTask = useRef(param('task'));
 
@@ -61,6 +64,13 @@ export function OrchestratorPage() {
   }, [openRef]);
 
   const work = model.work;
+  const archiveRows = useMemo<ArchiveRow[]>(() => work.filter(t => t.status === 'done' || t.status === 'cancelled').map(t => ({
+    id: t.shortId,
+    title: t.title,
+    meta: <span>{[t.shortId, t.status === 'cancelled' ? STATUS_LABEL.cancelled : null, t.assignee].filter(Boolean).join(' · ')}</span>,
+    seconds: isoSeconds(t.updatedAt),
+    search: `${t.shortId} ${t.title} ${t.assignee ?? ''}`.toLowerCase(),
+  })), [work]);
   const asks = useMemo(() => work.filter(askOpen), [work]);
   const order = useMemo(() => boardOrder(model), [model]);
   const task = openRef ? model.byRef.get(openRef) : undefined;
@@ -98,6 +108,7 @@ export function OrchestratorPage() {
     t: () => openT3(t3),
     ',': () => setSettings(true),
     l: () => setLogOpen(true),
+    'g a': () => setArchiveOpen(true),
     escape: () => { if (task) back(); },
   });
 
@@ -114,6 +125,7 @@ export function OrchestratorPage() {
           {ctx ? <span className={styles.ctx}>{ctx.pct}% context</span> : null}
         </div>
         <div className={styles.tools}>
+          <ArchiveButton count={archiveRows.length} onPress={() => setArchiveOpen(true)} />
           {t3 ? <Button tone="ghost" size="sm" icon={<TerminalWindow />} hint="T" onPress={() => openT3(t3)}>T3</Button> : null}
           <Button tone="ghost" size="sm" icon={<ListBullets />} hint="L" onPress={() => setLogOpen(true)}>Log</Button>
           <Button tone="ghost" size="sm" icon={<Gear />} hint="," onPress={() => setSettings(true)}>Settings</Button>
@@ -154,6 +166,9 @@ export function OrchestratorPage() {
           )}
         </AnimatePresence>
       )}
+      <ArchiveDrawer rows={archiveRows} isOpen={archiveOpen} onClose={() => setArchiveOpen(false)}
+        onOpen={r => { setSelected(r); setOpenRef(r); }}
+        onReopen={r => { const t = model.byRef.get(r); if (t) void move(t, 'todo').catch(() => undefined); }} />
       <LogDrawer events={merged?.events ?? []} isOpen={logOpen} onClose={() => setLogOpen(false)} />
       <SettingsSheet orch={orch} isOpen={settings} onClose={() => setSettings(false)} />
     </div>

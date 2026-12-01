@@ -11,7 +11,7 @@ import { SourceIcon } from '../../../ui/glyphs/glyphs';
 import { Glide } from '../../../ui/motion/glide';
 import { LinearCard } from './linear-card';
 import type { Directory } from './mrkdwn';
-import { PrCard } from './pr-card';
+import { PrView } from './pr/pr-view';
 import { SlackThread } from './slack-thread';
 import { slackActionsOn } from '../../../lib/api/slack-actions';
 import { LiveThread } from '../slack-actions/live-thread';
@@ -89,7 +89,7 @@ export function SourceTabs({ item, groups, names, rajNames, picked, onPick }: Pr
                 <div className={styles.scroll} ref={ref}>
                   {open}
                   {g.kind === 'slack' ? <SlackThread group={g} dir={dir} />
-                    : g.kind === 'github' ? <div className={styles.card}><PrCard group={g} /></div>
+                    : g.kind === 'github' ? <PrView item={item} group={g} />
                     : <div className={styles.card}><LinearCard group={g} /></div>}
                 </div>
               )}

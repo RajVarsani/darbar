@@ -85,6 +85,12 @@
   --pr-open: var(--brand-pr-open);
   --pr-merged: var(--brand-pr-merged);
   --pr-closed: var(--brand-pr-closed);
+  --pr-draft: var(--pr-draft-p);
+  --diff-add-bg: var(--diff-add-bg-p);
+  --diff-del-bg: var(--diff-del-bg-p);
+  --diff-hunk-bg: var(--diff-hunk-bg-p);
+  --diff-add: var(--brand-pr-open);
+  --diff-del: var(--brand-pr-closed);
 
   /* kanban: hairline columns, compact cards */
   --lane-line: var(--line-subtle);

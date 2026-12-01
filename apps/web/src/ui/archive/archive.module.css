@@ -1,0 +1,18 @@
+.button { display: inline-grid; grid-auto-flow: column; align-items: center; gap: var(--space-3); height: 30px; padding: 0 var(--space-4); color: var(--text-secondary); font: var(--text-label); }
+.button:hover { color: var(--text-primary); }
+.count { color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
+.titleCount { margin-left: var(--space-4); font: var(--text-label); color: var(--text-tertiary); }
+.wrap { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: var(--space-5); min-height: 0; }
+.search :global(.search-field__group) { height: 32px; border-radius: 8px; }
+.list { list-style: none; margin: 0 calc(var(--space-3) * -1); padding: 0; display: grid; align-content: start; gap: 2px; overflow: auto; overscroll-behavior: contain; min-height: 0; }
+.row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-2); border-radius: 9px; transition: background-color var(--duration-fast) var(--ease-out); }
+.row:hover { background: var(--lane-card-hover); }
+.open { display: grid; gap: 3px; width: 100%; padding: var(--space-4) var(--space-3) var(--space-4) var(--space-4); text-align: left; }
+.title { font-size: var(--size-14); color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.meta { display: flex; align-items: center; gap: var(--space-3); min-width: 0; font: var(--text-label); font-size: var(--size-12); color: var(--text-tertiary); white-space: nowrap; overflow: hidden; }
+.meta > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.when { flex: none; margin-left: auto; font-variant-numeric: tabular-nums; }
+.reopen { margin-right: var(--space-3); color: var(--text-tertiary); opacity: 0; transition: opacity var(--duration-fast) var(--ease-out); }
+.row:hover .reopen, .reopen:focus-visible { opacity: 1; color: var(--text-primary); }
+.none { padding: var(--space-7) var(--space-4); font: var(--text-label); color: var(--text-tertiary); }
+@media (hover: none) { .reopen { opacity: 1; } }

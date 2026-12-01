@@ -5,7 +5,9 @@ import { slackText } from '../../../lib/format/slack-text';
 export type DeskView = 'mine' | 'agents' | 'people' | 'done';
 export const VIEW_LABEL: Record<DeskView, string> = { mine: 'Needs you', agents: 'With orchestrators', people: 'Waiting on people', done: 'Done' };
 export const VIEWS = Object.keys(VIEW_LABEL) as DeskView[];
-const DONE_SHOWN = 40;
+// the board's columns; done items live in the Archive drawer, not on the board
+export type BoardView = Exclude<DeskView, 'done'>;
+export const BOARD: BoardView[] = ['mine', 'agents', 'people'];
 
 export type Row =
   | { kind: 'item'; id: string; item: InboxItem; ts: number; group: 'you' | 'routing' | null }
@@ -14,6 +16,17 @@ export type Row =
 // the ask in plain words: triage's `why`, then its summary; raw Slack text only as a last resort
 export function askLine(i: InboxItem, names: Record<string, string>) {
   return slackText(i.why || i.summary || i.title, names).trim() || 'Untitled';
+}
+
+// what the item is: the API's title first; the triage line only when there is no title
+export function headline(i: InboxItem, names: Record<string, string>) {
+  return slackText(i.title, names).trim() || askLine(i, names);
+}
+
+// the triage line under the headline, when it says something the headline does not
+export function whyLine(i: InboxItem, names: Record<string, string>) {
+  const why = askLine(i, names);
+  return why !== headline(i, names) ? why : '';
 }
 
 // DAR-483 `turn` when the server sends it, the stored state otherwise
@@ -34,7 +47,7 @@ const text = (i: InboxItem, names: Record<string, string>) =>
   [askLine(i, names), i.title, i.summary, i.project, i.taskRef, i.waitingOn?.who, ...i.sources.map(s => s.label), ...i.messages.flatMap(m => [m.userName, m.text])]
     .join('\n').toLowerCase();
 
-export type DeskColumns = Record<DeskView, Row[]>;
+export type DeskColumns = Record<BoardView, Row[]>;
 
 // every column at once for the board: newest first, Needs you keeps asks and routing apart
 export function useDeskModel(data: InboxPayload | undefined, query: string) {
@@ -56,13 +69,13 @@ export function useDeskModel(data: InboxPayload | undefined, query: string) {
       ...mine.filter(i => i.state !== 'needs_routing').map(i => itemRow(i, 'you')),
     ].toSorted(byTime);
     const routing = mine.filter(i => i.state === 'needs_routing').map(i => itemRow(i, 'routing')).toSorted(byTime);
-    const doneAll = of('done').map(i => itemRow(i, null)).toSorted(byTime);
     const columns: DeskColumns = {
       mine: [...you, ...routing],
       agents: of('agents').map(i => itemRow(i, null)).toSorted(byTime),
       people: of('people').map(i => itemRow(i, null)).toSorted(byTime),
-      done: doneAll.slice(0, DONE_SHOWN),
     };
-    return { columns, counts, names, doneTotal: doneAll.length };
+    // the archive ignores the board search; it has its own
+    const archived = items.filter(i => viewOf(i) === 'done');
+    return { columns, counts, names, archived };
   }, [data, q]);
 }

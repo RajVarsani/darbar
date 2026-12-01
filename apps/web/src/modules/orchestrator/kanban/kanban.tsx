@@ -7,11 +7,11 @@ import { FoldedRail } from './folded-rail';
 import { KanbanColumn } from './kanban-column';
 import styles from './kanban.module.css';
 
-export const KANBAN: TaskStatus[] = ['backlog', 'todo', 'in_progress', 'in_review', 'qa', 'blocked', 'done'];
-const FOLDABLE = new Set<TaskStatus>(['backlog', 'done']);
+// done and cancelled live in the Archive drawer, not on the board
+export const KANBAN: TaskStatus[] = ['backlog', 'todo', 'in_progress', 'in_review', 'qa', 'blocked'];
+const FOLDABLE = new Set<TaskStatus>(['backlog']);
 // the working columns stay on screen even when empty; the rest appear only when they hold cards
 const CORE = new Set<TaskStatus>(['todo', 'in_progress', 'in_review']);
-const DONE_SHOWN = 20;
 
 type Props = { model: BoardModel; selected: string | null; onOpen: (ref: string) => void; onMove: (t: Task, s: TaskStatus) => void };
 
@@ -27,8 +27,7 @@ export function boardOrder(model: BoardModel) {
 }
 
 export function cardsFor(model: BoardModel, status: TaskStatus) {
-  const cards = model.work.filter(t => t.status === status && !nested(model, t)).toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  return status === 'done' ? cards.slice(0, DONE_SHOWN) : cards;
+  return model.work.filter(t => t.status === status && !nested(model, t)).toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 }
 
 export function Kanban({ model, selected, onOpen, onMove }: Props) {

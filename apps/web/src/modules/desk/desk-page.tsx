@@ -12,7 +12,9 @@ import type { ComposerMode } from './composer/composer';
 import { useDeskToast } from './hooks/use-desk-toast';
 import { useItemActions } from './hooks/use-item-actions';
 import { DeskBoard } from './board/desk-board';
-import { VIEWS, useDeskModel, viewOf, type DeskView, type Row } from './model/desk-model';
+import { BOARD, headline, whyLine, useDeskModel, type BoardView, type Row } from './model/desk-model';
+import { ArchiveDrawer, type ArchiveRow } from '../../ui/archive/archive';
+import { slackSeconds } from '../../lib/format/time';
 import { AskPane } from './pane/ask-pane';
 import { ItemPane, sourceHref } from './pane/item-pane';
 import { activeGroup, groupSources, lastTs } from './sources/source-groups';
@@ -29,7 +31,7 @@ export function DeskPage() {
   const { data: open } = useOpenTasks();
   const actions = useItemActions();
   const search = useSearch();
-  const [doneOpen, setDoneOpen] = useState(() => param('view') === 'done');
+  const [archiveOpen, setArchiveOpen] = useState(() => param('view') === 'done');
   const [query, setQuery] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(() => param('item'));
   const [paneOpen, setPaneOpen] = useState(() => !!param('item'));
@@ -38,11 +40,16 @@ export function DeskPage() {
   const [busy, setBusy] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
   const seenItem = useRef(param('item'));
-  const { columns, counts, names, doneTotal } = useDeskModel(data, query);
-  // the columns h/l walks, left to right; Done joins once unfolded
-  const lanes = useMemo(() => VIEWS.filter(v => v !== 'done' || doneOpen), [doneOpen]);
-  const rows = useMemo(() => lanes.flatMap(v => columns[v]), [lanes, columns]);
-  const columnOf = (id: string | null): DeskView | null => id ? lanes.find(v => columns[v].some(r => r.id === id)) ?? null : null;
+  const { columns, counts, names, archived } = useDeskModel(data, query);
+  const rows = useMemo(() => BOARD.flatMap(v => columns[v]), [columns]);
+  const columnOf = (id: string | null): BoardView | null => id ? BOARD.find(v => columns[v].some(r => r.id === id)) ?? null : null;
+  const archiveRows = useMemo<ArchiveRow[]>(() => archived.map(i => {
+    // a closed item's `why` is how it closed, so the row leads with what it was about
+    const title = headline(i, names);
+    const how = whyLine(i, names);
+    const where = i.sources.find(s => s.label !== 'Gabbar intake')?.label ?? '';
+    return { id: i.id, title, meta: <span>{[where, i.taskRef, how].filter(Boolean).join(' · ')}</span>, seconds: slackSeconds(i.lastActivityTs), search: `${title} ${how} ${where} ${i.taskRef ?? ''} ${i.title}`.toLowerCase() };
+  }), [archived, names]);
   const { show: showToast, takeUndo } = useDeskToast(u => void undo(u));
 
   const items = data?.items ?? [];
@@ -61,7 +68,7 @@ export function DeskPage() {
     seenItem.current = id;
     if (!id || id === selectedId) return;
     const target = data.items.find(i => i.id === id);
-    if (target) { if (viewOf(target) === 'done') setDoneOpen(true); setSelectedId(id); setPaneOpen(true); }
+    if (target) { setSelectedId(id); setPaneOpen(true); }
   }, [search, data, selectedId]);
 
   // keep a selection inside the visible rows
@@ -87,27 +94,26 @@ export function DeskPage() {
   }
   // j/k inside the selected card's column
   function move(delta: number) {
-    const lane = columnOf(selectedId) ?? lanes.find(v => columns[v].length);
+    const lane = columnOf(selectedId) ?? BOARD.find(v => columns[v].length);
     if (!lane) return;
     const list = columns[lane];
     const at = list.findIndex(r => r.id === selectedId);
     reveal(list[Math.min(list.length - 1, Math.max(0, at + delta))]);
   }
-  // h/l to the nearest column with cards, keeping the row position; walking into a folded Done opens it
+  // h/l to the nearest column with cards, keeping the row position
   function across(delta: number) {
     const lane = columnOf(selectedId);
     const at = lane ? Math.max(0, columns[lane].findIndex(r => r.id === selectedId)) : 0;
-    for (let i = (lane ? VIEWS.indexOf(lane) : -1) + delta; i >= 0 && i < VIEWS.length; i += delta) {
-      const v = VIEWS[i]!;
-      const list = columns[v];
-      if (!list.length) continue;
-      if (v === 'done') setDoneOpen(true);
-      return reveal(list[Math.min(at, list.length - 1)]);
+    for (let i = (lane ? BOARD.indexOf(lane) : -1) + delta; i >= 0 && i < BOARD.length; i += delta) {
+      const list = columns[BOARD[i]!];
+      if (list.length) return reveal(list[Math.min(at, list.length - 1)]);
     }
   }
-  function jump(v: DeskView) {
-    if (v === 'done') setDoneOpen(true);
-    reveal(columns[v][0]);
+  function jump(v: BoardView) { reveal(columns[v][0]); }
+  async function reopen(id: string) {
+    const target = items.find(i => i.id === id);
+    if (!target) return;
+    try { await actions.setDone(target, false); setSelectedId(id); setPaneOpen(true); showToast('Reopened'); } catch (e) { showToast(errorText(e)); }
   }
   function back() {
     setPaneOpen(false);
@@ -170,7 +176,8 @@ export function DeskPage() {
       else if (document.activeElement === searchRef.current) searchRef.current?.blur();
       else back();
     },
-    ...Object.fromEntries(VIEWS.map((v, i) => [String(i + 1), () => jump(v)])),
+    ...Object.fromEntries(BOARD.map((v, i) => [String(i + 1), () => jump(v)])),
+    'g a': () => setArchiveOpen(true),
   });
 
   if (error && !data) return <div className={styles.page}><EmptyState title="Desk unavailable">{errorText(error)}</EmptyState></div>;
@@ -178,7 +185,7 @@ export function DeskPage() {
   return (
     <div className={styles.page} data-pane-open={paneOpen || undefined}>
       {isLoading && !data ? <div className={styles.loading}><SkeletonRows rows={8} height={56} /></div> : (
-        <DeskBoard columns={columns} counts={counts} doneTotal={doneTotal} doneOpen={doneOpen} onDone={setDoneOpen} activeColumn={columnOf(selectedId)}
+        <DeskBoard columns={columns} counts={counts} onArchive={() => setArchiveOpen(true)} activeColumn={columnOf(selectedId)}
           query={query} onQuery={setQuery} searchRef={searchRef} selectedId={selectedId} onSelect={select} names={names} />
       )}
       <section className={pane.pane} data-pane aria-label="Selected">
@@ -190,6 +197,7 @@ export function DeskPage() {
             ) : <p className={pane.emptyPane}>{data ? 'Nothing selected.' : ''}</p>}
         </ErrorBoundary>
       </section>
+      <ArchiveDrawer rows={archiveRows} isOpen={archiveOpen} onClose={() => setArchiveOpen(false)} onOpen={id => { setSelectedId(id); setPaneOpen(true); }} onReopen={id => void reopen(id)} />
     </div>
   );
 }
