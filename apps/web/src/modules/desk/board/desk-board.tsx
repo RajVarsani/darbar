@@ -1,4 +1,3 @@
-import { CheckCircle } from '@phosphor-icons/react';
 import { AnimatePresence, LayoutGroup } from 'motion/react';
 import type { RefObject } from 'react';
 import { Kbd } from '../../../ui/kbd/kbd';
@@ -31,7 +30,7 @@ const EMPTY: Record<DeskView, string> = {
 };
 
 export function DeskBoard(p: Props) {
-  const template = VIEWS.map(v => v === 'done' && !p.doneOpen ? '40px' : 'minmax(var(--desk-col-min), 1fr)').join(' ');
+  const template = VIEWS.map(v => v === 'done' && !p.doneOpen ? '44px' : 'minmax(var(--desk-col-min), var(--desk-col-max))').join(' ');
   return (
     <section className={styles.pane} aria-label="Desk">
       <header className={styles.header}>
@@ -41,7 +40,7 @@ export function DeskBoard(p: Props) {
         <LaneBoard className={styles.board} columns={template} label="Desk board">
           {VIEWS.map(v => {
             const rows = p.columns[v];
-            if (v === 'done' && !p.doneOpen) return <LaneRail key={v} label={VIEW_LABEL[v]} mark={<CheckCircle size={14} weight="bold" aria-hidden="true" />} count={p.counts.done} onOpen={() => p.onDone(true)} />;
+            if (v === 'done' && !p.doneOpen) return <LaneRail key={v} label={VIEW_LABEL[v]} count={p.counts.done} onOpen={() => p.onDone(true)} />;
             return (
               <LaneColumn
                 key={v}

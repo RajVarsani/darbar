@@ -73,3 +73,14 @@ export const SOURCE_TONE: Record<SourceGroup['kind'] | 'agent', string> = {
   other: 'var(--text-tertiary)',
 };
 export const toneOf = (s: ItemSource | undefined) => SOURCE_TONE[s?.kind === 'slack' || s?.kind === 'github' || s?.kind === 'linear' ? s.kind : 'other'];
+
+// newest activity in a group: its latest message, else its sources' last timestamps
+export function lastTs(g: SourceGroup) {
+  const ts = [...g.messages.map(m => Number(m.ts)), ...g.sources.map(s => Number(s.toTs ?? s.fromTs ?? 0))];
+  return Math.max(0, ...ts.filter(Number.isFinite));
+}
+
+// the tab an item opens on: the picked one while it still exists, else the newest
+export function activeGroup(groups: SourceGroup[], picked: string | null) {
+  return groups.find(g => g.key === picked) ?? groups.toSorted((a, b) => lastTs(b) - lastTs(a))[0];
+}

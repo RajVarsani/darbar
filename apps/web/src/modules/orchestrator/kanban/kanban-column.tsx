@@ -19,15 +19,15 @@ type Props = {
 export function KanbanColumn({ status, total, cards, model, selected, onOpen, onDrop, onFold }: Props) {
   const { over, handlers } = useDropTarget('text/x-task', onDrop);
   return (
-    <LaneColumn label={STATUS_LABEL[status]} mark={<StatusDot status={status} />} count={total || null} over={over} drop={handlers} onFold={onFold}>
+    <LaneColumn label={STATUS_LABEL[status]} mark={<StatusDot status={status} size={7} />} count={total || null} over={over} drop={handlers} onFold={onFold}>
       {cards.map(t => (
         <TaskCard
           key={t._id}
           task={t}
           reviews={model.reviewsOf(t)}
           feedback={model.feedbackOf(t)}
-          parent={t.parentTaskId ? model.byId.get(t.parentTaskId) : undefined}
-          selected={selected === t.shortId}
+          subtasks={model.subtasksOf(t)}
+          selected={selected}
           onOpen={onOpen}
         />
       ))}

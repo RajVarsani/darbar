@@ -12,6 +12,7 @@
 .detail { display: grid; min-height: 0; }
 .boardView { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; min-width: 0; }
 .top { display: grid; gap: var(--space-5); padding: var(--space-6) var(--space-7) 0; }
+.boardView[data-bare] { grid-template-rows: minmax(0, 1fr); }
 .asks { display: grid; gap: var(--space-2); max-width: 920px; }
 .asks ul { list-style: none; margin: 0; padding: 0; display: grid; }
 .asksHead { padding: 0 var(--space-5); font: var(--text-label); font-size: var(--size-12); color: var(--tone-warn); }
@@ -34,6 +35,8 @@
 @media (max-width: 760px) {
   .header { padding: var(--space-4) var(--space-6); }
   .ctx { display: none; }
+  .tools kbd { display: none; }
+  .names { grid-template-columns: auto minmax(0, 1fr); }
   .scroll { padding-inline: var(--space-3); }
   .top { padding-inline: var(--space-3); }
 }

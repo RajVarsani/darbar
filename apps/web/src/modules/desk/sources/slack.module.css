@@ -1,11 +1,7 @@
 /* the Slack thread, drawn the way Slack draws one */
-.thread { display: grid; align-content: start; }
-.threadHead { position: sticky; top: 0; z-index: 1; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-5); padding: var(--space-5) var(--space-9) var(--space-5) var(--space-9); background: var(--bg-surface); border-bottom: 1px solid var(--line-subtle); }
-.threadTitle { display: grid; grid-auto-flow: column; justify-content: start; align-items: center; gap: var(--space-4); min-width: 0; font-size: var(--size-15); }
-.threadTitle b { font-weight: 800; color: var(--text-primary); }
-.channel { display: inline-grid; grid-auto-flow: column; align-items: center; gap: 2px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--size-13); color: var(--text-tertiary); }
+.thread { display: grid; align-content: start; padding-top: var(--space-3); }
 .none { padding: var(--space-7) var(--space-9); font: var(--text-label); color: var(--text-tertiary); }
-.message { display: grid; grid-template-columns: 36px minmax(0, 1fr); column-gap: var(--space-5); padding: 2px var(--space-9) 2px var(--space-8); transition: background-color var(--duration-fast) var(--ease-out); }
+.message { position: relative; display: grid; grid-template-columns: 36px minmax(0, 1fr); column-gap: var(--space-5); padding: 2px var(--space-9) 2px var(--space-8); transition: background-color var(--duration-fast) var(--ease-out); }
 .message[data-head] { padding-top: var(--space-4); margin-top: var(--space-2); }
 .message:hover { background: var(--thread-hover); }
 .gutter { display: grid; justify-items: center; align-content: start; }
@@ -40,6 +36,11 @@
 .replies { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: var(--space-5); padding: var(--space-5) var(--space-9) var(--space-2); font-size: var(--size-13); color: var(--text-tertiary); }
 .replies::after { content: ''; height: 1px; background: var(--line-default); }
 @media (max-width: 760px) {
-  .threadHead, .message { padding-inline: var(--space-6); }
+  .message { padding-inline: var(--space-6); }
   .replies, .none { padding-inline: var(--space-6); }
 }
+.hoverBar { position: absolute; top: -10px; right: var(--space-8); z-index: 2; padding: 2px; border: 1px solid var(--line-default); border-radius: 8px; background: var(--bg-surface); box-shadow: var(--shadow-1); opacity: 0; pointer-events: none; transition: opacity var(--duration-fast) var(--ease-out); }
+.hoverBar :global(button) { border-color: transparent; background: transparent; }
+.message:hover .hoverBar, .hoverBar:focus-within { opacity: 1; pointer-events: auto; }
+button.reaction { cursor: pointer; }
+button.reaction:hover { border-color: var(--line-strong); }
