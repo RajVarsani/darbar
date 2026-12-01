@@ -1,5 +1,5 @@
 import { config, InboxItems, INBOX_ITEM_STATES, Projects, SlackInboxCursors, SlackThreads, Tasks } from '@darbar/core';
-import type { InboxItemDoc, InboxItemState, InboxItemTriagePlan, SlackInboxMessage, SlackThreadDoc } from '@darbar/core';
+import type { InboxItemDoc, InboxItemState, InboxItemTriagePlan, InboxSlackSource, SlackInboxMessage, SlackThreadDoc } from '@darbar/core';
 import { finishInboxMoves, itemKey, joinSource, releaseWaiting, retainInboxMessages, slackSource, writeInbox } from './inbox-items';
 import { isGabbarReceipt } from './item-sources';
 import {
@@ -177,6 +177,15 @@ async function checkpoint(t: SlackThreadDoc, value: NonNullable<SlackThreadDoc['
   });
 }
 
+export const isDmStream = (conversationId: string) => conversationId.endsWith(':dm');
+/** DAR-497: the item that owns a Slack thread, open before closed, newest first. A DM stream is not a thread. */
+export async function threadOwner(source: Pick<InboxSlackSource, 'conversationId'>) {
+  if (isDmStream(source.conversationId)) return null;
+  const owners = await InboxItems.find({ ...active, 'sources.conversationId': source.conversationId }).toArray();
+  owners.sort((x, y) => Number(x.state === 'done') - Number(y.state === 'done') || Number(y.lastActivityTs) - Number(x.lastActivityTs));
+  return owners[0] ?? null;
+}
+
 async function applyPlan(t: SlackThreadDoc, plan: InboxItemTriagePlan) {
   for (const group of plan.groups) {
     const { source } = group;
@@ -188,7 +197,9 @@ async function applyPlan(t: SlackThreadDoc, plan: InboxItemTriagePlan) {
       }
       continue;
     }
-    let previous = (group.itemId ? await InboxItems.findOne({ _id: group.itemId }) : null)
+    // DAR-497: a thread already owned by an item joins that item whatever the model chose (a settle of another item excepted)
+    let previous = (group.state === 'done' && group.itemId ? null : await threadOwner(source))
+      ?? (group.itemId ? await InboxItems.findOne({ _id: group.itemId }) : null)
       ?? await InboxItems.findOne({ ...active, sources: { $elemMatch: {
         channel: source.channel, $or: [{ 'gabbarMessage.ts': { $in: source.messageTs ?? [] } }, { intakeTs: { $in: source.messageTs ?? [] } }],
       } } });

@@ -50,6 +50,10 @@ One source per thread (DAR-493): `src/item-sources.ts` keys a source by Slack ch
 (`messageTs`, `sourceMessages`, `intakeTs`, `absorbedIds`), never add one. Gabbar's "Added to ... inbox item"
 receipts are never stored or shown. Desk reads add `author` per message and `users`/`channels` maps
 (`src/slack-directory.ts`, bot token, cached). `scripts/collapse-item-sources.ts` is the one-time migration.
+One thread, one item (DAR-497): a message in a thread an item already owns (any state, DM streams excepted)
+joins that item and reopens it when it was done or waiting, whatever the triage model chose
+(`threadOwner` in `src/inbox-item-triage.ts`, `gabbarThreadItem` for intake). `scripts/merge-thread-items.ts`
+merges items that already share a thread.
 
 | Local API | Behavior |
 |---|---|
