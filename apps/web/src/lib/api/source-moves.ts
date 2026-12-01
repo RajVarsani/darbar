@@ -1,15 +1,11 @@
 import { api } from './client';
 
-// DAR-529: move or copy one source to another item. Built against the row's description before the server half
-// landed: `READY` stays false (no drag, no menu) until DAR-529's notes say SERVER HALF DONE and these paths match.
-// Vite dev can preview with localStorage darbar.sourceMoves = 'preview'.
-const READY = false;
-const preview = () => { if (!import.meta.env.DEV) return false; try { return localStorage.getItem('darbar.sourceMoves') === 'preview'; } catch { return false; } };
-export const sourceMovesOn = () => READY || preview();
+// DAR-529: move or copy one source to another item (server routes from ac90378)
+export const sourceMovesOn = () => true;
 
 const base = (itemId: string, sourceId: string) => `/desk/items/${encodeURIComponent(itemId)}/sources/${encodeURIComponent(sourceId)}`;
 // the server answers with where the source now lives; its id can change when it folds into a same-thread source
-export type SourceMoveResult = { targetId?: string; sourceId?: string };
+export type SourceMoveResult = { mode?: 'move' | 'copy'; itemId?: string; targetId?: string; sourceId?: string };
 
 export const moveSource = (itemId: string, sourceId: string, targetId: string) =>
   api.post<SourceMoveResult>(`${base(itemId, sourceId)}/move`, { targetId }).then(r => r.data);

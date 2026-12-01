@@ -1,6 +1,6 @@
 /* primitive: type, space, radius, motion, fixed neutrals. No semantics here. */
 :root {
-  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'Figtree Variable', ui-sans-serif, system-ui, sans-serif;
   --font-mono: 'Geist Mono Variable', ui-monospace, 'SF Mono', Menlo, monospace;
 
   --size-11: 11px;
