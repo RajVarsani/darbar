@@ -3,12 +3,9 @@ import { useSWRConfig } from 'swr';
 import { INBOX_KEY } from './use-inbox';
 
 // DAR-530: the server says when it starts and finishes rewriting an item's topic and summary after a merge,
-// split, move or copy. Built before the server half: READY stays false until DAR-530's notes give the stream
-// path and event shape; Vite dev can preview with localStorage darbar.deskEvents = 'preview'.
-const READY = false;
+// split, move or copy, on the local stream below; keepalive pings arrive as a named event and are ignored
 export const DESK_STREAM = '/api/desk/stream';
 type DeskEvent = { kind?: string; phase?: string; itemId?: string };
-const preview = () => { if (!import.meta.env.DEV) return false; try { return localStorage.getItem('darbar.deskEvents') === 'preview'; } catch { return false; } };
 
 const busy = new Set<string>();
 const listeners = new Set<() => void>();
@@ -24,7 +21,6 @@ export const useRewriting = (id: string | null | undefined) =>
 export function useDeskEvents() {
   const { mutate } = useSWRConfig();
   useEffect(() => {
-    if (!READY && !preview()) return;
     const stream = new EventSource(DESK_STREAM);
     const timers = new Map<string, ReturnType<typeof setTimeout>>();
     stream.onmessage = m => {
