@@ -20,12 +20,14 @@ export function Routes() {
       <motion.div key={stageKey(location)} className={styles.stage} initial={PAGE.initial} animate={PAGE.animate} exit={PAGE.exit} transition={PAGE.transition}>
         <Suspense fallback={<SkeletonRows rows={8} />}>
           <Switch location={location}>
-            <Route path="/" component={DeskPage} />
-            <Route path="/desk"><Redirect to={`/${window.location.search}`} replace /></Route>
-            <Route path="/inbox"><Redirect to={`/${window.location.search}`} replace /></Route>
+            <Route path="/court" component={DeskPage} />
+            {/* Court is the canonical name; the old Desk and inbox addresses keep working */}
+            <Route path="/"><Redirect to={`/court${window.location.search}`} replace /></Route>
+            <Route path="/desk"><Redirect to={`/court${window.location.search}`} replace /></Route>
+            <Route path="/inbox"><Redirect to={`/court${window.location.search}`} replace /></Route>
             <Route path="/o/:prefix" component={OrchestratorPage} />
             <Route path="/memory" component={MemoryPage} />
-            <Route><Redirect to="/" replace /></Route>
+            <Route><Redirect to="/court" replace /></Route>
           </Switch>
         </Suspense>
       </motion.div>

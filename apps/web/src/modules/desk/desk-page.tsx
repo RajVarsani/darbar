@@ -35,6 +35,7 @@ const openUrl = (href: string | null | undefined) => { if (href) window.open(hre
 export function DeskPage() {
   const { data, error, isLoading } = useInbox();
   useDeskEvents();
+  useEffect(() => { const before = document.title; document.title = 'Court · Darbar'; return () => { document.title = before; }; }, []);
   const { data: open } = useOpenTasks();
   const actions = useItemActions();
   const search = useSearch();
@@ -159,7 +160,7 @@ export function DeskPage() {
   // DAR-529: a source tab dropped on a card (or picked in its menu) moves, or with Option/Alt copies, to that item
   async function sourceAction(kind: 'move' | 'copy', drag: SourceDrag, targetId: string) {
     const to = items.find(i => i.id === targetId);
-    const topic = to ? headline(to, names) : 'the item';
+    const topic = to ? headline(to, names) : 'the matter';
     try {
       const moved: string[] = [];
       for (const sid of drag.sourceIds) {
@@ -236,7 +237,7 @@ export function DeskPage() {
     'g a': () => setArchiveOpen(true),
   });
 
-  if (error && !data) return <div className={styles.page}><EmptyState title="Desk unavailable">{errorText(error)}</EmptyState></div>;
+  if (error && !data) return <div className={styles.page}><EmptyState title="Court unavailable">{errorText(error)}</EmptyState></div>;
 
   return (
     <div className={styles.page} data-pane-open={paneOpen || undefined}>
@@ -245,7 +246,7 @@ export function DeskPage() {
           query={query} onQuery={setQuery} searchRef={searchRef} selectedId={selectedId} onSelect={select} names={names} />
       )}
       <section className={pane.pane} data-pane aria-label="Selected">
-        <ErrorBoundary resetKey={selectedId} fallback={<EmptyState title="Could not show this item">Open the source to read it.</EmptyState>}>
+        <ErrorBoundary resetKey={selectedId} fallback={<EmptyState title="Could not show this matter">Open the source to read it.</EmptyState>}>
           {ask ? <AskPane key={ask.id} ask={ask} onBack={back} />
             : item ? (
               <ItemPane item={item} task={task} allItems={items} names={names} orchestrators={data?.orchestrators ?? []} mode={mode} busy={busy}
@@ -253,7 +254,7 @@ export function DeskPage() {
             ) : <p className={pane.emptyPane}>{data ? 'Nothing selected.' : ''}</p>}
         </ErrorBoundary>
       </section>
-      <ArchiveDrawer rows={archiveRows} isOpen={archiveOpen} onClose={() => setArchiveOpen(false)} onOpen={id => { setSelectedId(id); setPaneOpen(true); }} onReopen={id => void reopen(id)} />
+      <ArchiveDrawer noun="matters" rows={archiveRows} isOpen={archiveOpen} onClose={() => setArchiveOpen(false)} onOpen={id => { setSelectedId(id); setPaneOpen(true); }} onReopen={id => void reopen(id)} />
     </div>
   );
 }

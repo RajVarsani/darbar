@@ -125,7 +125,7 @@ export function OrchestratorPage() {
           {ctx ? <span className={styles.ctx}>{ctx.pct}% context</span> : null}
         </div>
         <div className={styles.tools}>
-          <ArchiveButton count={archiveRows.length} onPress={() => setArchiveOpen(true)} />
+          <ArchiveButton noun="tasks" count={archiveRows.length} onPress={() => setArchiveOpen(true)} />
           {t3 ? <Button tone="ghost" size="sm" icon={<TerminalWindow />} hint="T" onPress={() => openT3(t3)}>T3</Button> : null}
           <Button tone="ghost" size="sm" icon={<ListBullets />} hint="L" onPress={() => setLogOpen(true)}>Log</Button>
           <Button tone="ghost" size="sm" icon={<Gear />} hint="," onPress={() => setSettings(true)}>Settings</Button>
@@ -166,7 +166,7 @@ export function OrchestratorPage() {
           )}
         </AnimatePresence>
       )}
-      <ArchiveDrawer rows={archiveRows} isOpen={archiveOpen} onClose={() => setArchiveOpen(false)}
+      <ArchiveDrawer noun="tasks" rows={archiveRows} isOpen={archiveOpen} onClose={() => setArchiveOpen(false)}
         onOpen={r => { setSelected(r); setOpenRef(r); }}
         onReopen={r => { const t = model.byRef.get(r); if (t) void move(t, 'todo').catch(() => undefined); }} />
       <LogDrawer events={merged?.events ?? []} isOpen={logOpen} onClose={() => setLogOpen(false)} />

@@ -48,7 +48,7 @@ function Results({ scope }: { scope: 'all' | 'orchestrators' }) {
     closePalette();
     if (kind === 'go') navigate(value);
     else if (kind === 'o') navigate(`/o/${value}`);
-    else if (kind === 'item') navigate(`/?item=${encodeURIComponent(value)}`);
+    else if (kind === 'item') navigate(`/court?item=${encodeURIComponent(value)}`);
     else if (kind === 'task') { const [projectId, ref] = value.split('/'); navigate(`/o/${prefixOf.get(projectId ?? '') ?? ''}?task=${encodeURIComponent(ref ?? '')}`); }
     else if (kind === 'mem') navigate(`/memory?q=${encodeURIComponent(value)}`);
   }
@@ -58,14 +58,14 @@ function Results({ scope }: { scope: 'all' | 'orchestrators' }) {
       <SearchField autoFocus aria-label="Search" className={styles.search} fullWidth>
         <SearchField.Group>
           <SearchField.SearchIcon />
-          <SearchField.Input placeholder={all ? 'Search items, tasks, orchestrators, memory…' : 'Go to orchestrator…'} />
+          <SearchField.Input placeholder={all ? 'Search matters, tasks, orchestrators, memory…' : 'Go to orchestrator…'} />
         </SearchField.Group>
       </SearchField>
       <ListBox aria-label="Results" className={styles.list} onAction={k => run(String(k))} renderEmptyState={() => <p className={styles.empty}>No match</p>}>
         {all ? (
           <ListBox.Section>
             <Header className={styles.head}>Go to</Header>
-            <ListBox.Item id="go:/" textValue="Desk"><span className={styles.ref} /><span className={styles.main}>Desk</span><kbd className={styles.key}>g d</kbd></ListBox.Item>
+            <ListBox.Item id="go:/court" textValue="Court"><span className={styles.ref} /><span className={styles.main}>Court</span><kbd className={styles.key}>g d</kbd></ListBox.Item>
             <ListBox.Item id="go:/memory" textValue="Memory"><span className={styles.ref} /><span className={styles.main}>Memory</span><kbd className={styles.key}>g m</kbd></ListBox.Item>
           </ListBox.Section>
         ) : null}
@@ -79,7 +79,7 @@ function Results({ scope }: { scope: 'all' | 'orchestrators' }) {
         </ListBox.Section>
         {all ? (
           <ListBox.Section>
-            <Header className={styles.head}>Desk items</Header>
+            <Header className={styles.head}>Matters</Header>
             {(inbox?.items ?? []).map(i => {
               const line = headline(i, inbox?.names ?? {});
               return (

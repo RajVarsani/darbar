@@ -81,7 +81,7 @@ export function SourceTabs({ item, groups, names, rajNames, picked, onPick, onSo
   useHotkeys({ '[': () => step(-1), ']': () => step(1) });
 
   const dupes = new Set(groups.map(tabLabel).filter((l, i, all) => all.indexOf(l) !== i));
-  if (!groups.length || !selected) return <EmptyState title="No sources">This item has no linked thread, PR or issue.</EmptyState>;
+  if (!groups.length || !selected) return <EmptyState title="No sources">This matter has no linked thread, PR or issue.</EmptyState>;
   const glide = `source-tab-${item.id}`;
   const live = slackActionsOn();
   return (
