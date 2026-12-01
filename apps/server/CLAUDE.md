@@ -72,6 +72,11 @@ mounted on `/desk/slack` only (not the `/inbox` alias). `sourceKey` is the sourc
 Max 20 sends a minute, text 1 to 4000 characters, one `audit desk-slack {...}` log line per send with no text. After a post the message is
 appended to the thread cache and the item source, so `turn` recomputes ("You spoke last"). No MCP tool, Gabbar or orchestrator code calls it.
 `addSource` folds every duplicate source of a key into one on each write, and a reaction `ts` may be any message of any source of that thread.
+Desk images (DAR-546): stored messages carry `files` metadata (`id`, `name`, `mimetype`, `size`; no URL), backfilled on the next read of the thread.
+`GET /api/desk/slack-file/:itemId/:fileId` (`src/slack-files.ts`, /desk only, 403 on `x-forwarded-host` or a non same-origin `Sec-Fetch-Site`) streams a file of a message
+the item holds: images only (never svg), `DESK_SLACK_FILE_MAX_BYTES`, the token only in a header to files.slack.com. `POST /api/desk/slack/upload`
+`{itemId, sourceKey, text?, files: [{name, type, data}]}` posts png/jpeg/gif/webp (bytes checked, at most `DESK_SLACK_UPLOAD_MAX_FILES`) into the stored thread as Raj via
+`files.getUploadURLExternal` + `files.completeUploadExternal`, behind the same guard, flag, rate limit and audit line as `/reply`; no broadcast.
 PR detail (DAR-508): `GET /api/desk/items/:id/sources/:sourceId/pr` returns a PR source's GitHub conversation (`src/pr-detail.ts`, one
 `gh api graphql` call under gh's own login, cached 5 minutes, `?refresh=1` at most every 15 seconds). Repo and number come from the stored source.
 Linear detail (DAR-517): `GET /api/desk/items/:id/sources/:sourceId/linear` returns a Linear source's issue or project detail (`src/linear-detail.ts`,

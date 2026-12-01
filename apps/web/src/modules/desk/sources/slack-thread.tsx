@@ -7,6 +7,7 @@ import { Pressable } from '../../../ui/pressable/pressable';
 import { HoverTip } from '../../../ui/tooltip/tip';
 import { ReactionPicker } from '../slack-actions/reaction-picker';
 import { EmojiMark, Mrkdwn, type Directory } from './mrkdwn';
+import { fileOnlyText, SlackFiles } from './slack-files';
 import type { SourceGroup } from './source-groups';
 import styles from './slack.module.css';
 
@@ -76,7 +77,7 @@ function runs(messages: ItemMessage[], dir: Directory): Run[] {
   return out;
 }
 
-function Message({ m, head, run, dir, onReact }: { m: ItemMessage; head: boolean; run: Run; dir: Directory; onReact?: React_ }) {
+function Message({ m, head, run, dir, onReact, itemId }: { m: ItemMessage; head: boolean; run: Run; dir: Directory; onReact?: React_; itemId: string }) {
   const s = slackSeconds(m.ts);
   return (
     <div className={styles.message} data-head={head || undefined}>
@@ -91,7 +92,8 @@ function Message({ m, head, run, dir, onReact }: { m: ItemMessage; head: boolean
             <HoverTip className={styles.time} content={stamp(s)}><time>{when(s)}</time></HoverTip>
           </div>
         ) : null}
-        <Mrkdwn text={m.text ?? ''} dir={dir} />
+        {m.files?.length && fileOnlyText(m.text ?? '') ? null : <Mrkdwn text={m.text ?? ''} dir={dir} />}
+        {m.files?.length ? <SlackFiles itemId={itemId} files={m.files} /> : null}
         {m.reactions?.length ? <Reactions m={m} reactions={m.reactions} dir={dir} onReact={onReact} /> : null}
       </div>
       {onReact ? <div className={styles.hoverBar}><ReactionPicker size={24} onPick={name => onReact(m, name, true)} /></div> : null}
@@ -100,12 +102,12 @@ function Message({ m, head, run, dir, onReact }: { m: ItemMessage; head: boolean
 }
 
 // a Slack thread as Slack draws it: header, root message, a replies rule, then the replies
-export function SlackThread({ group, dir, onReact }: { group: SourceGroup; dir: Directory; onReact?: React_ }) {
+export function SlackThread({ itemId, group, dir, onReact }: { itemId: string; group: SourceGroup; dir: Directory; onReact?: React_ }) {
   const root = group.source.threadTs;
   const rootAt = root ? group.messages.findIndex(m => m.ts === root) : -1;
   const head = rootAt >= 0 ? group.messages.slice(0, rootAt + 1) : [];
   const replies = rootAt >= 0 ? group.messages.slice(rootAt + 1) : group.messages;
-  const draw = (list: ItemMessage[]) => runs(list, dir).map(r => r.messages.map((m, i) => <Message key={m.ts} m={m} head={i === 0} run={r} dir={dir} onReact={onReact} />));
+  const draw = (list: ItemMessage[]) => runs(list, dir).map(r => r.messages.map((m, i) => <Message key={m.ts} m={m} head={i === 0} run={r} dir={dir} onReact={onReact} itemId={itemId} />));
   return (
     <section className={styles.thread} id={`source-${group.key}`} aria-label={`Slack ${group.label}`}>
       {!group.messages.length ? <p className={styles.none}>No retained messages. Open the thread in Slack to read it.</p> : null}

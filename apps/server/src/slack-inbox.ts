@@ -9,6 +9,7 @@ import { workItemEvidence } from './slack-work-item';
 import { itemTriagePass } from './inbox-item-triage';
 import { finishInboxMoves, migrateInboxItems, retainInboxMessages } from './inbox-items';
 import { applySlackEdit } from './slack-edits';
+import { filesOf } from './slack-files';
 
 // ---------- pure derived state (unit-tested) ----------
 const tsNum = (ts: string | null | undefined) => (ts ? Number(ts) : 0);
@@ -186,29 +187,33 @@ async function shape(m: SlackJson): Promise<SlackInboxMessage> {
   const text = textOf(m);
   const reactions = reactionsOf(m);
   const bot = !!m.bot_id || m.subtype === 'bot_message';
-  return { ts: String(m.ts), user: u, userName, text, via: owned(u), ...(reactions.length ? { reactions } : {}), ...(bot ? { bot } : {}) };
+  const files = filesOf(m);
+  return { ts: String(m.ts), user: u, userName, text, via: owned(u), ...(reactions.length ? { reactions } : {}), ...(bot ? { bot } : {}), ...(files ? { files } : {}) };
 }
 
 // reactions change without a new message: refresh them on the stored copies (in place), and say
 // whether the newest one changed, since that is what triage reads
-function applyReactions(prev: SlackThreadDoc, raw: SlackJson[]): { changed: boolean; lastChanged: boolean } {
+function applyReactions(prev: SlackThreadDoc, raw: SlackJson[]): { changed: boolean; lastChanged: boolean; reacted: boolean } {
   const byTs = new Map(raw.map((m) => [String(m.ts), m]));
-  let changed = false, lastChanged = false;
+  let changed = false, lastChanged = false, reacted = false;
   prev.messages = prev.messages.map((m, i) => {
     const r = byTs.get(m.ts);
     if (!r) return m;
+    // DAR-546: messages stored before file metadata existed pick it up on the next read
+    const files = m.files ? undefined : filesOf(r);
+    if (files) { changed = true; m = { ...m, files }; }
     const next = reactionsOf(r);
     if (JSON.stringify(next) === JSON.stringify(m.reactions ?? [])) return m;
-    changed = true;
+    changed = reacted = true;
     if (i === prev.messages.length - 1) lastChanged = true;
     const { reactions: _old, ...rest } = m;
     return next.length ? { ...rest, reactions: next } : rest;
   });
-  return { changed, lastChanged };
+  return { changed, lastChanged, reacted };
 }
-async function saveReactions(prev: SlackThreadDoc, rx: { changed: boolean; lastChanged: boolean }) {
+async function saveReactions(prev: SlackThreadDoc, rx: { changed: boolean; lastChanged: boolean; reacted: boolean }) {
   if (!rx.changed) return;
-  await SlackThreads.updateOne({ _id: prev._id, lastTs: prev.lastTs }, { $set: { messages: prev.messages, ...(rx.changed ? { triage: null } : {}) } });
+  await SlackThreads.updateOne({ _id: prev._id, lastTs: prev.lastTs }, { $set: { messages: prev.messages, ...(rx.reacted ? { triage: null } : {}) } });
 }
 const keep = (m: SlackJson) => KEEP_SUBTYPES.has(m.subtype);
 

@@ -3,6 +3,14 @@
 const env = process.env;
 
 const port = Number(env.PORT || 4899);
+// a set-but-invalid value must stop the boot: NaN would turn every size or count check off
+const posInt = (name: string, dflt: number): number => {
+  const raw = env[name];
+  if (raw === undefined || raw === '') return dflt;
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < 1) throw new Error(`${name} must be a positive integer, got "${raw}"`);
+  return n;
+};
 const baseUrl = env.BASE_URL || `http://localhost:${port}`;
 
 export const config = {
@@ -32,6 +40,9 @@ export const config = {
   slackUserToken: env.SLACK_USER_TOKEN || '',
   // DAR-504: posting as Raj from the Desk. Off unless DESK_SLACK_SEND=on; off means /api/desk/slack/* answers 404 and nothing is sent
   deskSlackSend: (env.DESK_SLACK_SEND || 'off').toLowerCase() === 'on',
+  // DAR-546: per-file byte cap for Slack images the Desk shows or Raj uploads, and how many images one reply carries
+  deskSlackFileMaxBytes: posInt('DESK_SLACK_FILE_MAX_BYTES', 10_000_000),
+  deskSlackUploadMaxFiles: posInt('DESK_SLACK_UPLOAD_MAX_FILES', 4),
   slackInboxPollMs: Number(env.SLACK_INBOX_POLL_MS || 60_000),
   slackInboxBackfillDays: Number(env.SLACK_INBOX_BACKFILL_DAYS || 14),
   slackInboxCallsPerMin: Number(env.SLACK_INBOX_CALLS_PER_MIN || 30),
