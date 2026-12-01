@@ -114,6 +114,7 @@
   --thread-hover: var(--bg-hover);
   --send-ready: var(--brand-slack-send);
   --slack-pick-active: var(--brand-slack-pick);
+  --slack-emoji-active: color-mix(in srgb, var(--thread-link) 16%, transparent);
   --slack-pick-active-fg: var(--neutral-white);
   --thread-avatar-fg: var(--neutral-white);
   --thread-reaction-bg: var(--bg-sunken);

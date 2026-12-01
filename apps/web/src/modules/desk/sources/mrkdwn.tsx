@@ -1,7 +1,7 @@
 import { Fragment, type ReactNode } from 'react';
 import type { SlackPerson } from '../../../lib/api/types';
 import { own, ownText } from '../../../lib/format/own';
-import { safeHttp } from '../../../lib/format/slack-text';
+import { safeHttp, safeHttps } from '../../../lib/format/slack-text';
 import { emoji } from './emoji';
 import styles from './slack.module.css';
 
@@ -10,6 +10,8 @@ import styles from './slack.module.css';
 
 export type Directory = {
   users: Record<string, SlackPerson>;
+  // DAR-519 workspace emoji by name: an image url, or an alias of a standard emoji
+  emoji?: Record<string, { url: string | null; aliasOf: string | null }>;
   channels: Record<string, { name: string }>;
   names: Record<string, string>;
   self: Set<string>;
@@ -46,12 +48,22 @@ function entity(inner: string, dir: Directory): ReactNode {
 }
 
 // emoji shortcodes, then plain text
-function emojis(text: string): ReactNode[] {
+// a shortcode as Slack draws it: the standard glyph, the workspace's image, or the text when neither is known
+export function EmojiMark({ name, dir, className }: { name: string; dir: Directory; className?: string }) {
+  const glyph = emoji(name);
+  if (glyph) return <span className={[styles.emoji, className].filter(Boolean).join(' ')} role="img" aria-label={name}>{glyph}</span>;
+  const custom = own(dir.emoji, name);
+  const url = safeHttps(custom?.url);
+  if (url) return <img className={[styles.customImg, className].filter(Boolean).join(' ')} src={url} alt={`:${name}:`} title={`:${name}:`} loading="lazy" referrerPolicy="no-referrer" />;
+  const alias = custom?.aliasOf ? emoji(custom.aliasOf) : null;
+  if (alias) return <span className={[styles.emoji, className].filter(Boolean).join(' ')} role="img" aria-label={name}>{alias}</span>;
+  return <span className={styles.custom}>:{name}:</span>;
+}
+
+function emojis(text: string, dir: Directory): ReactNode[] {
   return text.split(/(:[a-z0-9_+'-]+(?:::skin-tone-\d)?:)/g).map(part => {
     const m = /^:([a-z0-9_+'-]+(?:::skin-tone-\d)?):$/.exec(part);
-    if (!m) return part;
-    const glyph = emoji(m[1]!);
-    return glyph ? <span className={styles.emoji} role="img" aria-label={m[1]}>{glyph}</span> : <span className={styles.custom}>{part}</span>;
+    return m ? <EmojiMark name={m[1]!} dir={dir} /> : part;
   });
 }
 
@@ -68,8 +80,8 @@ function styled(text: string, dir: Directory): ReactNode[] {
     const m = re.exec(text);
     if (m && (!best || m.index + m[1]!.length < best.at)) best = { at: m.index + m[1]!.length, len: m[0].length - m[1]!.length, lead: text.slice(0, m.index + m[1]!.length), body: m[2]!, wrap };
   }
-  if (!best) return emojis(decode(text));
-  return [...emojis(decode(best.lead)), best.wrap(keyed(styled(best.body, dir))), ...styled(text.slice(best.at + best.len), dir)];
+  if (!best) return emojis(decode(text), dir);
+  return [...emojis(decode(best.lead), dir), best.wrap(keyed(styled(best.body, dir))), ...styled(text.slice(best.at + best.len), dir)];
 }
 
 // one line: inline code first, then <entities>, then styles

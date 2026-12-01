@@ -1,0 +1,24 @@
+/* Slack's emoji picker */
+.picker { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; width: 352px; height: 400px; max-height: 70dvh; }
+.search { padding: 10px 10px 6px; }
+.search :global(.search-field__group) { height: 32px; border-radius: 8px; }
+.search :global(.search-field__input) { font-size: var(--size-13); }
+.tabs { display: flex; gap: 2px; min-height: 0; padding: 0 8px; border-bottom: 1px solid var(--line-subtle); }
+.tab { display: grid; place-items: center; width: 34px; height: 30px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--text-tertiary); font-size: 16px; cursor: pointer; }
+.tab:hover { color: var(--text-primary); }
+.tab[data-on] { color: var(--text-primary); border-bottom-color: var(--thread-link); }
+.scroll { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 6px 6px; }
+.section { content-visibility: auto; contain-intrinsic-size: auto 200px; }
+.head { position: sticky; top: 0; z-index: 1; padding: 8px 6px 4px; background: var(--popover-bg); font: var(--weight-medium) var(--size-12) / 1.3 var(--font-sans); color: var(--text-secondary); }
+.grid { display: grid; grid-template-columns: repeat(9, 36px); gap: 0; }
+.cell { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 6px; background: transparent; cursor: pointer; font-size: 22px; line-height: 1; font-family: 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif; }
+.cell img { width: 22px; height: 22px; object-fit: contain; }
+.cell:hover, .cell[data-active] { background: var(--slack-emoji-active); }
+.preview { display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 14px; border-top: 1px solid var(--line-subtle); font-size: var(--size-13); color: var(--text-primary); }
+.preview img { width: 32px; height: 32px; object-fit: contain; }
+.big { font-size: 30px; line-height: 1; font-family: 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif; }
+.note { padding: 14px; font: var(--text-label); color: var(--text-tertiary); }
+@media (max-width: 760px) {
+  .picker { width: min(352px, calc(100vw - 24px)); }
+  .grid { grid-template-columns: repeat(auto-fill, 36px); }
+}
