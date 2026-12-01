@@ -6,6 +6,7 @@ import { ArchiveButton } from '../../../ui/archive/archive';
 import { LaneBoard, LaneColumn, LaneEmpty, LaneSub } from '../../../ui/kanban/lane';
 import { BOARD, VIEW_LABEL, type BoardView, type DeskColumns, type DeskView } from '../model/desk-model';
 import { DeskCard } from './desk-card';
+import type { SourceAction } from '../sources/source-drag';
 import styles from './board.module.css';
 
 type Props = {
@@ -13,6 +14,7 @@ type Props = {
   counts: Record<DeskView, number>;
   onArchive: () => void;
   onMerge: (fromId: string, toId: string) => void;
+  onSource?: SourceAction;
   activeColumn: BoardView | null;
   query: string;
   onQuery: (q: string) => void;
@@ -51,7 +53,7 @@ export function DeskBoard(p: Props) {
                 <AnimatePresence initial={false}>
                   {rows.flatMap((r, i) => {
                     const head = v === 'mine' && r.group === 'routing' && rows[i - 1]?.group !== 'routing' ? [<LaneSub key="h-routing">Needs routing</LaneSub>] : [];
-                    return [...head, <DeskCard key={r.id} row={r} selected={r.id === p.selectedId} onSelect={p.onSelect} names={p.names} onMerge={p.onMerge} />];
+                    return [...head, <DeskCard key={r.id} row={r} selected={r.id === p.selectedId} onSelect={p.onSelect} names={p.names} onMerge={p.onMerge} onSource={p.onSource} />];
                   })}
                 </AnimatePresence>
                 {!rows.length ? <LaneEmpty>{p.query ? 'No matches.' : EMPTY[v]}</LaneEmpty> : null}

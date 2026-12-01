@@ -32,3 +32,8 @@
 .card { padding: var(--space-6) var(--pane-gutter) 0; }
 @media (max-width: 760px) {
 }
+.handle { display: inline-grid; grid-auto-flow: column; align-items: center; gap: var(--space-3); }
+.handle[draggable='true'] { cursor: grab; }
+.menuSurface { padding: var(--space-5); }
+.menuForm { display: grid; gap: var(--space-4); width: min(360px, calc(100vw - 32px)); outline: none; }
+.menuTitle { font: var(--text-strong); font-size: var(--size-13); }

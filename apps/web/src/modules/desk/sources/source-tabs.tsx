@@ -1,7 +1,11 @@
 import { ArrowSquareOut } from '@phosphor-icons/react';
 import { Tabs } from '@heroui/react';
 import { motion } from 'motion/react';
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { sourceMovesOn } from '../../../lib/api/source-moves';
+import { useInbox } from '../../../lib/queries/use-inbox';
+import { endSourceDrag, startSourceDrag, type SourceAction, type SourceDrag } from './source-drag';
+import { SourceMenu } from './source-menu';
 import type { InboxItem } from '../../../lib/api/types';
 import { useHotkeys } from '../../../lib/keys/use-hotkeys';
 import { fade } from '../../../lib/motion/spec';
@@ -19,7 +23,7 @@ import { LiveThread } from '../slack-actions/live-thread';
 import { activeGroup, toneOf, type SourceGroup } from './source-groups';
 import styles from './tabs.module.css';
 
-type Props = { item: InboxItem; groups: SourceGroup[]; names: Record<string, string>; rajNames: Set<string>; picked: string | null; onPick: (key: string) => void };
+type Props = { item: InboxItem; groups: SourceGroup[]; names: Record<string, string>; rajNames: Set<string>; picked: string | null; onPick: (key: string) => void; onSourceAction?: SourceAction };
 
 // Slack shows `# channel` with the mark, so the tab drops the leading #
 const tabLabel = (g: SourceGroup) => g.kind === 'slack' && g.label.startsWith('#') ? g.label.slice(1) : g.label;
@@ -33,7 +37,20 @@ function rootStamp(g: SourceGroup) {
 const APP: Record<SourceGroup['kind'], string> = { slack: 'Slack', github: 'GitHub', linear: 'Linear', other: 'source' };
 
 // one tab per source (Slack thread, PR, Linear issue); the selected tab draws that source natively
-export function SourceTabs({ item, groups, names, rajNames, picked, onPick }: Props) {
+export function SourceTabs({ item, groups, names, rajNames, picked, onPick, onSourceAction }: Props) {
+  const { data: inbox } = useInbox();
+  const [menu, setMenu] = useState<{ drag: SourceDrag; anchor: HTMLElement } | null>(null);
+  const moves = !!onSourceAction && sourceMovesOn();
+  const dragOf = (g: SourceGroup): SourceDrag => ({ itemId: item.id, sourceIds: g.sources.map(x => x.id), label: g.kind === 'slack' && g.label.startsWith('#') ? g.label : tabLabel(g) });
+  // the tab strip owns the context menu (right click, the menu key or Shift+F10 on a focused tab)
+  const onContextMenu = (e: React.MouseEvent) => {
+    if (!moves) return;
+    const tab = (e.target as HTMLElement).closest<HTMLElement>('[data-source-tab]');
+    const g = tab ? groups.find(x => x.key === tab.dataset.sourceTab) : undefined;
+    if (!tab || !g) return;
+    e.preventDefault();
+    setMenu({ drag: dragOf(g), anchor: tab });
+  };
   const selected = activeGroup(groups, picked)?.key ?? null;
   const panel = useRef<HTMLDivElement>(null);
   const { directory } = useSlackDirectory();
@@ -69,14 +86,21 @@ export function SourceTabs({ item, groups, names, rajNames, picked, onPick }: Pr
   const live = slackActionsOn();
   return (
     <Tabs variant="secondary" className={styles.tabs} selectedKey={selected} onSelectionChange={k => onPick(String(k))}>
-      <Tabs.ListContainer className={styles.strip}>
+      <Tabs.ListContainer className={styles.strip} onContextMenu={onContextMenu}>
         <Tabs.List aria-label="Sources" className={styles.list}>
           {groups.map(g => (
             <Tabs.Tab key={g.key} id={g.key} className={styles.tab} data-source-tab={g.key}>
               {g.key === selected ? <Glide id={glide} tone="line" /> : null}
-              <span className={styles.mark} style={{ color: toneOf(g.source) }}><SourceIcon source={g.source} size={13} /></span>
-              <span className={styles.label}>{tabLabel(g)}</span>
-              {dupes.has(tabLabel(g)) && rootStamp(g) ? <span className={styles.when}>{rootStamp(g)}</span> : null}
+              <span
+                className={styles.handle}
+                draggable={moves}
+                onDragStart={e => { const d = dragOf(g); startSourceDrag(d); e.dataTransfer.setData('text/plain', d.label); e.dataTransfer.effectAllowed = 'copyMove'; }}
+                onDragEnd={() => endSourceDrag()}
+              >
+                <span className={styles.mark} style={{ color: toneOf(g.source) }}><SourceIcon source={g.source} size={13} /></span>
+                <span className={styles.label}>{tabLabel(g)}</span>
+                {dupes.has(tabLabel(g)) && rootStamp(g) ? <span className={styles.when}>{rootStamp(g)}</span> : null}
+              </span>
             </Tabs.Tab>
           ))}
         </Tabs.List>
@@ -101,6 +125,7 @@ export function SourceTabs({ item, groups, names, rajNames, picked, onPick }: Pr
           </Tabs.Panel>
         );
       })}
+      {moves ? <SourceMenu item={item} allItems={inbox?.items ?? []} target={menu} onClose={() => setMenu(null)} onAction={onSourceAction!} /> : null}
     </Tabs>
   );
 }

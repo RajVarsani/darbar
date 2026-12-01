@@ -1,10 +1,12 @@
 /* the item action bar: one row, never clipped, never wrapped; tiers follow the pane's width (.pane is the container) */
-.bar { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); padding: var(--space-4) var(--pane-gutter); border-bottom: 1px solid var(--line-subtle); }
-.back { grid-column: 1; display: none; }
+/* a compact toolbar under the item's context: Done first and quiet, the rest ghost, the menu at the end */
+.bar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); padding-top: var(--space-2); }
+.bar > :nth-child(1) { grid-column: 1; }
 .bar > :nth-child(2) { grid-column: 2; }
 .bar > :nth-child(3) { grid-column: 3; }
-.bar > :nth-child(4) { grid-column: 4; }
-.primary { display: inline-grid; grid-auto-flow: column; align-items: center; gap: var(--space-3); white-space: nowrap; }
+.primary { display: inline-grid; grid-auto-flow: column; align-items: center; gap: var(--space-3); height: 30px; padding: 0 var(--space-5); border-radius: 8px; background: var(--bg-sunken); white-space: nowrap; font-size: var(--size-13); }
+.primary:not([data-done]) .icon { color: var(--tone-ok); }
+.action { height: 30px; border-radius: 8px; font-size: var(--size-13); color: var(--text-secondary); }
 .secondary { display: grid; grid-auto-flow: column; justify-content: start; align-items: center; gap: var(--space-1); min-width: 0; overflow: hidden; }
 .action { display: inline-grid; grid-auto-flow: column; align-items: center; gap: var(--space-3); white-space: nowrap; }
 .icon { display: grid; place-items: center; font-size: 15px; }
@@ -28,7 +30,4 @@
 }
 @container (max-width: 330px) {
   .action[data-drop='3'] { display: none; }
-}
-@media (max-width: 760px) {
-  .back { display: grid; }
 }
