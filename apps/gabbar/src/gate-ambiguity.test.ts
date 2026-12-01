@@ -338,12 +338,12 @@ test('the refused combination still holds what the sender wrote', async () => {
   expect(held[0]!.kind).toBe('addition');
 });
 
-test('Gabbar posts no Slack text for intake (no receipt, no check mark, no localhost link)', async () => {
+test('Gabbar posts no Slack text for intake (no receipt, no reactions, no localhost link)', async () => {
   const bot = await Bun.file(new URL('./bot.ts', import.meta.url)).text();
   const agent = await Bun.file(new URL('./agent.ts', import.meta.url)).text();
   expect(bot.match(/\b(?:say|chat\.postMessage)\??(?:\.)?\(/g)).toBeNull();
   expect(agent).not.toContain('chat.postMessage');
-  expect(bot).not.toContain('white_check_mark');
+  expect(bot).not.toMatch(/reactions\.|eyesOn|eyesOff/);
   expect(agent).not.toContain('itemReceipt');
   expect(agent).not.toContain('localhost:${');
 });

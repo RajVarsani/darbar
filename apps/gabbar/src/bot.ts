@@ -138,25 +138,10 @@ async function buildHistory(client: any, channel: string, threadTs: string | nul
   return history;
 }
 
-// immediate feedback: 👀 on intake, ✅/❌ on outcome — best-effort, never blocks the reply
-let reactWarned = false;
-async function react(client: any, method: 'add' | 'remove', channel: string, timestamp: string, name: string) {
-  try {
-    await client.reactions[method]({ channel, timestamp, name });
-  } catch (e: any) {
-    const err = e?.data?.error ?? String(e);
-    if (err === 'already_reacted' || err === 'no_reaction') return;
-    if (!reactWarned) {
-      reactWarned = true;
-      console.error(`gabbar: reactions.${method} failed (${err}) — check reactions:write scope`);
-    }
-  }
-}
-
 // "Gabbar is thinking..." via the Assistants status API; probed once, auto-clears on reply.
 // DM and channel-thread surfaces latch independently — the API may accept one, refuse the other.
 let statusUsable: boolean | null = null; // im
-let channelStatusUnusable = false; // non-im: latched real API error → hourglass fallback
+let channelStatusUnusable = false; // non-im: latched real API error
 let statusWarned = false;
 async function setThinking(client: any, channel: string, threadTs: string, isIm: boolean): Promise<boolean> {
   if (isIm ? statusUsable === false : channelStatusUnusable) return false;
@@ -199,33 +184,6 @@ function thinkingOff(client: any, channel: string, threadTs: string, isIm: boole
   void set.catch(() => false).then(() => clearThinking(client, channel, threadTs, isIm));
 }
 
-// eyes add is fire-and-forget, but removal must chain on it or a slow add outruns the remove
-const pendingEyes = new Map<string, Promise<void>>();
-const pendingHourglass = new Map<string, Promise<void>>();
-function eyesOn(client: any, channel: string, ts: string) {
-  pendingEyes.set(`${channel}:${ts}`, react(client, 'add', channel, ts, 'eyes'));
-}
-// in-progress fallback where the status API refuses: hourglass chained after the eyes ack
-function hourglassOn(client: any, channel: string, ts: string) {
-  const key = `${channel}:${ts}`;
-  const eyes = pendingEyes.get(key);
-  if (!eyes) return; // final swap already ran — too late for a progress marker
-  pendingHourglass.set(key, eyes.then(() => react(client, 'add', channel, ts, 'hourglass_flowing_sand')));
-}
-function eyesOff(client: any, channel: string, ts: string, finalEmoji?: string) {
-  const key = `${channel}:${ts}`;
-  const eyes = pendingEyes.get(key) ?? Promise.resolve();
-  const hourglass = pendingHourglass.get(key);
-  pendingEyes.delete(key);
-  pendingHourglass.delete(key);
-  void Promise.all([eyes, hourglass])
-    .then(() => Promise.all([
-      react(client, 'remove', channel, ts, 'eyes'),
-      hourglass ? react(client, 'remove', channel, ts, 'hourglass_flowing_sand') : undefined,
-    ]))
-    .then(() => { if (finalEmoji) void react(client, 'add', channel, ts, finalEmoji); });
-}
-
 // DAR-235. The message budget opens HERE, around the whole message, and no longer inside runAgent.
 //
 // It was opened by the thing that runs the model, so the two darbar reads the transport makes first
@@ -259,10 +217,8 @@ async function handleMessage({ message, event, client, loopProject }: any) {
   if (!text && !m.files?.length) { skip('empty', m); return; }
   console.log(`gabbar: handle ${event?.type ?? 'message'} ch=${m.channel} ts=${m.ts} thread=${threadTs ?? '-'}${loopProject ? ' loop' : ''}`);
 
-  eyesOn(client, m.channel, m.ts);
   const isIm = m.channel_type === 'im';
-  void thinkingOn(client, m.channel, threadTs ?? m.ts, isIm)
-    .then((shown) => { if (!shown && !isIm) hourglassOn(client, m.channel, m.ts); });
+  void thinkingOn(client, m.channel, threadTs ?? m.ts, isIm);
 
   const [name, attach, history, tracked] = await Promise.all([
     slackSenderName(client, m.user),
@@ -271,7 +227,6 @@ async function handleMessage({ message, event, client, loopProject }: any) {
     existingInboxItem(m.channel, threadTs),
   ]);
   if (!text && attach.items.length === 0) {
-    eyesOff(client, m.channel, m.ts, 'x');
     thinkingOff(client, m.channel, threadTs ?? m.ts, isIm);
     return;
   }
@@ -300,14 +255,12 @@ async function handleMessage({ message, event, client, loopProject }: any) {
     });
     if (!handled) await runAgent(ctx, history, text);
   }
-  // DAR-486: intake is silent. No text receipt, no check mark; the working eyes reaction is simply removed.
-  eyesOff(client, m.channel, m.ts);
   // chained clear on every surface: drains pendingStatus, and on DMs (which auto-clear on
   // reply) it still catches a rate-limit-delayed set landing after the reply
   thinkingOff(client, m.channel, threadTs ?? m.ts, isIm);
 }
 
-// Unexpected failures clear the intake reaction and status.
+// Unexpected failures clear the thinking status.
 async function safeHandle(args: any) {
   try {
     await handle(args);
@@ -315,7 +268,6 @@ async function safeHandle(args: any) {
     console.error('gabbar handler error:', e);
     const m = args.message ?? args.event;
     if (m?.channel && m?.ts) {
-      eyesOff(args.client, m.channel, m.ts, 'x');
       thinkingOff(args.client, m.channel, m.thread_ts ?? m.ts, m.channel_type === 'im');
     }
   }
