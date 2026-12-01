@@ -3,6 +3,7 @@ import type { Context } from 'hono';
 import { config, InboxItems, SlackThreads } from '@darbar/core';
 import type { InboxSlackSource, SlackInboxMessage, SlackInboxReaction } from '@darbar/core';
 import { findInboxItem, getInboxItem, itemKey, itemMessages, joinSource, slackMessageLink, sourceContains, threadOwners, writeInbox } from './inbox-items';
+import { signalItem } from './item-decide';
 import { sourceKey } from './item-sources';
 import { nameOf } from './slack-inbox';
 
@@ -155,7 +156,10 @@ async function recordPosted(itemId: string, source: InboxSlackSource, message: S
     for (const holder of holders) {
       const doc = holder === item._id ? item : await findInboxItem(holder);
       if (!doc) continue;
-      await joinSource(doc._id, posted, Number(message.ts) > Number(doc.lastActivityTs) ? { set: { lastActivityTs: message.ts }, unset: { undo: '' } } : {});
+      const newer = Number(message.ts) > Number(doc.lastActivityTs);
+      const joined = await joinSource(doc._id, posted, newer ? { set: { lastActivityTs: message.ts }, unset: { undo: '' } } : {});
+      // DAR-534: Raj's reply is a signal for the central decision, never a state change by itself
+      if (joined && newer) await signalItem(doc._id, 'reply', `You replied in the thread: ${message.text}`);
     }
   });
 }

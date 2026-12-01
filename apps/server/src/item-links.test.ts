@@ -4,7 +4,8 @@ import type { InboxGithubSource, InboxItemDoc, InboxLinearSource, InboxSlackSour
 import { req, reset, teardown } from './test-harness';
 import { mentionSources, prsFinished } from './item-sources';
 import { syncMentionSources, itemKey } from './inbox-items';
-import { __autocloseTest, closeFinishedItems } from './item-autoclose';
+import { __autocloseTest, signalFinishedPrs } from './item-autoclose';
+import { __decideTest } from './item-decide';
 import { itemTriagePass } from './inbox-item-triage';
 import { __triageTest } from './slack-triage';
 import { setLinearClient } from './linear-sync';
@@ -91,7 +92,7 @@ test('close rule: every PR merged or closed; a Linear issue never blocks it', ()
   expect(prsFinished([pr(1, { prState: 'open' }), issue('CORE-1', { stateType: 'completed' })])).toBe(false);
 });
 
-test('an item whose PRs are all merged is closed with PRs merged; held, open and task-linked items are not', async () => {
+test('an item whose PRs are all merged is signalled once per PR set; open and task-linked items are not; nothing closes (DAR-534)', async () => {
   const merged = [pr(1, { prState: 'merged' }), pr(2, { prState: 'merged' })];
   await InboxItems.insertMany([
     item('a', [slackSource([ts(1)]), ...merged]),
@@ -101,34 +102,40 @@ test('an item whose PRs are all merged is closed with PRs merged; held, open and
     item('f', [slackSource([ts(1)]), pr(1, { prState: 'merged' }), pr(3, { prState: 'draft' }), issue('CORE-6', { stateType: 'completed' })]),
     item('e', [slackSource([ts(1)], null), ...merged]),
   ]);
-  expect((await closeFinishedItems()).sort()).toEqual([id('a'), id('d')]);
-  expect(await InboxItems.findOne({ _id: id('a') })).toMatchObject({ state: 'done', why: 'PRs merged', closedBy: 'merge', autoClosedFor: ['acme/api#1', 'acme/api#2'] });
-  for (const c of ['b', 'c', 'e', 'f']) expect((await InboxItems.findOne({ _id: id(c) }))!.state).not.toBe('done');
-});
-
-test('a reopen sticks: no second auto-close for the same PRs, and a hand reopen is respected', async () => {
-  const merged = [pr(1, { prState: 'merged' })];
-  await InboxItems.insertMany([item('a', [slackSource([ts(1)]), ...merged]), item('b', [slackSource([ts(1)]), ...merged], { reopenedAtTs: ts(1) })]);
-  expect(await closeFinishedItems()).toEqual([id('a')]);
-  await InboxItems.updateOne({ _id: id('a') }, { $set: { state: 'needs_routing', why: 'New reply', closedAt: null, closedBy: null, lastActivityTs: ts(5) } });
-  expect(await closeFinishedItems()).toEqual([]);
-  expect((await InboxItems.findOne({ _id: id('a') }))!.state).toBe('needs_routing');
+  expect((await signalFinishedPrs()).sort()).toEqual([id('a'), id('d'), id('e')]);
+  expect(await InboxItems.findOne({ _id: id('a') })).toMatchObject({ state: 'waiting', prSignaledFor: ['acme/api#1', 'acme/api#2'] });
+  expect((await InboxItems.findOne({ _id: id('a') }))!.pendingSignals![0]).toMatchObject({ kind: 'prs_finished' });
+  for (const c of ['a', 'b', 'c', 'd', 'e', 'f']) expect((await InboxItems.findOne({ _id: id(c) }))!.state).not.toBe('done');
+  expect(await signalFinishedPrs()).toEqual([]);
   await InboxItems.updateOne({ _id: id('a') }, { $push: { sources: pr(9, { prState: 'merged' }) } });
-  expect(await closeFinishedItems()).toEqual([id('a')]);
+  expect(await signalFinishedPrs()).toEqual([id('a')]);
 });
 
-test('the triage cycle fills PR state from gh, then closes the finished item (never posts)', async () => {
+test('the triage cycle fills PR state from gh, signals, and the central decision closes the finished item (never posts)', async () => {
   const posts: string[] = [];
   const realFetch = globalThis.fetch;
   globalThis.fetch = (async (input: unknown) => { posts.push(String(input)); return new Response('{}'); }) as typeof fetch;
+  __decideTest.setDebounce(0);
+  Object.assign(config, { anthropicApiKey: 'synthetic-fixture' });
   try {
     await InboxItems.insertOne(item('a', [slackSource([ts(1)]), pr(1202), pr(426, { repo: 'acme/worker' })]));
     __triageTest.setGh(async () => ({ state: 'MERGED', title: 'Fix', isDraft: false }));
+    const asked: string[] = [];
+    __triageTest.setModel(async ({ system, user }) => {
+      if (!system.startsWith('You are the one triage')) return { text: '{"items":[]}', inputTokens: 1, outputTokens: 1 };
+      const data = JSON.parse(user.split('\n')[1]!);
+      asked.push(...data.items.flatMap((i: { signals: { kind: string }[] }) => i.signals.map(x => x.kind)));
+      return { text: JSON.stringify({ items: data.items.map((i: { id: string }) => ({ id: i.id, action: 'done', openAsk: false, owedAsk: null, reason: 'Both PRs merged; the review is done', nextOwner: 'none' })) }), inputTokens: 1, outputTokens: 1 };
+    });
     const stub = { issueByIdentifier: async () => ({ stateType: 'completed' }) } as unknown as LinearClient;
     setLinearClient(stub);
     await InboxItems.updateOne({ _id: id('a') }, { $push: { sources: issue('CORE-477') } });
     await itemTriagePass(owner, '0');
-    expect(await InboxItems.findOne({ _id: id('a') })).toMatchObject({ state: 'done', why: 'PRs merged', closedBy: 'merge' });
+    expect(asked).toContain('prs_finished');
+    const a = await InboxItems.findOne({ _id: id('a') });
+    expect(a).toMatchObject({ state: 'done', why: 'Both PRs merged; the review is done', closedBy: 'triage' });
+    expect(a!.decisions!.at(-1)).toMatchObject({ by: 'decide', action: 'done', applied: true });
+    expect(a!.pendingSignals).toEqual([]);
     expect(posts).toEqual([]);
-  } finally { globalThis.fetch = realFetch; }
+  } finally { globalThis.fetch = realFetch; __decideTest.restore(); }
 });

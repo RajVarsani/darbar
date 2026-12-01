@@ -1,10 +1,10 @@
 import { config, InboxItems } from '@darbar/core';
 import { writeInbox } from './inbox-items';
-import { closeFinishedItems } from './item-autoclose';
+import { signalFinishedPrs } from './item-autoclose';
 
-// DAR-528: a merged PR closes its item within a minute. Every PR source of an open item that is not yet merged or closed is
+// DAR-528/534: a merged PR reaches the central item decision within a minute as a signal. Every PR source of an open item that is not yet merged or closed is
 // polled in batched GraphQL queries (one alias per PR, 40 per query) under gh's own login, separate from the triage cycle's
-// gh budget. Only a change is written; auto-close runs right after. Nothing is posted anywhere; no token in code or logs.
+// gh budget. Only a change is written; finished PR sets are signalled right after. Nothing is posted anywhere; no token in code or logs.
 
 export type PollPr = { owner: string; name: string; number: number };
 export type PrFacts = { state: 'open' | 'draft' | 'merged' | 'closed'; title: string };
@@ -45,11 +45,11 @@ export const factsOf = (pr: { state?: unknown; isDraft?: unknown; merged?: unkno
   return state ? { state, title: typeof pr.title === 'string' ? pr.title.replace(/[\u0000-\u001f\u007f\s]+/g, ' ').trim().slice(0, 200) : '' } : null;
 };
 
-export type PollStats = { prs: number; queries: number; changed: number; closed: string[]; cost: number | null; error?: string };
+export type PollStats = { prs: number; queries: number; changed: number; signalled: string[]; cost: number | null; error?: string };
 
-/** One poll: batch the open PR sources of open items, write changes, then run the close rule. */
+/** One poll: batch the open PR sources of open items, write changes, then signal finished PR sets. */
 export async function pollPrStates(): Promise<PollStats> {
-  const stats: PollStats = { prs: 0, queries: 0, changed: 0, closed: [], cost: null };
+  const stats: PollStats = { prs: 0, queries: 0, changed: 0, signalled: [], cost: null };
   const items = await InboxItems.find({ mergedInto: { $exists: false }, state: { $ne: 'done' }, 'sources.kind': 'github' }, { projection: { sources: 1 } }).toArray();
   const want = new Map<string, { pr: PollPr; ids: Set<string> }>();
   for (const item of items) for (const s of item.sources) {
@@ -90,7 +90,7 @@ export async function pollPrStates(): Promise<PollStats> {
       }
     });
   }
-  stats.closed = await closeFinishedItems();
+  stats.signalled = await signalFinishedPrs();
   return stats;
 }
 
@@ -104,7 +104,7 @@ export function startPrPoll(log: (s: string) => void = console.log): () => void 
     polling = true;
     try {
       const s = await pollPrStates();
-      if (s.changed || s.closed.length) log(`pr poll: ${s.prs} open PRs in ${s.queries} query, ${s.changed} state change(s), closed ${s.closed.map(i => i.slice(0, 8)).join(', ') || 'none'}`);
+      if (s.changed || s.signalled.length) log(`pr poll: ${s.prs} open PRs in ${s.queries} query, ${s.changed} state change(s), signalled ${s.signalled.map(i => i.slice(0, 8)).join(', ') || 'none'}`);
       if (s.error && s.error !== lastError) log(`pr poll: ${s.error}`);
       lastError = s.error ?? '';
     } catch (e) {

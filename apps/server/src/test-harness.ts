@@ -20,6 +20,8 @@
 import { mock } from 'bun:test';
 import * as core from '@darbar/core';
 import { __directoryTest } from './slack-directory';
+import { __triageTest } from './slack-triage';
+import { __decideTest } from './item-decide';
 
 // Minimal structural types: apps/server does not depend on the mongodb package, and this needs four
 // methods off it, so the driver's types are not worth pulling in.
@@ -95,6 +97,7 @@ export async function req<T = AnyDoc>(method: string, path: string, body?: unkno
 
 /** every collection emptied; call it in beforeEach so one test's rows can never explain another's */
 export async function reset() {
+  __decideTest.setDebounce(0);
   for (const coll of [Projects, Tasks, Feedback, Events, MemoryNodes, MemoryEdges, MemoryEpisodes, InboxItems, SlackThreads, SlackInboxCursors, SlackInboxMeta]) await coll.deleteMany({});
   // SCRATCH is one pid-scoped database SHARED by every test file in this bun run, and teardown()
   // (dropDatabase) from a file that finishes before this one starts drops EVERY index out from
@@ -197,3 +200,21 @@ export async function children(parentRef: string): Promise<TaskRow[]> {
 
 // Desk reads resolve Slack names; tests never reach Slack, whatever token .env carries.
 __directoryTest.setFetch(async () => null);
+
+// DAR-534: a stubbed model for both triage prompts. `grouping` answers the message-grouping call (null: no groups expected),
+// `decide` answers the central item decision per item view. Returns the item views the decision saw.
+export type DecideView = { id: string; state: string; messages: { speaker: string; text: string }[]; signals: { kind: string; text: string }[] };
+export type DecideAnswer = { action: string; openAsk: boolean; reason: string; nextOwner: string; owedAsk?: string | null };
+export function stubTriage(grouping: ((data: any) => unknown[]) | null, decide: (view: DecideView) => DecideAnswer) {
+  const seen: DecideView[] = [];
+  __triageTest.setModel(async ({ system, user }) => {
+    const data = JSON.parse(user.split('\n')[1]!);
+    if (system.startsWith('You are the one triage')) {
+      seen.push(...data.items);
+      return { text: JSON.stringify({ items: data.items.map((v: DecideView) => ({ id: v.id, owedAsk: null, ...decide(v) })) }), inputTokens: 1, outputTokens: 1 };
+    }
+    if (system.includes('join is the default')) return { text: JSON.stringify({ groups: grouping ? grouping(data) : [] }), inputTokens: 1, outputTokens: 1 };
+    return { text: '{"items":[]}', inputTokens: 1, outputTokens: 1 };
+  });
+  return seen;
+}

@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeEach, expect, test } from 'bun:test';
 import { config, InboxItems, SlackThreads } from '@darbar/core';
 import type { InboxItemDoc, InboxSlackSource, SlackInboxMessage, SlackThreadDoc } from '@darbar/core';
-import { req, reset, teardown } from './test-harness';
+import { req, reset, stubTriage, teardown } from './test-harness';
 import { itemTriagePass } from './inbox-item-triage';
 import { __triageTest } from './slack-triage';
 import { itemKey } from './inbox-items';
@@ -42,12 +42,13 @@ afterEach(() => {
 });
 afterAll(teardown);
 
-test('a new ask in a thread owned by a done item reopens that item instead of creating a second one', async () => {
+test('a new ask in a thread owned by a done item joins that item and the decision reopens it (no second item)', async () => {
   const thr = channel + ':' + root;
   await InboxItems.insertOne(item('a'.repeat(32), 'done', [source(thr, [ts(1)], root)]));
   await SlackThreads.insertOne(thread([msg(1, 'Please send the export'), msg(2, 'Can you send the export again?')], ts(1)));
-  __triageTest.setModel(async () => ({ text: JSON.stringify({ groups: [decide({ messages: [1] })] }), inputTokens: 1, outputTokens: 1 }));
+  const seen = stubTriage(() => [decide({ messages: [1] })], () => ({ action: 'needs_routing', openAsk: true, reason: 'Ada asks for the export again', nextOwner: 'raj', owedAsk: 'Can you send the export again?' }));
   await itemTriagePass(owner, '0');
+  expect(seen.map(v => v.signals.map(s => s.kind))).toEqual([['message']]);
   const items = await InboxItems.find({}).toArray();
   expect(items).toHaveLength(1);
   expect(items[0]).toMatchObject({ _id: 'a'.repeat(32), state: 'needs_routing', closedBy: null, lastActivityTs: ts(2) });
@@ -60,7 +61,7 @@ test('a model join to a different item cannot split a thread another item owns',
   await InboxItems.insertOne(item('a'.repeat(32), 'waiting', [source(thr, [ts(1)], root)]));
   await InboxItems.insertOne(item('b'.repeat(32), 'needs_you', [source(channel + ':1795000000.000000', ['1795000000.000000'], '1795000000.000000')]));
   await SlackThreads.insertOne(thread([msg(1, 'Please send the export'), msg(2, 'Can you send the export again?')], ts(1)));
-  __triageTest.setModel(async () => ({ text: JSON.stringify({ groups: [decide({ action: 'join', itemId: 'b'.repeat(32), title: null, summary: null })] }), inputTokens: 1, outputTokens: 1 }));
+  stubTriage(() => [decide({ action: 'join', itemId: 'b'.repeat(32), title: null, summary: null })], () => ({ action: 'needs_routing', openAsk: true, reason: 'Ada asks again', nextOwner: 'raj' }));
   await itemTriagePass(owner, '0');
   const b = (await InboxItems.findOne({ _id: 'b'.repeat(32) }))!;
   const a = (await InboxItems.findOne({ _id: 'a'.repeat(32) }))!;

@@ -31,9 +31,17 @@ type Prompt = {
   trustedMemory: { global: { text: string }[]; orchestrators: Record<string, { text: string }[]> };
 };
 
+// DAR-534: the central item decision answers through `decideWith` (default keep); grouping answers through `run`
+type DecideItem = { id: string; messages: { speaker: string; text: string }[]; signals: { kind: string }[] };
+let decideWith: (item: DecideItem) => { action: string; openAsk: boolean; reason: string; nextOwner: string } =
+  () => ({ action: 'keep', openAsk: false, reason: 'Nothing changed', nextOwner: 'raj' });
 function model(run: (data: Prompt) => unknown[]) {
   __triageTest.setModel(async ({ system, user }) => {
-    expect(system).toContain('join is the default');
+    if (system.startsWith('You are the one triage')) {
+      const items = JSON.parse(user.split('\n')[1]!).items as DecideItem[];
+      return { text: JSON.stringify({ items: items.map(i => ({ id: i.id, owedAsk: null, ...decideWith(i) })) }), inputTokens: 1, outputTokens: 1 };
+    }
+    if (!system.includes('join is the default')) return { text: '{"items":[]}', inputTokens: 1, outputTokens: 1 };
     expect(user.split('\n')).toHaveLength(3);
     expect(user.startsWith('<inbox_data>\n')).toBe(true);
     expect(user.endsWith('\n</inbox_data>')).toBe(true);
@@ -66,6 +74,7 @@ beforeEach(async () => {
   Object.assign(config, { anthropicApiKey: 'synthetic-fixture', slackInboxTriagePerCycle: 20, gabbarOwnerId: owner });
 });
 afterEach(() => {
+  decideWith = () => ({ action: 'keep', openAsk: false, reason: 'Nothing changed', nextOwner: 'raj' });
   __triageTest.restore();
   __triageTest.reset();
   Object.assign(config, saved);
@@ -168,7 +177,7 @@ test('triage rejects acknowledgements as new, join as done, and duplicate follow
   expect((await getItems()).map(i => i._id)).toEqual([item!._id]);
 });
 
-test('a reaction on an unrelated new ask goes to grouping and leaves the original open', async () => {
+test('a reaction on an unrelated new ask goes to grouping, leaves the original open and closes nothing by itself (DAR-534)', async () => {
   const doc = await thread([inbound(1, 'Please send the export')]);
   model(() => [decision()]);
   await itemTriagePass(owner, '0');
@@ -179,10 +188,10 @@ test('a reaction on an unrelated new ask goes to grouping and leaves the origina
   await itemTriagePass(owner, '0');
   expect(grouped).toBe(true);
   expect(await InboxItems.findOne({ _id: item!._id })).toMatchObject({ state: 'needs_routing' });
-  expect((await getItems())[1]).toMatchObject({ title: 'Check deployment', state: 'done' });
+  expect((await getItems())[1]).toMatchObject({ title: 'Check deployment', state: 'needs_routing' });
 });
 
-test('a terminal PR settles its cross-conversation review and leaves a separate ask about that PR open', async () => {
+test('a terminal PR is a signal: the decision closes the cross-conversation review and keeps a separate ask about that PR open', async () => {
   const pr = 'https://github.com/example/widget/pull/66';
   await thread([inbound(1, 'Please review ' + pr), inbound(2, 'Please deploy ' + pr)]);
   model(() => [decision({ title: 'Review PR' }), decision({ messages: [2], title: 'Deploy PR' })]);
@@ -195,8 +204,17 @@ test('a terminal PR settles its cross-conversation review and leaves a separate 
   expect((await InboxItems.findOne({ _id: review!._id }))?.sources.map(s => s.kind).sort()).toEqual(['github', 'slack', 'slack']);
   await SlackInboxMeta.deleteOne({ _id: 'pr:example/widget#66' });
   __triageTest.setGh(async () => ({ state: 'MERGED' }));
+  const signalled: string[] = [];
+  decideWith = item => {
+    signalled.push(item.id);
+    return item.messages.some(m => m.text.startsWith('Please deploy'))
+      ? { action: 'keep', openAsk: true, reason: 'The deploy ask is still open', nextOwner: 'raj' }
+      : { action: 'done', openAsk: false, reason: 'PR #66 merged; the review is done', nextOwner: 'none' };
+  };
+  model(() => []);
   await itemTriagePass(owner, '0');
-  expect(await InboxItems.findOne({ _id: review!._id })).toMatchObject({ state: 'done', closedBy: 'merge' });
+  expect(signalled).toContain(review!._id);
+  expect(await InboxItems.findOne({ _id: review!._id })).toMatchObject({ state: 'done', closedBy: 'triage', why: 'PR #66 merged; the review is done' });
   expect(await InboxItems.findOne({ _id: deploy!._id })).toMatchObject({ state: 'needs_routing' });
 });
 
@@ -267,7 +285,7 @@ test('an unrelated ask in the same DM creates another item and interleaved group
   expect((await getInboxItem(first!._id))?.messages.map(m => m.ts)).toEqual([ts(1), ts(3)]);
 });
 
-test('an owner reaction on the newest reply settles its item without another model call', async () => {
+test('an owner reaction on the newest reply is a signal the decision reads; a Desk reopen then stands against it', async () => {
   const dmDoc = await thread([inbound(1, 'Please send the export')]);
   model(() => [decision()]);
   await itemTriagePass(owner, '0');
@@ -277,26 +295,33 @@ test('an owner reaction on the newest reply settles its item without another mod
   await itemTriagePass(owner, '0');
   await SlackThreads.updateOne({ _id: dmDoc._id, 'messages.ts': ts(2) }, { $set: { 'messages.$.reactions': [{ name: '+1', users: [owner] }] } });
   let calls = 0;
+  const seen: string[] = [];
+  decideWith = item => { seen.push(...item.signals.map(s => s.kind)); return { action: 'done', openAsk: false, reason: 'You sent the export', nextOwner: 'none' }; };
   model(() => { calls++; return []; });
   await itemTriagePass(owner, '0');
   const [done] = await getItems();
-  expect(done).toMatchObject({ state: 'done', why: 'You closed it with a reaction', closedBy: 'owner', lastActivityTs: ts(2) });
+  expect(seen).toEqual(['reaction']);
+  expect(done).toMatchObject({ state: 'done', why: 'You sent the export', closedBy: 'triage', lastActivityTs: ts(2) });
   expect(calls).toBe(0);
 
   expect((await req('PATCH', path(done!._id), { done: 'false' })).status).toBe(200);
+  // another signal after the Desk reopen (the same reaction is raised once): the model says done, the manual reopen stands
+  await InboxItems.updateOne({ _id: done!._id }, { $push: { pendingSignals: { kind: 'reaction', text: 'You reacted :white_check_mark:', at: new Date(0) } } });
   await itemTriagePass(owner, '0');
-  expect((await getItems())[0]).toMatchObject({ state: 'needs_you', reopenedAtTs: ts(2) });
+  const reopened = (await getItems())[0]!;
+  expect(reopened).toMatchObject({ state: 'needs_you', reopenedAtTs: ts(2) });
+  expect(reopened.decisions!.at(-1)).toMatchObject({ action: 'done', applied: false, refused: 'You reopened it in the Desk; nobody wrote since' });
 });
 
-test('a reacted reply with multiple open items closes only the one it answers', async () => {
+test('a reacted reply with multiple open items: the model settles only the one it answers', async () => {
   const dmDoc = await thread([inbound(1, 'Please send the export'), inbound(2, 'Please check staging')]);
   model(() => [decision(), decision({ messages: [2], title: 'Check staging' })]);
   await itemTriagePass(owner, '0');
   const [exportItem, stagingItem] = await getItems();
   await append(dmDoc, inbound(3, 'Thanks, I received the export', { reactions: [{ name: '+1', users: [owner] }] }));
-  model(() => [decision({ action: 'join', itemId: exportItem!._id, title: null, summary: null })]);
+  model(() => [decision({ action: 'settle', itemId: exportItem!._id, title: null, summary: null, state: 'done', why: 'Ada received the export' })]);
   await itemTriagePass(owner, '0');
-  expect(await InboxItems.findOne({ _id: exportItem!._id })).toMatchObject({ state: 'done', closedBy: 'owner' });
+  expect(await InboxItems.findOne({ _id: exportItem!._id })).toMatchObject({ state: 'done', closedBy: 'triage', why: 'Ada received the export' });
   expect(await InboxItems.findOne({ _id: stagingItem!._id })).toMatchObject({ state: 'needs_routing' });
 });
 
@@ -321,7 +346,7 @@ test('the model receives relevant open items and active orchestrator tasks, then
   expect((await getItems())[1]).toMatchObject({ state: 'with_orchestrator', project: p.prefix, taskRef: open.shortId });
 });
 
-test('owner handoffs wait, app-only Slack notifications are noise and PR-only items close on merge', async () => {
+test('the model sets waiting on an owner handoff, app-only Slack notifications are noise and the decision closes a PR-only item on merge', async () => {
   const appMessage = inbound(1, 'Deployment succeeded', { user: null, bot: true });
   await thread([appMessage]);
   const pr = 'https://github.com/example/widget/pull/17';
@@ -336,7 +361,7 @@ test('owner handoffs wait, app-only Slack notifications are noise and PR-only it
   const [item] = await getItems();
   expect(item?.title).toBe('Review PR');
   await append(review, reply(3, `<@${other}> can you take this review?`));
-  model(() => [decision({ action: 'join', itemId: item!._id, title: null, summary: null })]);
+  model(() => [decision({ action: 'join', itemId: item!._id, title: null, summary: null, state: 'waiting', why: 'You handed the review to Ada' })]);
   await itemTriagePass(owner, '0');
   expect((await getItems())[0]?.state).toBe('waiting');
   await SlackThreads.updateOne({ _id: review._id }, { $set: { messages: [inbound(2, `Please review ${pr}`)], messageCount: 1, lastTs: ts(2) } });
@@ -348,8 +373,9 @@ test('owner handoffs wait, app-only Slack notifications are noise and PR-only it
   await itemTriagePass(owner, '0');
   await SlackInboxMeta.deleteOne({ _id: 'pr:example/widget#17' });
   __triageTest.setGh(async () => ({ state: 'MERGED' }));
+  decideWith = () => ({ action: 'done', openAsk: false, reason: 'PR #17 merged', nextOwner: 'none' });
   await itemTriagePass(owner, '0');
-  expect(await InboxItems.findOne({ 'sources.conversationId': pure._id })).toMatchObject({ state: 'done', closedBy: 'merge', why: 'PR #17 merged' });
+  expect(await InboxItems.findOne({ 'sources.conversationId': pure._id })).toMatchObject({ state: 'done', closedBy: 'triage', why: 'PR #17 merged' });
 });
 
 test('invalid partitions are rejected and stop retrying after three attempts', async () => {

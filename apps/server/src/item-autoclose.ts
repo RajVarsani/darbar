@@ -1,9 +1,10 @@
-import { config, InboxItems } from '@darbar/core';
+import { InboxItems } from '@darbar/core';
 import type { InboxItemDoc, InboxLinearSource } from '@darbar/core';
 import { writeInbox } from './inbox-items';
 import { linearFinished, prsFinished } from './item-sources';
+import { signalItem } from './item-decide';
 
-// DAR-506: close an item whose PRs are all merged or closed (and whose Linear issues are done or canceled).
+// DAR-506/534: keep PR and Linear state on sources current and raise signals for the central decision (item-decide.ts).
 // Local state only: nothing here posts to Slack, GitHub or Linear.
 const active = { mergedInto: { $exists: false } } as const;
 const LINEAR_TTL_MS = 10 * 60_000;
@@ -41,42 +42,37 @@ export async function refreshLinearSources() {
           changed = true;
           return { ...s, stateType } satisfies InboxLinearSource;
         });
-        if (changed) await InboxItems.updateOne({ _id: id }, { $set: { sources } });
+        if (changed) {
+          await InboxItems.updateOne({ _id: id }, { $set: { sources } });
+          if (await InboxItems.findOne({ _id: id, state: { $ne: 'done' } }, { projection: { _id: 1 } })) await signalItem(id, 'linear', `Linear ${identifier} moved to ${stateType}`);
+        }
       }
     });
   }
 }
 
-/**
- * A thread with a non-review ask ("please deploy <PR>") is not finished by its PRs. A Slack source counts as review-only when triage
- * saw only review requests in it, or when it lives in the PR review channel, where every thread is a review request.
- */
-const holdsOtherAsk = (sources: InboxItemDoc['sources']) =>
-  sources.some(s => s.kind === 'slack' && !s.reviewPrs?.length && !(config.gabbarPRReviewChannelId && s.channel === config.gabbarPRReviewChannelId));
-
-const prKeys = (sources: { kind: string; repo?: string; prNumber?: number }[]) =>
+const prKeys = (sources: InboxItemDoc['sources']) =>
   [...new Set(sources.flatMap(s => s.kind === 'github' ? [`${s.repo}#${s.prNumber}`] : []))].sort();
 
-/** Returns the ids it closed. Items an orchestrator holds through a task are left to the task. */
-export async function closeFinishedItems() {
-  const candidates = await InboxItems.find({ ...active, state: { $ne: 'done' }, taskRef: null, 'sources.kind': 'github' }).toArray();
-  const closed: string[] = [];
+/**
+ * DAR-534: all of an open item's PRs merged or closed is a signal for the central decision, raised once per PR set. It closes nothing.
+ * Returns the ids it signalled.
+ */
+export async function signalFinishedPrs() {
+  const candidates = await InboxItems.find({ ...active, state: { $ne: 'done' }, 'sources.kind': 'github' }).toArray();
+  const signalled: string[] = [];
   for (const candidate of candidates) {
-    if (!prsFinished(candidate.sources) || holdsOtherAsk(candidate.sources)) continue;
+    if (candidate.taskRef || !prsFinished(candidate.sources)) continue; // a task-linked item follows its task
     await writeInbox(async () => {
       const item = await InboxItems.findOne({ _id: candidate._id, ...active });
       if (!item || item.state === 'done' || item.taskRef || !prsFinished(item.sources)) return;
-      if (holdsOtherAsk(item.sources)) return;
       const keys = prKeys(item.sources);
-      // a reopen sticks: closed once for this set of PRs, or reopened by hand with nothing newer since
-      if (item.autoClosedFor?.join() === keys.join() || Number(item.reopenedAtTs ?? 0) >= Number(item.lastActivityTs)) return;
-      const allMerged = item.sources.every(s => s.kind !== 'github' || s.prState === 'merged');
-      await InboxItems.updateOne({ _id: item._id, state: { $ne: 'done' } }, {
-        $set: { state: 'done', why: allMerged ? 'PRs merged' : 'PRs merged or closed', closedAt: new Date(), closedBy: 'merge', closedAtTs: null, autoClosedFor: keys },
-        $unset: { undo: '' },
-      });
-      closed.push(item._id);
+      if (item.prSignaledFor?.join() === keys.join()) return;
+      const prs = item.sources.flatMap(s => s.kind === 'github' ? [`${s.repo}#${s.prNumber} ${s.prState}`] : []);
+      await signalItem(item._id, 'prs_finished', `All linked PRs are merged or closed: ${prs.join(', ')}`);
+      await InboxItems.updateOne({ _id: item._id }, { $set: { prSignaledFor: keys } });
+      signalled.push(item._id);
     });
   }
-  return closed;
+  return signalled;
 }
