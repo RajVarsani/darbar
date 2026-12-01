@@ -244,7 +244,8 @@ test('a follow-up joins the open item and only new messages go to the model', as
   expect(input?.openItems[0]).toMatchObject({ title: 'Send export', state: 'needs_routing', sources: [{ channel: dm }] });
   const items = await getItems();
   expect(items).toHaveLength(1);
-  expect(items[0]).toMatchObject({ _id: first!._id, lastActivityTs: ts(2), sources: [{ fromTs: ts(1) }, { fromTs: ts(2) }] });
+  expect(items[0]).toMatchObject({ _id: first!._id, lastActivityTs: ts(2), sources: [{ fromTs: ts(1), toTs: ts(2), messageTs: [ts(1), ts(2)] }] });
+  expect(items[0]!.sources).toHaveLength(1);
   expect((await getInboxItem(first!._id))?.messages.map(m => m.ts)).toEqual([ts(1), ts(2)]);
 });
 

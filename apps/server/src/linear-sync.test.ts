@@ -342,8 +342,9 @@ describe('inbound', () => {
     expect(stub.calls.filter(call => /^(create|update)/.test(call))).toEqual([]);
     expect(await InboxItems.countDocuments()).toBe(1);
     const item = await InboxItems.findOne({ _id: 'linked' });
-    expect(item?.sources).toMatchObject([{ kind: 'linear', event: 'status', issueId: id },
-      { kind: 'linear', event: 'mention', issueId: id }]);
+    expect(item?.sources).toHaveLength(1);
+    expect(item?.sources).toMatchObject([{ kind: 'linear', event: 'mention', issueId: id,
+      updates: [{ event: 'status' }, { event: 'mention' }] }]);
   });
 
   test('upsert: a colleague change in Linear lands on the row; a both-sides conflict goes to the newer side', async () => {

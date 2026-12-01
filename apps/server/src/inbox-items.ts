@@ -5,6 +5,9 @@ import type { InboxItemDoc, InboxItemSource, InboxSlackSource, SlackInboxMessage
 
 import { reviewPrs, validTriage } from './slack-triage';
 import { itemTurn, waitingReleased } from './desk-turn';
+import { addSource, collapseItemSources, isGabbarReceipt } from './item-sources';
+import { MENTION_CHANNEL, MENTION_USER, resolveDirectory } from './slack-directory';
+import type { DirChannel, DirUser } from './slack-directory';
 
 const inboxPath = new URL('../web/inbox.html', import.meta.url);
 export async function inboxPage(c: Context) {
@@ -27,7 +30,8 @@ export function writeInbox<T>(fn: () => Promise<T>): Promise<T> {
   return next;
 }
 
-export function slackSource(t: SlackThreadDoc, messages: SlackInboxMessage[] = t.messages, complete = true): InboxSlackSource {
+export function slackSource(t: SlackThreadDoc, all: SlackInboxMessage[] = t.messages, complete = true): InboxSlackSource {
+  const messages = all.filter(m => !isGabbarReceipt(m));
   const fromTs = messages[0]?.ts ?? t.threadTs ?? t.lastTs;
   const toTs = messages.at(-1)?.ts ?? t.lastTs;
   const messageTs = messages.map(m => m.ts);
@@ -47,6 +51,24 @@ export function retainInboxMessages(messages: SlackInboxMessage[], through: stri
   const firstUnread = messages.findIndex(m => Number(m.ts) > Number(through ?? 0));
   const read = firstUnread === -1 ? messages.length : firstUnread;
   return messages.slice(Math.min(Math.max(0, messages.length - 30), read));
+}
+
+type SourceUpdate = { set?: Partial<InboxItemDoc>; unset?: Record<string, ''>; max?: { lastActivityTs: string } };
+/**
+ * Add a source to an item, folding it into the source for the same thread (DAR-493). A source the item
+ * already holds, as a survivor or folded in earlier, changes nothing, so retries stay no-ops. Call inside writeInbox.
+ */
+export async function joinSource(id: string, source: InboxItemSource, update: SourceUpdate = {}) {
+  const doc = await InboxItems.findOne({ _id: id }, { projection: { sources: 1 } });
+  if (!doc) return false;
+  const { sources, changed } = addSource(doc.sources, source);
+  if (!changed) return false;
+  await InboxItems.updateOne({ _id: id }, {
+    $set: { ...update.set, sources },
+    ...(update.unset ? { $unset: update.unset } : {}),
+    ...(update.max ? { $max: update.max } : {}),
+  });
+  return true;
 }
 
 type LegacyTicket = { ticket: SlackThreadDoc; state: SlackInboxState; closedAt: Date | null; taskDone: boolean };
@@ -108,27 +130,67 @@ export function slackMessageLink(source: InboxSlackSource, ts: string) {
 function presentItem(doc: InboxItemDoc, threads = new Map<string, SlackInboxMessage[]>(), includeDraft = false, openAsks = new Set<string>()) {
   const { _id, undo, move, mergedInto, splitFrom, manualRouting, replyDraft, waitingOn: _waitingOn, ...item } = doc;
   const messages = new Map<string, SlackInboxMessage & { sourceId: string }>();
+  const intake = new Set<string>();
   for (const s of doc.sources) {
     if (s.kind !== 'slack') continue;
+    const intakeTs = new Set([...(s.intakeTs ?? []), ...(s.gabbarMessage ? [s.gabbarMessage.ts] : [])]);
     for (const m of [...(s.sourceMessages ?? []), ...(threads.get(s.conversationId) ?? []), ...(s.gabbarMessage ? [s.gabbarMessage] : [])]) {
-      if (sourceContains(s, m.ts)) {
-        const key = `${s.channel}:${m.ts}`;
-        messages.set(key, { ...messages.get(key), ...m, sourceId: s.id });
-      }
+      if (isGabbarReceipt(m) || !sourceContains(s, m.ts)) continue;
+      const key = `${s.channel}:${m.ts}`;
+      messages.set(key, { ...messages.get(key), ...m, sourceId: s.id });
+      if (intakeTs.has(m.ts)) intake.add(key);
     }
   }
-  const sorted = [...messages.values()].sort((a, b) => Number(a.ts) - Number(b.ts));
-  const intake = new Set(doc.sources.flatMap(s => s.kind === 'slack' && s.gabbarMessage ? [`${s.id}:${s.gabbarMessage.ts}`] : []));
+  const sorted = [...messages.entries()].sort((a, b) => Number(a[1].ts) - Number(b[1].ts));
   const askOpen = !!doc.taskRef && openAsks.has(doc.taskRef);
-  const { turn, why: turnWhy, waitingOn } = itemTurn(doc, sorted.map(m => ({ ...m, intake: intake.has(`${m.sourceId}:${m.ts}`) })), config.gabbarOwnerId, askOpen);
+  const { turn, why: turnWhy, waitingOn } = itemTurn(doc, sorted.map(([key, m]) => ({ ...m, intake: intake.has(key) })), config.gabbarOwnerId, askOpen);
   return { ...item, orchestrator: item.project, turn, turnWhy, needsYou: turn === 'you',
     waitingOn: waitingOn ? { who: waitingOn.who, userId: waitingOn.userId, since: waitingOn.since } : null,
     ...(askOpen ? { openAsk: doc.taskRef } : {}),
     ...(includeDraft && replyDraft ? { replyDraft } : {}), sources: item.sources.map(source => {
     if (source.kind !== 'slack') return source;
-    const { gabbarMessage, sourceMessages, ...link } = source;
-    return link;
-  }), id: _id, messages: sorted };
+    const { gabbarMessage, sourceMessages, intakeTs, absorbedIds, messageTs, ...link } = source;
+    return { ...link, messageCount: messageTs?.length ?? sorted.filter(([, m]) => m.sourceId === source.id).length };
+  }), id: _id, messages: sorted.map(([, m]) => m) };
+}
+type Presented = ReturnType<typeof presentItem>;
+
+/**
+ * DAR-493: every message carries author {id, name, avatarUrl}; the item carries `users` and `channels`
+ * maps keyed by Slack id so the client can turn <@U..> and <#C..> in text into names. Local Desk API only.
+ */
+async function decorate(items: Presented[]) {
+  const userIds = new Set<string>();
+  const channelIds = new Set<string>();
+  for (const it of items) for (const m of it.messages) {
+    if (m.user) userIds.add(m.user);
+    for (const [, id] of m.text.matchAll(MENTION_USER)) userIds.add(id!);
+    for (const [, id] of m.text.matchAll(MENTION_CHANNEL)) channelIds.add(id!);
+  }
+  const dir = await resolveDirectory(userIds, channelIds);
+  return items.map(it => {
+    const users: Record<string, DirUser> = {};
+    const channels: Record<string, DirChannel> = {};
+    const stored = new Map(it.messages.flatMap(m => m.user && m.userName && m.userName !== m.user ? [[m.user, m.userName] as const] : []));
+    const messages = it.messages.map(m => {
+      const known = m.user ? dir.users[m.user] : undefined;
+      const name = (m.user ? stored.get(m.user) : null) || m.userName?.trim() || known?.name || m.user || 'Slack app';
+      const author = { id: m.user ?? null, name, avatarUrl: known?.avatarUrl ?? null };
+      return { ...m, author };
+    });
+    for (const m of it.messages) {
+      if (m.user && dir.users[m.user]) users[m.user] = dir.users[m.user]!;
+      else if (m.user && stored.get(m.user)) users[m.user] = { name: stored.get(m.user)!, avatarUrl: null };
+      for (const [, id] of m.text.matchAll(MENTION_USER)) if (dir.users[id!]) users[id!] = dir.users[id!]!;
+      for (const [, id] of m.text.matchAll(MENTION_CHANNEL)) if (dir.channels[id!]) channels[id!] = dir.channels[id!]!;
+    }
+    return { ...it, messages, users, channels };
+  });
+}
+
+async function presentOne(doc: InboxItemDoc) {
+  const [threads, asks] = await Promise.all([conversations([doc]), openAskRefs([doc])]);
+  return (await decorate([presentItem(doc, threads, false, asks)]))[0]!;
 }
 
 export async function listInboxItems(project: string | null, includeDraft = false) {
@@ -138,7 +200,7 @@ export async function listInboxItems(project: string | null, includeDraft = fals
   ]);
   const [threads, asks] = await Promise.all([conversations(docs), openAskRefs(docs)]);
   const orchestrators = projects.map(({ prefix, name, capId }) => ({ prefix, name, capId }));
-  return { items: docs.map(d => presentItem(d, threads, includeDraft, asks)), projects: orchestrators, orchestrators };
+  return { items: await decorate(docs.map(d => presentItem(d, threads, includeDraft, asks))), projects: orchestrators, orchestrators };
 }
 
 export function taskStateForItem(task: Task): Partial<InboxItemDoc> {
@@ -213,11 +275,11 @@ export async function patchInboxItem(id: string, body: ItemPatch) {
         }
       }
     }
-    if (!Object.keys(set).length) return { status: 200 as const, item: presentItem(doc, await conversations([doc]), false, await openAskRefs([doc])) };
+    if (!Object.keys(set).length) return { status: 200 as const, item: await presentOne(doc) };
     const updated = await InboxItems.findOneAndUpdate({ _id: id, ...activeItem }, {
       $set: set, ...(undoToken ? {} : { $unset: { undo: '' } }),
     }, { returnDocument: 'after' });
-    return updated ? { status: 200 as const, item: { ...presentItem(updated, await conversations([updated]), false, await openAskRefs([updated])), ...(undoToken ? { undoToken } : {}) } } : conflict;
+    return updated ? { status: 200 as const, item: { ...await presentOne(updated), ...(undoToken ? { undoToken } : {}) } } : conflict;
   });
 }
 
@@ -234,14 +296,16 @@ export async function finishInboxMoves() {
     if (move.kind === 'merge') {
       const into = await InboxItems.findOne({ _id: move.targetId, ...activeItem });
       if (!into) throw new Error('Inbox merge destination missing');
-      const sources = [...new Map([...into.sources, ...from.sources].map(s => [s.id, s])).values()];
+      const { sources, idMap } = collapseItemSources([...into.sources, ...from.sources]);
+      const draft = from.replyDraft && !into.replyDraft
+        ? { ...from.replyDraft, sourceId: idMap.get(from.replyDraft.sourceId) ?? from.replyDraft.sourceId } : null;
       const carryTask = !!from.taskRef && !into.taskRef;
       const keepOwnerDecision = into.closedBy === 'owner' || into.state === 'waiting' || into.replyDraft?.outcome === 'needs_clarification';
       const reopen = !keepOwnerDecision && into.state === 'done' && from.state !== 'done';
       await InboxItems.updateOne({ _id: into._id }, {
         $set: {
           sources, lastActivityTs: newestTs(into.lastActivityTs, from.lastActivityTs),
-          ...(from.replyDraft && !into.replyDraft ? { replyDraft: from.replyDraft } : {}),
+          ...(draft ? { replyDraft: draft } : {}),
           ...(from.waitingOn && !into.waitingOn ? { waitingOn: from.waitingOn } : {}),
           ...(reopen ? { state: from.state === 'waiting' ? 'waiting' : into.taskRef ? 'with_orchestrator' : into.project ? 'needs_you' : 'needs_routing',
             why: from.why, closedAt: null, closedAtTs: null, closedBy: null } : {}),
@@ -313,7 +377,7 @@ export async function findInboxItem(id: string) {
 
 export async function getInboxItem(id: string) {
   const doc = await findInboxItem(id);
-  return doc ? presentItem(doc, await conversations([doc]), false, await openAskRefs([doc])) : null;
+  return doc ? presentOne(doc) : null;
 }
 
 // DAR-483: Raj waits on a named person. The stored state stays; `turn` reads 'them' until that person posts.

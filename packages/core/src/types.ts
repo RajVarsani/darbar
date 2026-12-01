@@ -727,17 +727,25 @@ export type InboxSlackSource = {
   messageTs?: string[]; // exact membership when groups in the same DM interleave
   reviewPrs?: string[];
   sourceMessages?: SlackInboxMessage[];
+  /** legacy single Gabbar intake message; collapsed rows keep these in sourceMessages and list their ts in intakeTs */
   gabbarMessage?: SlackInboxMessage;
+  /** DAR-493: ts of messages Raj filed through Gabbar (they report a thing, they do not answer anyone) */
+  intakeTs?: string[];
+  /** DAR-493: ids of sources collapsed into this one; retries of those ids stay no-ops */
+  absorbedIds?: string[];
   permalink: string;
   label: string;
   participantIds: string[];
 };
-type LinkedSource = { id: string; permalink: string; label: string };
+type LinkedSource = { id: string; permalink: string; label: string; absorbedIds?: string[] };
+// DAR-493: one source per PR / Linear issue. The headline fields describe the latest event; earlier ones sit in reviews / updates.
 export type InboxGithubSource = LinkedSource & {
   kind: 'github'; repo: string; prNumber: number; reviewId: string; author: string; state: string;
+  reviews?: { reviewId: string; author: string; state: string; permalink: string }[];
 };
 export type InboxLinearSource = LinkedSource & {
   kind: 'linear'; issueId: string; identifier: string; event: 'status' | 'mention'; detail: string;
+  updates?: { event: 'status' | 'mention'; detail: string; permalink: string }[];
 };
 export type InboxItemSource = InboxSlackSource | InboxGithubSource | InboxLinearSource
   | { kind: 'task'; id: string; permalink: string; label: string };
