@@ -52,12 +52,12 @@
 
   --text-body: var(--weight-regular) var(--size-14) / var(--leading-normal) var(--font-sans);
   --text-meta: var(--weight-regular) var(--size-13) / var(--leading-normal) var(--font-sans);
-  --text-label: var(--weight-regular) var(--size-13) / var(--leading-tight) var(--font-sans);
-  --text-strong: var(--weight-medium) var(--size-14) / var(--leading-tight) var(--font-sans);
-  --text-card-title: var(--weight-regular) var(--size-22) / 1.15 var(--font-sans);
-  --text-page-title: var(--weight-regular) var(--size-56) / 1 var(--font-sans);
-  --text-metric: var(--weight-regular) var(--size-36) / 1 var(--font-sans);
-  --text-hero: var(--weight-regular) var(--size-72) / 0.95 var(--font-sans);
+  --text-label: var(--weight-medium) var(--size-13) / var(--leading-tight) var(--font-sans);
+  --text-strong: var(--weight-semibold) var(--size-14) / var(--leading-tight) var(--font-sans);
+  --text-card-title: var(--weight-semibold) var(--size-22) / 1.15 var(--font-sans);
+  --text-page-title: var(--weight-semibold) var(--size-56) / 1 var(--font-sans);
+  --text-metric: var(--weight-semibold) var(--size-36) / 1 var(--font-sans);
+  --text-hero: var(--weight-semibold) var(--size-72) / 0.95 var(--font-sans);
   --text-id: var(--weight-regular) 11.5px / 1 var(--font-mono);
   --tracking-display: -0.035em;
   --tracking-metric: -0.025em;

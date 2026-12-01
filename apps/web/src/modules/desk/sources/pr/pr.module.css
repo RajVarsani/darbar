@@ -1,7 +1,7 @@
 /* GitHub's pull request Conversation page, in our tokens */
 .pr { display: grid; align-content: start; gap: var(--space-7); padding: var(--space-6) var(--pane-gutter) var(--space-7); --pr-tone-open: var(--pr-open); --pr-tone-merged: var(--pr-merged); --pr-tone-closed: var(--pr-closed); --pr-tone-draft: var(--pr-draft); }
 .head { display: grid; gap: var(--space-5); padding-bottom: var(--space-6); border-bottom: 1px solid var(--line-default); }
-.title { font: var(--weight-regular) var(--size-20) / 1.3 var(--font-sans); color: var(--text-primary); text-wrap: pretty; overflow-wrap: anywhere; }
+.title { font: var(--weight-semibold) var(--size-20) / 1.3 var(--font-sans); color: var(--text-primary); text-wrap: pretty; overflow-wrap: anywhere; }
 .number { color: var(--text-tertiary); font-weight: var(--weight-regular); }
 .sub { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--space-4); }
 .state { display: inline-grid; grid-auto-flow: column; align-items: center; gap: var(--space-2); height: 28px; padding: 0 var(--space-5); border-radius: var(--radius-round); color: var(--thread-avatar-fg); font: var(--weight-medium) var(--size-13) / 1 var(--font-sans); background: var(--pr-tone-open); }
