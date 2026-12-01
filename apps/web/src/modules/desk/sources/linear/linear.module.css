@@ -1,0 +1,74 @@
+/* Linear's issue and project pages, in our tokens and the app's 14px ramp */
+.view { display: grid; align-content: start; gap: var(--space-6); padding: var(--space-7) var(--space-9) var(--space-9); }
+.crumbs { display: flex; flex-wrap: nowrap; min-width: 0; align-items: center; gap: var(--space-3); font: var(--text-label); font-size: var(--size-12); color: var(--text-tertiary); }
+.sep { color: var(--text-faint); }
+.crumbs > span:not(.open) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.crumbs > .ident, .crumbs > .sep { flex: none; }
+.open { flex: none; }
+.ident { font-variant-numeric: tabular-nums; color: var(--text-secondary); }
+.open { margin-left: auto; }
+.title { display: flex; align-items: center; gap: var(--space-4); font: 600 var(--size-20) / 1.3 var(--font-sans); letter-spacing: -0.01em; color: var(--text-primary); text-wrap: pretty; overflow-wrap: anywhere; }
+.parent { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: calc(var(--space-4) * -1); font: var(--text-label); color: var(--text-tertiary); }
+.summary { margin-top: calc(var(--space-4) * -1); font-size: var(--size-14); color: var(--text-secondary); }
+.props { display: grid; grid-template-columns: 96px minmax(0, 1fr); align-items: center; gap: var(--space-3) var(--space-5); margin: 0; padding: var(--space-5) var(--space-6); border: 1px solid var(--line-subtle); border-radius: 8px; background: var(--bg-sunken); font-size: var(--size-13); }
+.props dt { color: var(--text-tertiary); }
+.props dd { margin: 0; min-width: 0; color: var(--text-primary); }
+.inline { display: inline-flex; align-items: center; gap: var(--space-3); min-width: 0; vertical-align: middle; }
+.inline svg { flex: none; color: var(--text-tertiary); }
+.muted { color: var(--text-tertiary); font: var(--text-label); }
+.labels { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.label { display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 7px; border: 1px solid var(--line-default); border-radius: var(--radius-round); font: var(--text-label); font-size: var(--size-12); color: var(--text-secondary); vertical-align: middle; }
+.label i { width: 7px; height: 7px; border-radius: var(--radius-round); }
+.projDot { width: 10px; height: 10px; border-radius: 3px; background: var(--source-linear); }
+.projIcon { flex: none; width: 18px; height: 18px; border-radius: 5px; }
+.avatar { display: inline-grid; place-items: center; flex: none; border-radius: var(--radius-round); object-fit: cover; color: var(--thread-avatar-fg); font-weight: var(--weight-medium); line-height: 1; vertical-align: middle; }
+.nobody { color: var(--text-faint); }
+.stack { display: inline-flex; }
+.stack > * + * { margin-left: -5px; }
+.stack .avatar { box-shadow: 0 0 0 2px var(--bg-sunken); }
+.desc { padding-top: var(--space-2); }
+/* Linear headings sit plain, without GitHub's rule */
+.desc > div h1, .desc > div h2 { padding-bottom: 0; border-bottom: 0; }
+.desc > div h1 { font-size: 1.35em; }
+.desc > div h2 { font-size: 1.15em; }
+.block { display: grid; gap: var(--space-3); }
+.block h4 { display: flex; align-items: center; gap: var(--space-3); font: 600 var(--size-13) / 1.3 var(--font-sans); color: var(--text-primary); }
+.count { font-weight: var(--weight-regular); color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
+.groupHead { padding-top: var(--space-2); }
+.rows { list-style: none; margin: 0; padding: 0; display: grid; border-top: 1px solid var(--line-subtle); }
+.rows li { border-bottom: 1px solid var(--line-subtle); }
+.row { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: center; gap: var(--space-4); padding: 7px var(--space-3); font-size: var(--size-13); color: var(--text-primary); text-decoration: none; }
+a.row:hover { background: var(--bg-hover); }
+.row > svg { color: var(--text-tertiary); }
+.prIcon { color: var(--pr-open) !important; }
+.rowId { font-size: var(--size-12); color: var(--text-tertiary); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rowTitle { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row:has(> .prIcon) { grid-template-columns: auto minmax(0, 1fr) auto; }
+.row:has(> .diamond) { grid-template-columns: auto minmax(0, 1fr) auto; }
+.diamond { width: 9px; height: 9px; border: 1.5px solid var(--text-tertiary); transform: rotate(45deg); border-radius: 2px; }
+.activity { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-4); }
+.hist { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; gap: var(--space-4); font: var(--text-label); color: var(--text-tertiary); }
+.hist b { font-weight: var(--weight-medium); color: var(--text-secondary); }
+.hist .label { height: 18px; margin: 0 2px; }
+.time { color: var(--text-tertiary); font: var(--text-label); font-size: var(--size-12); white-space: nowrap; }
+.time:hover { text-decoration: underline; }
+.comment, .update { display: grid; gap: var(--space-3); padding: var(--space-5) var(--space-6); border: 1px solid var(--line-default); border-radius: 8px; background: var(--bg-surface); }
+.commentHead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); font-size: var(--size-13); }
+.commentHead b { font-weight: 600; color: var(--text-primary); }
+.replies { list-style: none; margin: var(--space-2) 0 0; padding: var(--space-4) 0 0 var(--space-5); display: grid; gap: var(--space-4); border-top: 1px solid var(--line-subtle); }
+.health { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: var(--radius-round); font: var(--weight-medium) var(--size-12) / 1 var(--font-sans); color: var(--h); background: color-mix(in srgb, var(--h) 14%, transparent); }
+.health[data-health='onTrack'] { --h: var(--pr-open); }
+.health[data-health='atRisk'] { --h: var(--tone-warn); }
+.health[data-health='offTrack'] { --h: var(--pr-closed); }
+.update { border-left: 3px solid var(--line-strong); }
+.update[data-health='onTrack'] { border-left-color: var(--pr-open); }
+.update[data-health='atRisk'] { border-left-color: var(--tone-warn); }
+.update[data-health='offTrack'] { border-left-color: var(--pr-closed); }
+.progress { display: inline-grid; grid-template-columns: minmax(80px, 180px) auto; align-items: center; gap: var(--space-4); font-variant-numeric: tabular-nums; }
+.bar { height: 6px; border-radius: var(--radius-round); background: var(--line-default); overflow: hidden; }
+.bar i { display: block; height: 100%; border-radius: inherit; background: var(--source-linear); }
+.fallback { display: grid; gap: var(--space-4); padding: var(--space-6) var(--space-9) 0; }
+@container (max-width: 520px) {
+  .view, .fallback { padding-inline: var(--space-6); }
+  .props { grid-template-columns: 84px minmax(0, 1fr); padding: var(--space-4) var(--space-5); }
+}

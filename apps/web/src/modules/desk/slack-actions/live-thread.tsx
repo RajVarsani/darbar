@@ -5,7 +5,7 @@ import type { InboxItem, ItemMessage, SlackReaction } from '../../../lib/api/typ
 import type { Directory } from '../sources/mrkdwn';
 import { SlackThread } from '../sources/slack-thread';
 import type { SourceGroup } from '../sources/source-groups';
-import { SlackComposer } from './slack-composer';
+import { SlackComposer } from './composer/slack-composer';
 import styles from './slack-actions.module.css';
 
 type Props = { item: InboxItem; group: SourceGroup; dir: Directory; head?: ReactNode; scrollRef?: Ref<HTMLDivElement>; scrollClass?: string };
@@ -48,7 +48,7 @@ export function LiveThread({ item, group, dir, head, scrollRef, scrollClass }: P
         <SlackThread group={view} dir={dir} onReact={self ? react : undefined} />
       </div>
       {error ? <p className={styles.error} data-inline="" role="alert">{error}</p> : null}
-      <SlackComposer item={item} group={group} onPosted={m => setPosted(p => [...p, m])} />
+      <SlackComposer item={item} group={group} names={dir.names} onPosted={m => setPosted(p => [...p, m])} />
     </div>
   );
 }

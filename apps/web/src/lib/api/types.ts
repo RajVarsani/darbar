@@ -28,6 +28,8 @@ export interface ItemSource {
   title?: string;
   reviews?: { reviewId: string; author: string; state: string; permalink: string }[];
   issueId?: string;
+  entity?: 'issue' | 'project';
+  slugId?: string;
   updates?: { event: string; detail: string; permalink: string }[];
 }
 
@@ -74,6 +76,9 @@ export interface InboxItem {
   needsYou?: boolean;
   waitingOn?: WaitingOn | null;
   openAsk?: string;
+  // DAR-521: the AI topic (2-6 words), the living one-line summary and who owes the next move; present once the server half lands
+  topic?: string | null;
+  nextOwner?: string | null;
   // DAR-493: resolve <@U..> and <#C..> in message text
   users?: Record<string, SlackPerson>;
   channels?: Record<string, { name: string }>;
@@ -225,3 +230,47 @@ export interface PrDetail {
   truncated?: Partial<Record<'comments' | 'reviews' | 'threads' | 'commits' | 'files' | 'events', boolean>>;
   fetchedAt?: string;
 }
+
+// DAR-517: GET /desk/items/:id/sources/:sourceId/linear (local only). Every field may be missing on an older server.
+export interface LinPerson { name: string; avatarUrl: string | null }
+export interface LinState { name: string; type: string; color: string | null }
+export interface LinLabel { name: string; color: string | null }
+export interface LinIssueRef { identifier: string; title: string; url: string | null; state: LinState | null; assignee: LinPerson | null }
+export type LinChange =
+  | { field: 'state'; from: LinState | null; to: LinState | null }
+  | { field: 'assignee'; from: LinPerson | null; to: LinPerson | null }
+  | { field: 'priority' | 'title' | 'project' | 'cycle' | 'parent' | 'dueDate'; from: string | null; to: string | null }
+  | { field: 'estimate'; from: number | null; to: number | null }
+  | { field: 'labels'; added: LinLabel[]; removed: LinLabel[] }
+  | { field: 'archived'; to: boolean };
+export interface LinReply { id: string; at: string; author: LinPerson | null; body: string; url: string | null; editedAt: string | null }
+export type LinTimelineEntry =
+  | ({ type: 'comment'; replies: LinReply[] } & LinReply)
+  | { type: 'history'; id: string; at: string; actor: LinPerson | null; changes: LinChange[] };
+export interface LinearIssueDetail {
+  kind: 'issue'; id: string; identifier: string; url: string | null; title: string; description: string;
+  state: LinState | null; priority?: { value: number | null; label: string | null };
+  assignee: LinPerson | null; creator?: LinPerson | null;
+  team?: { key: string; name: string } | null;
+  project?: { name: string; slugId: string; url: string | null } | null;
+  cycle?: { number: number | null; name: string | null; startsAt: string | null; endsAt: string | null } | null;
+  labels?: LinLabel[]; estimate?: number | null; dueDate?: string | null;
+  createdAt?: string | null; updatedAt?: string | null; completedAt?: string | null; canceledAt?: string | null;
+  parent?: LinIssueRef | null; children?: LinIssueRef[];
+  attachments?: { id: string; title: string; subtitle: string | null; url: string | null; sourceType: string | null; createdAt: string | null }[];
+  linkedPrs?: { repo: string; number: number; url: string; title: string }[];
+  timeline?: LinTimelineEntry[];
+  truncated?: Record<string, boolean>;
+}
+export type LinHealth = 'onTrack' | 'atRisk' | 'offTrack';
+export interface LinearProjectDetail {
+  kind: 'project'; id: string; slugId: string; name: string; url: string | null; description: string; content: string;
+  color: string | null; icon: string | null; status: LinState | null; priority: number | null; progress: number; health: LinHealth | null;
+  startDate: string | null; targetDate: string | null; createdAt?: string | null; updatedAt?: string | null; completedAt?: string | null;
+  lead: LinPerson | null; members?: LinPerson[]; teams?: { key: string; name: string }[];
+  milestones?: { id: string; name: string; description: string | null; targetDate: string | null }[];
+  updates?: { id: string; body: string; health: LinHealth | null; createdAt: string | null; url: string | null; author: LinPerson | null }[];
+  issues?: LinIssueRef[];
+  truncated?: Record<string, boolean>;
+}
+export type LinearDetail = LinearIssueDetail | LinearProjectDetail;

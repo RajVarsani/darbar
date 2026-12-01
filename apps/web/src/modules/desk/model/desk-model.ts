@@ -20,13 +20,26 @@ export function askLine(i: InboxItem, names: Record<string, string>) {
 
 // what the item is: the API's title first; the triage line only when there is no title
 export function headline(i: InboxItem, names: Record<string, string>) {
-  return slackText(i.title, names).trim() || askLine(i, names);
+  const topic = typeof i.topic === 'string' ? i.topic.trim() : '';
+  return topic || slackText(i.title, names).trim() || askLine(i, names);
 }
 
 // the triage line under the headline, when it says something the headline does not
 export function whyLine(i: InboxItem, names: Record<string, string>) {
-  const why = askLine(i, names);
+  // with a DAR-521 topic, `summary` is the living one-line status; before it, the triage line
+  const living = typeof i.topic === 'string' && i.topic.trim() && typeof i.summary === 'string' ? i.summary.trim() : '';
+  const why = living || askLine(i, names);
   return why !== headline(i, names) ? why : '';
+}
+
+// DAR-521 nextOwner in words: "Waiting on you", "Waiting on Linus"; null when the server has not said
+export function ownerLine(i: InboxItem): string | null {
+  const o = typeof i.nextOwner === 'string' ? i.nextOwner.trim() : '';
+  if (!o) return null;
+  if (o === 'raj') return 'Waiting on you';
+  if (o === 'agent') return 'Waiting on the orchestrator';
+  if (o === 'none') return 'Nothing owed';
+  return `Waiting on ${o}`;
 }
 
 // DAR-483 `turn` when the server sends it, the stored state otherwise

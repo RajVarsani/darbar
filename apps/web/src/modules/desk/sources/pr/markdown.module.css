@@ -9,6 +9,9 @@
 .md h3 { font-size: 1.12em; }
 .md h4 { font-size: 1em; }
 .md ul, .md ol { padding-left: 2em; }
+.md ul { list-style: disc; }
+.md ol { list-style: decimal; }
+.md ul ul { list-style: circle; }
 .md li + li { margin-top: 0.25em; }
 .md li:has(> input[type='checkbox']) { list-style: none; margin-left: -1.4em; }
 .md input[type='checkbox'] { margin: 0 0.4em 0 0; vertical-align: -0.1em; }

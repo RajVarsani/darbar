@@ -9,7 +9,7 @@ import { ButtonLink } from '../../../ui/button/button';
 import { EmptyState } from '../../../ui/empty-state/empty-state';
 import { SourceIcon } from '../../../ui/glyphs/glyphs';
 import { Glide } from '../../../ui/motion/glide';
-import { LinearCard } from './linear-card';
+import { LinearView } from './linear/linear-view';
 import type { Directory } from './mrkdwn';
 import { PrView } from './pr/pr-view';
 import { SlackThread } from './slack-thread';
@@ -90,7 +90,7 @@ export function SourceTabs({ item, groups, names, rajNames, picked, onPick }: Pr
                   {open}
                   {g.kind === 'slack' ? <SlackThread group={g} dir={dir} />
                     : g.kind === 'github' ? <PrView item={item} group={g} />
-                    : <div className={styles.card}><LinearCard group={g} /></div>}
+                    : <LinearView item={item} group={g} />}
                 </div>
               )}
             </motion.div>

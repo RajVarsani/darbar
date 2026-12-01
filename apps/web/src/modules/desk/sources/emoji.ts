@@ -44,3 +44,6 @@ export function emoji(name: string): string | null {
   const skin = TONE.get(tone);
   return typeof skin === 'string' ? glyph + skin : glyph;
 }
+
+// every standard shortcode, for the : picker
+export const EMOJI_NAMES: string[] = [...E.keys()];

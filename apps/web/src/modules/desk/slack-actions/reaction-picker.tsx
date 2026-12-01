@@ -18,16 +18,16 @@ function remember(name: string) {
 }
 
 // Slack's hover "add reaction": recent first, then the common set
-export function ReactionPicker({ onPick }: { onPick: (name: string) => void }) {
+export function ReactionPicker({ onPick, label = 'Add reaction', icon }: { onPick: (name: string) => void; label?: string; icon?: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   const recents = recent();
   const names = [...recents, ...COMMON.filter(n => !recents.includes(n))];
   return (
     <Popover isOpen={open} onOpenChange={setOpen}>
-      <IconButton label="Add reaction" size={28}><Smiley /></IconButton>
+      <IconButton label={label} size={28}>{icon ?? <Smiley />}</IconButton>
       <Popover.Content placement="top end" offset={6}>
         <OverlaySurface className={styles.picker}>
-          <Popover.Dialog aria-label="Add reaction" className={styles.pickerGrid}>
+          <Popover.Dialog aria-label={label} className={styles.pickerGrid}>
             {names.map(n => (
               <IconButton key={n} label={`:${n}:`} size={32} tip={false} onPress={() => { remember(n); onPick(n); setOpen(false); }}>
                 <span className={styles.pickEmoji} aria-hidden="true">{emoji(n)}</span>
