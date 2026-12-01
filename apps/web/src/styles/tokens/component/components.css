@@ -63,7 +63,7 @@
 
   --popover-bg: var(--card-bg);
   --popover-border: var(--card-border);
-  --popover-radius: 24px;
+  --popover-radius: 14px;
   --popover-shadow: var(--shadow-3), inset 0 1px 0 var(--highlight-inner);
   --option-bg-hover: var(--bg-hover);
   --option-bg-selected: var(--bg-selected);

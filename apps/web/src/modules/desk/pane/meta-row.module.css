@@ -1,15 +1,16 @@
-.row { display: flex; align-items: center; gap: var(--space-4); min-width: 0; padding: var(--space-5) var(--pane-gutter) 0; }
+.row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-4); min-width: 0; padding: var(--space-5) var(--pane-gutter) 0; }
+.lead { display: grid; grid-auto-flow: column; justify-content: start; align-items: center; gap: var(--space-4); min-width: 0; }
 .back { display: none; margin-right: var(--space-1); }
-.chip { display: inline-flex; align-items: center; height: 22px; padding: 0 var(--space-4); border-radius: var(--radius-round); background: var(--bg-sunken); color: var(--text-secondary); font: var(--weight-medium) var(--size-12) / 1 var(--font-sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.chip { display: inline-grid; align-items: center; height: 20px; padding: 0 var(--space-4); border-radius: var(--radius-round); background: var(--bg-sunken); color: var(--text-secondary); font: var(--weight-medium) var(--size-12) / 1 var(--font-sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .chip[data-tone='you'] { background: var(--tone-warn-soft); color: var(--tone-warn); }
 .chip[data-tone='done'] { color: var(--tone-ok); background: var(--tone-ok-soft); }
-.age { flex: none; font: var(--text-label); font-size: var(--size-12); color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
-.grow { flex: 1 1 auto; }
-.people { display: inline-flex; align-items: center; flex: none; }
+.age { font: var(--text-label); font-size: var(--size-12); color: var(--text-tertiary); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.people { display: inline-grid; grid-auto-flow: column; align-items: center; }
 .avatar { display: grid; place-items: center; width: 20px; height: 20px; border-radius: var(--radius-round); object-fit: cover; box-shadow: 0 0 0 2px var(--bg-surface); color: var(--thread-avatar-fg); font: 600 8px / 1 var(--font-sans); }
 .avatar + .avatar { margin-left: -5px; }
 .more { margin-left: var(--space-2); font: var(--text-label); font-size: 11px; color: var(--text-tertiary); }
-.sources { display: inline-flex; align-items: center; gap: var(--space-3); flex: none; }
+/* where it lives, after a hairline so it reads as part of the meta, not as controls */
+.sources { display: inline-grid; grid-auto-flow: column; align-items: center; gap: var(--space-3); padding-left: var(--space-4); border-left: 1px solid var(--line-default); }
 .source { display: grid; }
 @media (max-width: 760px) {
   .back { display: grid; }
