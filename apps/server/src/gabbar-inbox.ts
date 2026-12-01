@@ -16,9 +16,10 @@ type Report = {
 
 const active = { mergedInto: { $exists: false } } as const;
 export async function gabbarThreadItem(channel: string, threadTs: string) {
-  return InboxItems.findOne({
+  const owners = await InboxItems.find({
     ...active, sources: { $elemMatch: { kind: 'slack', channel, threadTs } },
-  }, { sort: { lastActivityTs: -1 } });
+  }).sort({ lastActivityTs: -1 }).toArray();
+  return owners.find(i => i.state !== 'done') ?? owners[0] ?? null;
 }
 
 export function recordGabbarItem(report: Report) {
@@ -44,7 +45,9 @@ export function recordGabbarItem(report: Report) {
       if (attachments.length) await joinSource(existing._id, source);
       return { id: existing._id, joined: true };
     }
-    const previous = report.threadTs ? await gabbarThreadItem(channel, threadTs) : null;
+    // DAR-497: a top-level message can be the root of a thread an item already owns; a DM stream has no thread
+    const dm = channelType === 'im' || channelType === 'mpim';
+    const previous = report.threadTs || !dm ? await gabbarThreadItem(channel, threadTs) : null;
     const id = previous?._id ?? itemKey('gabbar-item', channel, ts);
     if (previous) {
       const newer = Number(ts) > Number(previous.lastActivityTs);
