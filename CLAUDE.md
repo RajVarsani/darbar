@@ -86,18 +86,16 @@ free-text `blocker` field carrying why) and `cancelled`. Task `type`:
 `pending → triaged → accepted → in_progress → resolved | rejected | needs_clarification`
 for historical rows and review-lane findings.
 
-## Test fixtures
+## Local notes
 
-Raj↔Gabbar DM channel `D0EXAMPLE01`. Slack app "Gabbar Singh" `A0EXAMPLEAP`,
-Socket Mode on, bot user `U0BOTUSER01`. (Old TST/TODO test orchestrators were wiped
-2026-08-08; the live dogfood orchestrator is DAR "Darbar Platform".)
+Machine-specific facts (Slack test fixture ids, tunnel name, credential setup) live in the
+gitignored `CLAUDE.local.md` next to this file. Never commit real ids, names or URLs here.
 
 ## Conventions
 
 - `bun run typecheck` clean before any commit.
 - Commits: conventional-ish (`feat:`, `fix:`, `refactor:`); no session URLs in bodies.
-- Git pushes use the repo-local credential helper (reads `~/fafo/.envrc`); remotes
-  stay token-free.
+- Remotes stay token-free; push credentials come from a local helper (see `CLAUDE.local.md`).
 - The Claude skills for this system (`gabbar` persona, plus the four darbar ones:
   `darbar-project-init`, `darbar-tick`, `darbar-handoff`, `darbar-resume`) live in the
   separate public repo `RajVarsani/skills`, NOT here. `darbar-project-init` is the

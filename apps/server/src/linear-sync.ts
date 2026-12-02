@@ -50,7 +50,7 @@ import type { ObjectId, Project, Task, TaskStatus, LinearLink, LinearProjectSync
 import { graphqlLinearClient } from './linear';
 import type { LinearClient, LinearIssue, LinearState, IssueUpdateInput } from './linear';
 
-export const DARBAR_LABEL_GROUP_ID = '00000000-0000-4000-8000-000000000001';
+export const DARBAR_LABEL_GROUP_ID = config.linearLabelGroupId;
 
 export type InboundResult =
   | { ok: true; after: Task }

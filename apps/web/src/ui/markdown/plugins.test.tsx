@@ -7,7 +7,7 @@ import { remarkRefLinks } from './ref-links';
 
 const render = (text: string, plugins: unknown[]) => renderToStaticMarkup(<ReactMarkdown remarkPlugins={[remarkGfm, ...plugins] as never}>{text}</ReactMarkdown>);
 const tables = (text: string) => render(text, [remarkLenientTables]);
-const refs = (text: string) => render(text, [[remarkRefLinks, { prefixes: ['DAR', 'ONCALL'], repos: ['api', 'Acme/web'] }]]);
+const refs = (text: string) => render(text, [[remarkRefLinks, { prefixes: ['DAR', 'ONCALL'], repos: ['api', 'Acme/web'], owner: 'Acme' }]]);
 
 describe('remarkLenientTables', () => {
   test('pipe rows without a delimiter row become a table, first row is the header', () => {

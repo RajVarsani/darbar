@@ -6,7 +6,7 @@ Agents write only to darbar. For an orchestrator with `linearUrl` set and not ar
 |---|---|
 | Off switch | No `LINEAR_API_KEY` in `.env`: one boot log line (`linear sync off: …`) and every hook does nothing |
 | Team | Taken from `linearUrl`: `/team/<KEY>/…` gives the team, `/project/<slug>` gives the Linear project and its single team (new issues are put in that project). Cached on the orchestrator as `linearSync`. Setting, changing or clearing `linearUrl` drops it, so the next run starts fresh |
-| Label | Child of the `darbar` group (00000000…) whose Linear name is the orchestrator prefix (e.g. `ONB`). Created when missing |
+| Label | Child of the `darbar` group (`LINEAR_LABEL_GROUP_ID`) whose Linear name is the orchestrator prefix (e.g. `ONB`). Created when missing |
 | What gets mirrored | Rows with `type != review` and no parent. Review children and sub-rows are not mirrored. Feedback rows never become issues |
 | Outbound | Create makes a labelled issue. Title, description and status are pushed. Notes changes (only the appended text; a rewrite posts the new text once), `addCommit` and feedback promotions (`resolvedTaskRef`) are posted as comments |
 | Status map | backlog→backlog, todo→"Todo" (else the first unstarted state that isn't Blocked), in_progress→started state named "…progress…", in_review/qa→started state named "…review…" (else the first started state), blocked→state named "…block…" (left alone if the team has none), done→completed, cancelled→canceled. Inbound reverses it: Blocked→blocked, Review→in_review, other started states→in_progress, duplicate→cancelled, triage→backlog |

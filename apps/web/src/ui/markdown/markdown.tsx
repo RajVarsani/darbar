@@ -64,7 +64,7 @@ export function Markdown({ text, breaks, inline, className }: Props) {
   const { data } = useOrchestrators();
   const prefixes = (data ?? []).map(o => o.prefix).join(',');
   const repos = (data ?? []).flatMap(o => o.repos ?? []).join(',');
-  const refs = useMemo((): PluggableList[number] => [remarkRefLinks, { prefixes: prefixes.split(',').filter(Boolean), repos: repos.split(',').filter(Boolean) }], [prefixes, repos]);
+  const refs = useMemo((): PluggableList[number] => [remarkRefLinks, { prefixes: prefixes.split(',').filter(Boolean), repos: repos.split(',').filter(Boolean), owner: import.meta.env.VITE_GITHUB_OWNER }], [prefixes, repos]);
   if (!text.trim()) return null;
   const plugins: PluggableList = [remarkGfm, remarkLenientTables, remarkAlert, refs, ...(breaks ? [remarkBreaks] : [])];
   if (inline) {
