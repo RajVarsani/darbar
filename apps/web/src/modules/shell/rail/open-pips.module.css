@@ -4,8 +4,8 @@
 .pips > i { width: var(--pip); height: var(--pip); border-radius: 3px; }
 .pips[data-mini] { --pip: 5px; justify-content: center; gap: 2px; }
 .pips[data-mini] > i { border-radius: 1.5px; }
-.more { margin-left: 2px; font: var(--weight-regular) 10px / var(--pip) var(--font-mono); color: var(--text-tertiary); }
-.pips[data-mini] .more { margin-left: 1px; font-size: 9px; }
+.more { margin-right: 2px; font: var(--weight-regular) 10px / var(--pip) var(--font-mono); color: var(--text-tertiary); }
+.pips[data-mini] .more { margin-right: 1px; font-size: 9px; }
 .tip { display: grid; gap: var(--space-1); font-size: var(--size-12); }
 .name { font-weight: var(--weight-semibold); color: var(--text-primary); }
 .line { display: grid; grid-template-columns: 9px auto minmax(2ch, 1fr); align-items: center; gap: var(--space-3); }

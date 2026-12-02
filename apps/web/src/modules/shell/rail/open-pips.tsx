@@ -27,19 +27,28 @@ export function OpenBreakdown({ counts, name }: { counts?: OpenCounts; name?: st
   );
 }
 
-// DAR-554: one square per open ticket in workflow order, blocked ones breathe; past `max` it shows `fold` and a "+N".
+// past the cap, blocked and in_review always show; todo folds into the leading "+N" first, then in_progress
+const fit = (c: OpenCounts | undefined, max: number, fold: number): OpenCounts => {
+  if (!c) return { todo: 0, in_progress: 0, in_review: 0, blocked: 0 };
+  if (openTotal(c) <= max) return c;
+  const room = Math.max(0, fold - c.blocked - c.in_review);
+  const in_progress = Math.min(c.in_progress, room);
+  return { todo: Math.min(c.todo, room - in_progress), in_progress, in_review: c.in_review, blocked: c.blocked };
+};
+
+// DAR-554: one square per open ticket in workflow order, blocked ones breathe; past `max` it shows at most `fold` after a "+N".
 // The line keeps its height at zero so rows never change size.
 export function Pips({ counts, max, fold, mini, className }: { counts?: OpenCounts; max: number; fold: number; mini?: boolean; className?: string }) {
   const reduce = useReducedMotion();
-  const all = counts ? OPEN_BAR.flatMap(s => Array<keyof OpenCounts>(counts[s]).fill(s)) : [];
-  const shown = all.length > max ? all.slice(0, fold) : all;
-  const more = all.length - shown.length;
+  const keep = fit(counts, max, fold);
+  const shown = OPEN_BAR.flatMap(s => Array<keyof OpenCounts>(keep[s]).fill(s));
+  const more = openTotal(counts) - shown.length;
   return (
     <span className={[styles.pips, className].filter(Boolean).join(' ')} data-mini={mini || undefined} aria-hidden="true">
+      {more ? <span className={styles.more}>+{more}</span> : null}
       {shown.map((s, i) => s === 'blocked' && !reduce
         ? <motion.i key={i} style={{ background: `var(--open-bar-${s})` }} animate={{ opacity: [1, 0.35, 1] }} transition={BREATHE} />
         : <i key={i} style={{ background: `var(--open-bar-${s})` }} />)}
-      {more ? <span className={styles.more}>+{more}</span> : null}
     </span>
   );
 }
