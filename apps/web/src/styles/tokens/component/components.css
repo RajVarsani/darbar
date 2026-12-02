@@ -24,6 +24,12 @@
   --row-drop-bg: var(--accent-soft);
   --row-drop-ring: var(--focus-ring);
 
+  --open-bar-todo: var(--bar-todo);
+  --open-bar-in_progress: var(--bar-progress);
+  --open-bar-in_review: var(--bar-review);
+  --open-bar-blocked: var(--bar-blocked);
+  --open-bar-empty: color-mix(in srgb, var(--text-primary) 6%, transparent);
+
   --pill-track: var(--bg-surface);
   --pill-track-line: var(--card-border);
   --pill-active-bg: var(--ink);

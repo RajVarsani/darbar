@@ -11,13 +11,16 @@ import { CountBadge } from '../../../ui/badge/count-badge';
 import { DarbarMark } from '../../../ui/brand/darbar-mark';
 import { IconButton } from '../../../ui/button/button';
 import { Glide } from '../../../ui/motion/glide';
+import { AnimatedNumber } from '../../../ui/motion/animated-number';
+import { OpenBar, openTotal } from './open-bar';
 import { useReorder } from './use-reorder';
 import styles from './rail.module.css';
 
 const LAYOUT = { layout: T.layout };
 const save = (order: string[]) => { saveOrchestratorOrder(order).catch(e => toast(errorText(e), { timeout: 4000, indicator: null })); };
 
-// the only navigation: Desk, then one line per orchestrator `PREFIX · now`, marked when it asks Raj something.
+// the only navigation: Desk, then one line per orchestrator `PREFIX · now · open`, marked when it asks Raj something,
+// with its open tickets as a status bar underneath (DAR-550).
 // Rows reorder by drag or Space + arrows (DAR-549); the order is Raj's, saved as rank.
 export function Rail({ mine, onNavigate }: { mine: number; onNavigate?: () => void }) {
   const [location] = useLocation();
@@ -44,6 +47,7 @@ export function Rail({ mine, onNavigate }: { mine: number; onNavigate?: () => vo
           const { o, now, asks } = byPrefix.get(prefix)!;
           const href = `/o/${o.prefix}`;
           const active = location.toUpperCase() === href.toUpperCase();
+          const total = openTotal(o.counts.open);
           return (
             <li key={o._id} className={styles.slot} {...row(prefix)}>
               <motion.div layout="position" transition={LAYOUT} className={styles.move}>
@@ -52,6 +56,8 @@ export function Rail({ mine, onNavigate }: { mine: number; onNavigate?: () => vo
                   <span className={styles.agent}>
                     <span className={styles.prefix}>{o.prefix}</span>
                     <span className={styles.now}>{now ?? o.name}</span>
+                    {total ? <AnimatedNumber className={styles.total} value={total} /> : null}
+                    <OpenBar counts={o.counts.open} className={styles.openBar} />
                   </span>
                   {asks ? <span className={styles.ask} role="img" aria-label={`${asks} open ask${asks > 1 ? 's' : ''}`} /> : null}
                 </HeroLink>

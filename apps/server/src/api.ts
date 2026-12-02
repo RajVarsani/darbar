@@ -1235,6 +1235,13 @@ api.on('GET', ['/orchestrators', '/projects'], async (c) => {
     if (rb !== undefined) return 1;
     return +new Date(b.createdAt) - +new Date(a.createdAt);
   });
+  // DAR-550: the sidebar bar's open counts, one aggregate for every listed project; review children are pips, not tickets
+  const BAR = ['todo', 'in_progress', 'in_review', 'blocked'] as const;
+  const grouped = await Tasks.aggregate<{ _id: { p: ObjectId; s: string }; n: number }>([
+    { $match: { projectId: { $in: list.map((p) => p._id) }, status: { $in: [...BAR] }, type: { $ne: 'review' } } },
+    { $group: { _id: { p: '$projectId', s: '$status' }, n: { $sum: 1 } } },
+  ]).toArray();
+  const openOf = (id: ObjectId) => Object.fromEntries(BAR.map((s) => [s, grouped.find((g) => g._id.p.equals(id) && g._id.s === s)?.n ?? 0]));
   const withCounts = await Promise.all(list.map(async (p) => {
     const [tasks, done, cancelled, pendingFb] = await Promise.all([
       Tasks.countDocuments({ projectId: p._id }),
@@ -1248,7 +1255,7 @@ api.on('GET', ['/orchestrators', '/projects'], async (c) => {
     // returns this payload verbatim to a Slack-facing model. GET /projects/:ref/proxy is the read
     // that carries the upstream. (redactProxy/redactPublished are defined with that endpoint.)
     return {
-      ...withCrew(p), boardUrl: `${config.baseUrl}/p/${p.capId}`, counts: { tasks, done, cancelled, pendingFb },
+      ...withCrew(p), boardUrl: `${config.baseUrl}/p/${p.capId}`, counts: { tasks, done, cancelled, pendingFb, open: openOf(p._id) },
       // ALWAYS present, normalised to null, whatever was asked for. A consumer must be able to tell
       // live from archived off the row itself rather than off which query it happened to send, and
       // absent-vs-null is a distinction no reader of this list should have to know about.

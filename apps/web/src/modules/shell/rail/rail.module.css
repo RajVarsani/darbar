@@ -8,7 +8,10 @@
 .rail .item:hover { background: var(--bg-hover); color: var(--text-primary); }
 .rail .item[data-active] { color: var(--text-primary); }
 .label { min-width: 0; }
-.agent { display: grid; grid-template-columns: 6ch minmax(0, 1fr); align-items: baseline; gap: var(--space-3); min-width: 0; }
+.agent { display: grid; grid-template-columns: 6ch minmax(0, 1fr) auto; align-items: baseline; column-gap: var(--space-3); row-gap: var(--space-2); min-width: 0; }
+.openBar { grid-column: 2 / -1; grid-row: 2; align-self: center; }
+.total { font-size: var(--size-12); font-variant-numeric: tabular-nums; color: var(--text-tertiary); }
+.rail .item[data-active] .total { color: var(--text-secondary); }
 .prefix { min-width: 0; font: var(--text-id); color: var(--text-primary); }
 .now { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-tertiary); }
 .rail .item[data-active] .now { color: var(--text-secondary); }

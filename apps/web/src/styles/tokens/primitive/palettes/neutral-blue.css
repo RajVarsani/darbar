@@ -38,6 +38,8 @@
   --brand-pr-open: #1a7f37;
   --brand-pr-merged: #8250df;
   --brand-pr-closed: #cf222e;
+  /* open-ticket bar (DAR-550), workflow order; palette Signal */
+  --bar-todo: #5b6170; --bar-progress: #3b82f6; --bar-review: #f5a524; --bar-blocked: #f04438;
   --slack-link: #1264a3;
   --slack-mention: #1264a3;
   --slack-mention-bg: #e8f5fa;

@@ -1,0 +1,9 @@
+.bar { display: grid; padding: var(--space-1) 0; border-radius: 2px; outline: none; }
+.bar:focus-visible { box-shadow: 0 0 0 2px var(--focus-ring); }
+.track { display: grid; gap: 2px; height: 4px; }
+.track > span { border-radius: 2px; }
+.bar[data-empty] .track { border-radius: 2px; background: var(--open-bar-empty); }
+.tip { display: grid; gap: var(--space-1); font-size: var(--size-12); }
+.line { display: grid; grid-template-columns: 10px auto minmax(2ch, 1fr); align-items: center; gap: var(--space-3); }
+.swatch { width: 10px; height: 4px; border-radius: 2px; }
+.n { justify-self: end; font-variant-numeric: tabular-nums; color: var(--text-secondary); }
