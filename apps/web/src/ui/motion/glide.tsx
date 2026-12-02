@@ -12,7 +12,7 @@ export function Glide({ id, tone }: { id: string; tone: Tone }) {
 
 const STYLE: Record<Tone, React.CSSProperties> = {
   pill: { borderRadius: 999 },
-  row: { borderRadius: 20 },
+  row: { borderRadius: 0 },
   ring: { borderRadius: 30 },
   line: { borderRadius: 2 },
 };

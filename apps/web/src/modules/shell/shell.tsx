@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useLocation } from 'wouter';
 import { useHotkeys } from '../../lib/keys/use-hotkeys';
-import { setRailHidden, useRailHidden } from '../../lib/keys/rail-store';
+import { useRailHidden } from '../../lib/keys/rail-store';
 import { usePhone } from '../../lib/keys/use-phone';
 import { Pressable } from '../../ui/pressable/pressable';
 import { slide } from '../../lib/motion/spec';
@@ -45,14 +45,15 @@ export function Shell({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('keydown', onKey, true);
   }, []);
 
-  const showRail = phone ? drawer : !hidden;
+  // desktop always keeps the rail; hiding collapses it to the thin rail (DAR-554)
+  const showRail = phone ? drawer : true;
   return (
     <div className={styles.shell} data-rail={showRail || undefined} data-drawer={drawer || undefined}>
       <a className={styles.skip} href="#main">Skip to content</a>
       <AnimatePresence initial={false}>
         {showRail ? (
           <motion.div key="rail" className={styles.railSlot} initial={RAIL.initial} animate={RAIL.animate} exit={RAIL.exit} transition={RAIL.transition}>
-            <Rail mine={mine} onNavigate={() => setDrawer(false)} />
+            <Rail mine={mine} collapsed={!phone && hidden} onNavigate={() => setDrawer(false)} />
           </motion.div>
         ) : null}
       </AnimatePresence>
@@ -61,7 +62,7 @@ export function Shell({ children }: { children: ReactNode }) {
         <HealthLine />
         {!showRail ? (
           <div className={styles.show}>
-            <IconButton label="Show sidebar" size={32} onPress={() => (phone ? setDrawer(true) : setRailHidden(false))}><SidebarSimple /></IconButton>
+            <IconButton label="Show sidebar" size={32} onPress={() => setDrawer(true)}><SidebarSimple /></IconButton>
           </div>
         ) : null}
         <main id="main" tabIndex={-1} className={styles.main}>{children}</main>
