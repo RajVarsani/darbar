@@ -59,6 +59,10 @@
   --text-metric: var(--weight-semibold) var(--size-36) / 1 var(--font-sans);
   --text-hero: var(--weight-semibold) var(--size-72) / 0.95 var(--font-sans);
   --text-id: var(--weight-regular) 11.5px / 1 var(--font-mono);
+
+  /* any font-weight change eases instead of snapping (base.css) */
+  --motion-weight: font-weight var(--duration-weight) var(--ease-out);
+
   --tracking-display: -0.035em;
   --tracking-metric: -0.025em;
   --tracking-title: -0.012em;
