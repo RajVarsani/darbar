@@ -29,6 +29,14 @@ function heartbeat(name: string, file: string, staleSec: number): Promise<Servic
   });
 }
 
+export function parseLaunchd(out: string): string {
+  const state = out.match(/^\s*state = (.+)$/m)?.[1] ?? 'unknown';
+  const code = out.match(/last exit code = (.+?)\s*$/m)?.[1];
+  const pid = out.match(/^\s*pid = (\d+)/m)?.[1];
+  if (code !== undefined && code !== '0' && code !== '(never exited)') throw new Error(`last exit ${code}`);
+  return `${state}${pid ? ` pid ${pid}` : ''}, last exit ${code ?? 'n/a'}`;
+}
+
 async function launchd(name: string): Promise<Service> {
   return check(name, 3000, async () => {
     const proc = Bun.spawn(['launchctl', 'print', `gui/${process.getuid?.() ?? 501}/${config.launchdLabelPrefix}-${name}`], { stdout: 'pipe', stderr: 'ignore' });
@@ -36,11 +44,7 @@ async function launchd(name: string): Promise<Service> {
     const out = await new Response(proc.stdout).text();
     clearTimeout(timer);
     if (await proc.exited !== 0) throw new Error('not loaded in launchd');
-    const state = out.match(/^\s*state = (.+)$/m)?.[1] ?? 'unknown';
-    const code = out.match(/last exit code = (\S+)/)?.[1];
-    const pid = out.match(/^\s*pid = (\d+)/m)?.[1];
-    if (code !== undefined && code !== '0' && code !== '(never exited)') throw new Error(`last exit ${code}`);
-    return `${state}${pid ? ` pid ${pid}` : ''}, last exit ${code ?? 'n/a'}`;
+    return parseLaunchd(out);
   });
 }
 
