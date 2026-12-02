@@ -10,6 +10,7 @@ import { itemTriagePass } from './inbox-item-triage';
 import { finishInboxMoves, migrateInboxItems, retainInboxMessages } from './inbox-items';
 import { applySlackEdit } from './slack-edits';
 import { filesOf } from './slack-files';
+import { blocksOf } from './slack-blocks';
 
 // ---------- pure derived state (unit-tested) ----------
 const tsNum = (ts: string | null | undefined) => (ts ? Number(ts) : 0);
@@ -188,7 +189,8 @@ async function shape(m: SlackJson): Promise<SlackInboxMessage> {
   const reactions = reactionsOf(m);
   const bot = !!m.bot_id || m.subtype === 'bot_message';
   const files = filesOf(m);
-  return { ts: String(m.ts), user: u, userName, text, via: owned(u), ...(reactions.length ? { reactions } : {}), ...(bot ? { bot } : {}), ...(files ? { files } : {}) };
+  const blocks = blocksOf(m);
+  return { ts: String(m.ts), user: u, userName, text, via: owned(u), ...(reactions.length ? { reactions } : {}), ...(bot ? { bot } : {}), ...(files ? { files } : {}), ...(blocks ? { blocks } : {}) };
 }
 
 // reactions change without a new message: refresh them on the stored copies (in place), and say
@@ -202,6 +204,9 @@ function applyReactions(prev: SlackThreadDoc, raw: SlackJson[]): { changed: bool
     // DAR-546: messages stored before file metadata existed pick it up on the next read
     const files = m.files ? undefined : filesOf(r);
     if (files) { changed = true; m = { ...m, files }; }
+    // DAR-553: same for rich_text blocks, so a thread already stored draws its lists and quotes
+    const blocks = m.blocks ? undefined : blocksOf(r);
+    if (blocks) { changed = true; m = { ...m, blocks }; }
     const next = reactionsOf(r);
     if (JSON.stringify(next) === JSON.stringify(m.reactions ?? [])) return m;
     changed = reacted = true;

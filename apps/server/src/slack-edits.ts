@@ -22,7 +22,8 @@ function editMessages(list: SlackInboxMessage[] | undefined, e: SlackEdit) {
   const next = list.map(m => {
     if (m.ts !== e.ts || m.text === e.text) return m;
     hit = true;
-    return { ...m, text: e.text!, edited: true };
+    const { blocks: _stale, ...rest } = m;
+    return { ...rest, text: e.text!, edited: true };
   });
   return { list: next, hit };
 }

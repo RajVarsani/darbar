@@ -23,7 +23,7 @@ const decode = (s: string) => s.replace(/&(amp|lt|gt);/g, (m, e: string) => ENTI
 // keys by position inside each array, so a re-render keeps every node mounted
 const keyed = (nodes: ReactNode[]) => nodes.map((n, i) => <Fragment key={i}>{n}</Fragment>);
 
-function entity(inner: string, dir: Directory): ReactNode {
+export function entity(inner: string, dir: Directory): ReactNode {
   const bar = inner.indexOf('|');
   const target = bar < 0 ? inner : inner.slice(0, bar);
   const label = bar < 0 ? '' : decode(inner.slice(bar + 1));

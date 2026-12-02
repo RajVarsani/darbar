@@ -50,7 +50,14 @@ export interface ItemMessage {
   sourceThreadTs?: string;
   // DAR-546: metadata only; image bytes come from slackFileUrl
   files?: SlackFile[];
+  // DAR-553: Slack's rich_text elements (lists, quotes, code blocks, inline styles); text is the fallback
+  blocks?: SlackRichElement[];
 }
+
+export type SlackRichInline = { type: string; text?: string; url?: string; user_id?: string; usergroup_id?: string; channel_id?: string; name?: string; range?: string; timestamp?: number; fallback?: string; value?: string; style?: { bold?: boolean; italic?: boolean; strike?: boolean; code?: boolean } };
+export type SlackRichElement =
+  | { type: 'rich_text_section' | 'rich_text_quote' | 'rich_text_preformatted'; elements: SlackRichInline[] }
+  | { type: 'rich_text_list'; style: 'ordered' | 'bullet'; indent?: number; offset?: number; elements: { type: 'rich_text_section'; elements: SlackRichInline[] }[] };
 
 export interface SlackFile { id: string; name: string; mimetype: string; size: number }
 

@@ -648,7 +648,12 @@ export type SlackInboxReaction = { name: string; users: string[] };
 // bot: posted by a bot/app (bot_id or bot_message); older rows lack it and a null user means the same
 /** DAR-546: metadata only; bytes go through GET /api/desk/slack-file */
 export type SlackInboxFile = { id: string; name: string; mimetype: string; size: number };
-export type SlackInboxMessage = { ts: string; user: string | null; userName: string; text: string; via: SlackInboxVia; reactions?: SlackInboxReaction[]; bot?: boolean; sourceThreadTs?: string; attachments?: string[]; files?: SlackInboxFile[]; /** DAR-538: edited in Slack after it was stored */ edited?: boolean };
+/** DAR-553: the rich_text elements Slack drew the message with (lists, quotes, code blocks, inline styles); `text` stays the mrkdwn fallback */
+export type SlackRichInline = { type: 'text' | 'link' | 'user' | 'usergroup' | 'channel' | 'emoji' | 'broadcast' | 'date' | 'color'; text?: string; url?: string; user_id?: string; usergroup_id?: string; channel_id?: string; name?: string; range?: string; timestamp?: number; fallback?: string; value?: string; style?: { bold?: true; italic?: true; strike?: true; code?: true } };
+export type SlackRichElement =
+  | { type: 'rich_text_section' | 'rich_text_quote' | 'rich_text_preformatted'; elements: SlackRichInline[] }
+  | { type: 'rich_text_list'; style: 'ordered' | 'bullet'; indent?: number; offset?: number; elements: { type: 'rich_text_section'; elements: SlackRichInline[] }[] };
+export type SlackInboxMessage = { ts: string; user: string | null; userName: string; text: string; via: SlackInboxVia; reactions?: SlackInboxReaction[]; bot?: boolean; sourceThreadTs?: string; attachments?: string[]; files?: SlackInboxFile[]; blocks?: SlackRichElement[]; /** DAR-538: edited in Slack after it was stored */ edited?: boolean };
 // DAR-439: whether anything is actually owed, computed for one lastTs (forTs)
 export type SlackInboxVerdict = 'needs_reply' | 'waiting' | 'no_action';
 export type SlackInboxTriageSource = 'pr_state' | 'reaction' | 'bot' | 'model' | 'rule';

@@ -251,6 +251,19 @@ describe('reply refresh (findings 1 and 4)', () => {
     expect(t.checkedAt.getTime()).toBeGreaterThan(0);
   });
 
+  test('rich_text blocks are stored, and backfilled onto a message stored without them (DAR-553)', async () => {
+    const blocks = [{ type: 'rich_text', elements: [{ type: 'rich_text_list', style: 'ordered', elements: [{ type: 'rich_text_section', elements: [{ type: 'text', text: 'one' }] }] }] }];
+    fake.replies.set(`${C}:${P}`, thread(2));
+    await __test.refreshThread(conv, P, null);
+    const first = (await SlackThreads.findOne({ _id: `${C}:${P}` }))!;
+    expect(first.messages.every((m) => !m.blocks)).toBe(true);
+    fake.replies.get(`${C}:${P}`)![1]!.blocks = blocks;
+    __test.beginCycle(Infinity);
+    await __test.refreshThread(conv, P, first);
+    const t = (await SlackThreads.findOne({ _id: `${C}:${P}` }))!;
+    expect(t.messages[1]!.blocks).toEqual([{ type: 'rich_text_list', style: 'ordered', elements: [{ type: 'rich_text_section', elements: [{ type: 'text', text: 'one' }] }] }]);
+  });
+
   test('a deleted thread is parked instead of failing the refresh', async () => {
     fake.replies.set(`${C}:${P}`, thread(3));
     await __test.refreshThread(conv, P, null);

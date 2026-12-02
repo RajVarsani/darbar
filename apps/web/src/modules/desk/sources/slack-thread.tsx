@@ -7,6 +7,7 @@ import { Pressable } from '../../../ui/pressable/pressable';
 import { HoverTip } from '../../../ui/tooltip/tip';
 import { ReactionPicker } from '../slack-actions/reaction-picker';
 import { EmojiMark, Mrkdwn, type Directory } from './mrkdwn';
+import { RichText } from './rich-text';
 import { fileOnlyText, SlackFiles } from './slack-files';
 import type { SourceGroup } from './source-groups';
 import styles from './slack.module.css';
@@ -92,7 +93,7 @@ function Message({ m, head, run, dir, onReact, itemId }: { m: ItemMessage; head:
             <HoverTip className={styles.time} content={stamp(s)}><time>{when(s)}</time></HoverTip>
           </div>
         ) : null}
-        {m.files?.length && fileOnlyText(m.text ?? '') ? null : <Mrkdwn text={m.text ?? ''} dir={dir} />}
+        {m.files?.length && fileOnlyText(m.text ?? '') ? null : m.blocks?.length ? <RichText blocks={m.blocks} dir={dir} /> : <Mrkdwn text={m.text ?? ''} dir={dir} />}
         {m.files?.length ? <SlackFiles itemId={itemId} files={m.files} /> : null}
         {m.reactions?.length ? <Reactions m={m} reactions={m.reactions} dir={dir} onReact={onReact} /> : null}
       </div>
