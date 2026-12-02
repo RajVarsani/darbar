@@ -16,6 +16,8 @@ export function useAgentLines() {
       const latest = mine.filter(t => t.now?.text).toSorted((a, b) => b.now!.at.localeCompare(a.now!.at))[0];
       return { o, now: latest?.now?.text ?? null, nowAt: latest?.now?.at ?? null, asks: mine.filter(askOpen).length, open: mine.filter(t => t.type !== 'review').length };
     });
-    return lines.toSorted((a, b) => b.asks - a.asks || (b.nowAt ?? '').localeCompare(a.nowAt ?? '') || b.open - a.open || a.o.prefix.localeCompare(b.o.prefix));
+    // Raj's manual rank first (DAR-549), then unranked by activity
+    const ranked = (a: AgentLine, b: AgentLine) => (a.o.rank ?? Infinity) - (b.o.rank ?? Infinity) || 0;
+    return lines.toSorted((a, b) => ranked(a, b) || b.asks - a.asks || (b.nowAt ?? '').localeCompare(a.nowAt ?? '') || b.open - a.open || a.o.prefix.localeCompare(b.o.prefix));
   }, [orchestrators, open]);
 }

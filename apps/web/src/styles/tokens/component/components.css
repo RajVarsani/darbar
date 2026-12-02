@@ -21,6 +21,8 @@
   --row-bg-selected: var(--bg-selected);
   --row-line: var(--line-subtle);
   --row-marker-selected: var(--ink);
+  --row-drop-bg: var(--accent-soft);
+  --row-drop-ring: var(--focus-ring);
 
   --pill-track: var(--bg-surface);
   --pill-track-line: var(--card-border);

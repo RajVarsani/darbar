@@ -13,3 +13,11 @@
 .now { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-tertiary); }
 .rail .item[data-active] .now { color: var(--text-secondary); }
 .ask { width: 7px; height: 7px; border-radius: var(--radius-round); background: var(--tone-warn); }
+/* DAR-549 reorder: the held row is the drop indicator, lifted under keys, a placeholder under the pointer */
+.slot { position: relative; border-radius: 10px; }
+.slot:not([data-held]) .item:focus-visible { outline-offset: -2px; }
+.list[data-reordering] .slot:not([data-held]) .item:hover { background: none; color: var(--text-secondary); }
+.slot[data-held] .item { background: var(--row-drop-bg); box-shadow: inset 0 0 0 1px var(--row-drop-ring); color: var(--text-primary); outline: none; }
+.slot[data-held='keys'] .item { box-shadow: inset 0 0 0 1px var(--row-drop-ring), var(--shadow-2); }
+.slot[data-held='pointer'] .agent, .slot[data-held='pointer'] .ask { opacity: 0.45; }
+.slot[data-held] .now { color: var(--text-secondary); }
