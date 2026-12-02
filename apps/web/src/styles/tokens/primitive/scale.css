@@ -48,6 +48,7 @@
 
   --duration-fast: 120ms;
   --duration-base: 200ms;
+  --duration-weight: 180ms;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 
   --neutral-night-canvas: #0b0b0c;
