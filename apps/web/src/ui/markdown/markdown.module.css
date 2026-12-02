@@ -25,6 +25,25 @@
 .md th, .md td { padding: 6px 13px; border: 1px solid var(--line-default); overflow-wrap: normal; min-width: 12ch; }
 .md th { font-weight: 600; }
 .md tr:nth-child(2n) td { background: var(--bg-hover); }
+/* syntax tokens and callouts read the semantic tones, so both colour schemes follow */
+.md :global(.hljs-comment), .md :global(.hljs-quote) { color: var(--text-tertiary); font-style: italic; }
+.md :global(.hljs-keyword), .md :global(.hljs-selector-tag), .md :global(.hljs-literal), .md :global(.hljs-doctag) { color: var(--tone-bad); }
+.md :global(.hljs-string), .md :global(.hljs-regexp), .md :global(.hljs-addition) { color: var(--tone-ok); }
+.md :global(.hljs-number), .md :global(.hljs-symbol), .md :global(.hljs-bullet), .md :global(.hljs-meta) { color: var(--tone-warn); }
+.md :global(.hljs-title), .md :global(.hljs-section), .md :global(.hljs-built_in), .md :global(.hljs-type), .md :global(.hljs-class) { color: var(--tone-info); }
+.md :global(.hljs-attr), .md :global(.hljs-attribute), .md :global(.hljs-name), .md :global(.hljs-variable), .md :global(.hljs-selector-class), .md :global(.hljs-selector-id) { color: var(--accent); }
+.md :global(.hljs-deletion) { color: var(--tone-bad); background: var(--tone-bad-soft); }
+.md :global(.hljs-addition) { background: var(--tone-ok-soft); }
+.md :global(.hljs-emphasis) { font-style: italic; }
+.md :global(.hljs-strong) { font-weight: 600; }
+.md :global(.markdown-alert) { --alert: var(--tone-info); margin: 0 0 var(--space-5); padding: var(--space-4) var(--space-6); border-left: 0.25em solid var(--alert); border-radius: 0 6px 6px 0; background: color-mix(in srgb, var(--alert) 8%, transparent); }
+.md :global(.markdown-alert-tip) { --alert: var(--tone-ok); }
+.md :global(.markdown-alert-important) { --alert: var(--accent); }
+.md :global(.markdown-alert-warning) { --alert: var(--tone-warn); }
+.md :global(.markdown-alert-caution) { --alert: var(--tone-bad); }
+.md :global(.markdown-alert) > :last-child { margin-bottom: 0; }
+.md :global(.markdown-alert-title) { display: grid; grid-auto-flow: column; justify-content: start; align-items: center; gap: var(--space-3); margin-bottom: var(--space-3); color: var(--alert); font-weight: 600; font-size: 0.9em; }
+.md :global(.markdown-alert-title) svg { fill: currentColor; }
 .md img { max-width: 100%; border-radius: 6px; }
 .md hr { height: 1px; margin: var(--space-7) 0; border: 0; background: var(--line-default); }
 .missing { color: var(--text-tertiary); font-style: italic; }
