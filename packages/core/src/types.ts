@@ -242,8 +242,19 @@ export type Task = {
   ask?: TaskAsk | null;
   /** DAR-483: what the agent is doing right now, written by the agent and shown verbatim. Local only. */
   now?: TaskNow | null;
+  /** DAR-551: delivery of an item handoff into the orchestrator's T3 thread. Server-owned, local only. */
+  handoff?: TaskHandoff | null;
   createdAt: Date;
   updatedAt: Date;
+};
+
+export type TaskHandoff = {
+  queuedAt: Date;
+  /** null while undelivered; the T3 sweep retries it */
+  deliveredAt: Date | null;
+  deliveryError: string | null;
+  deliveryAttempts: number;
+  lastAttemptAt?: Date | null;
 };
 
 export type TaskAsk = {
