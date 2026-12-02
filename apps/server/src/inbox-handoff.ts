@@ -1,5 +1,6 @@
 import { InboxItems, ObjectId, Projects, Tasks, nextShortId } from '@darbar/core';
 import type { InboxItemDoc, Task, TaskType } from '@darbar/core';
+import { newHandoff } from './handoff-delivery';
 import { finishInboxMoves, findInboxItem, itemKey, taskStateForItem, writeInbox } from './inbox-items';
 
 const active = { mergedInto: { $exists: false } } as const;
@@ -49,7 +50,7 @@ export async function handoffItem(id: string, prefix: string, note?: HandoffNote
       parentTaskId: null, ...inboxTaskCopy(type, id),
       status: 'todo', type,
       lane: null, lanes: null, assignee: null, assigneeType: 'agent', origin: `inbox-item:${id}`,
-      commits: [], blocker: null, notes: '', dispatchedAt: null, createdAt: new Date(), updatedAt: new Date(),
+      commits: [], blocker: null, notes: '', dispatchedAt: null, handoff: newHandoff(), createdAt: new Date(), updatedAt: new Date(),
     };
     const inserted = await Tasks.updateOne({ _id: taskId }, { $setOnInsert: doc }, { upsert: true });
     task = inserted.upsertedCount ? doc : await Tasks.findOne({ _id: taskId });

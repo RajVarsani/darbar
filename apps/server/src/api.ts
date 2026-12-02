@@ -25,6 +25,7 @@ import { guardProblem, slackSend } from './slack-send';
 import { slackFile } from './slack-files';
 import { ITEM_ID, clearWaitingOn, findInboxItem, getInboxItem, itemKey, listInboxItems, moveInboxItem, patchInboxItem, removeCopiedSource, setDoneWhen, setWaitingOn, transferSource } from './inbox-items';
 import { answerNote, askIsOpen, deliverAnswer, listOpenAsks } from './asks';
+import { kickHandoff, setHandoffLogger } from './handoff-delivery';
 import { configureItemHandoff, inboxTaskCopy, sendItemToOrchestrator, syncLinkedItems } from './inbox-handoff';
 import { gabbarThreadItem, recordGabbarItem } from './gabbar-inbox';
 import { applySlackEdit } from './slack-edits';
@@ -247,6 +248,7 @@ const TASK_VOCAB: FieldVocab = {
   updatedAt: 'stamped by the server on every write',
   ask: 'an ask goes through POST /api/tasks/:ref/ask {"text", "options"?} (MCP ask_raj); only Raj answers it, from the Desk',
   now: 'the now-line goes through PUT /api/tasks/:ref/now {"text"} (MCP set_now); null or blank clears it',
+  handoff: 'server-owned: an item handoff is delivered to the orchestrator thread by the server and retried by the T3 sweep',
 };
 
 // The feedback document. body and attachments are the DAR-182 pair: both were dropped here under a
@@ -314,8 +316,10 @@ async function logEvent(projectId: ObjectId, text: string, taskId?: ObjectId | n
   if (p) emit(p.capId, await boardTick(p.capId, projectId, text));
 }
 setT3Logger((projectId, text) => logEvent(projectId, text));
+setHandoffLogger((projectId, text) => logEvent(projectId, text));
 configureItemHandoff(async task => {
   await logEvent(task.projectId, `${task.shortId} created from inbox item`, task._id);
+  kickHandoff(task._id!); // DAR-551: the T3 thread gets it even when no long-poll waiter is armed
   await linearSync.taskCreated(task._id!);
   nudge(task.projectId.toHexString());
 });
@@ -415,7 +419,7 @@ async function boardTick(capId: string, projectId: ObjectId, text: string) {
 
 function sharedTask(task: Task) {
   // DAR-483: asks and the now-line are Raj's private channel with the agent, never on a share link
-  const { ask: _ask, now: _now, ...rest } = task;
+  const { ask: _ask, now: _now, handoff: _handoff, ...rest } = task;
   task = rest;
   const itemId = /^inbox-item:([a-f0-9]{32})$/.exec(task.origin ?? '')?.[1];
   return itemId ? { ...task, ...inboxTaskCopy(task.type, itemId) } : task;

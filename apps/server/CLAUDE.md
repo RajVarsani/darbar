@@ -42,6 +42,9 @@ App-only notifications become noise. PR checks use the shared 40-call gh budget 
 conversations Raj participates in, including synced Gabbar messages. Unverified or unclear
 ownership stays in Needs routing. Shared boards and SSE carry the task's neutral summary and
 item ID. Local item reads carry source evidence and notes with owner or orchestrator attribution.
+Handoff delivery (DAR-551): a new handoff task carries `handoff` (`queuedAt`, `deliveredAt`, `deliveryError`, `deliveryAttempts`) and
+`src/handoff-delivery.ts` sends one message (task copy, shortId, item id, where to read evidence) into the orchestrator's T3 thread through
+`sendToOrchestrator`; the T3 sweep retries with backoff up to 10 attempts, skips closed tasks and does nothing under `DARBAR_T3=off`. Local only.
 Task status transitions preserve owner closure, undo and clarification. Merge carries a linked
 task to the survivor and rejects items tied to different tasks. Original item IDs still resolve.
 
