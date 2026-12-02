@@ -1,4 +1,4 @@
-import type { ItemState, TaskStatus } from '../api/types';
+import type { ItemState, OpenCounts, TaskStatus } from '../api/types';
 
 export const SECTION_LABEL: Record<ItemState, string> = {
   needs_you: 'Needs you',
@@ -21,3 +21,5 @@ export const STATUS_LABEL: Record<TaskStatus, string> = {
 };
 export const OPEN_STATUSES: TaskStatus[] = ['todo', 'in_progress', 'in_review', 'qa', 'blocked'];
 export const CLOSED = new Set<TaskStatus>(['done', 'cancelled']);
+// DAR-550: the rail's open-ticket bar, in workflow order
+export const OPEN_BAR: (keyof OpenCounts)[] = ['todo', 'in_progress', 'in_review', 'blocked'];

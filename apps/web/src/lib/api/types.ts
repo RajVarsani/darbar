@@ -134,6 +134,9 @@ export interface InboxPayload {
 export interface ReviewLane { lane: string; label?: string; manager: string }
 export interface CrewMember { name: string; kind: string; brief?: string; trigger?: string }
 
+// DAR-550: open tickets per status from GET /orchestrators, review children excluded
+export type OpenCounts = Record<'todo' | 'in_progress' | 'in_review' | 'blocked', number>;
+
 export interface Orchestrator {
   _id: string;
   name: string;
@@ -142,7 +145,7 @@ export interface Orchestrator {
   repos: string[];
   crew?: CrewMember[];
   pipeline?: { autoAdvance?: boolean; reviews?: ReviewLane[] };
-  counts: { tasks: number; done: number; cancelled: number; pendingFb: number };
+  counts: { tasks: number; done: number; cancelled: number; pendingFb: number; open?: OpenCounts };
   t3Link?: string | null;
   t3ThreadId?: string | null;
   linearUrl?: string | null;
