@@ -17,3 +17,7 @@ __pycache__/
 
 # apps/web build output; served by @darbar/server at /app after `bun run web:build`
 apps/web/dist/
+
+# local-only agent notes: real ids, tunnel names, machine paths
+CLAUDE.local.md
+**/CLAUDE.local.md

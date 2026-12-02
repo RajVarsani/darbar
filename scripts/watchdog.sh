@@ -12,7 +12,8 @@ set -u
 ROOT="$HOME/fafo/darbar"
 LOG="$ROOT/data/logs/watchdog.log"
 STATE="$ROOT/data/watchdog-state"
-BOARD_URL="https://example.shares.zrok.io/p/ExampleBoardCapId0001"
+# a public board URL through the tunnel (https://<name>.shares.zrok.io/p/<capId>); unset = no tunnel probe
+BOARD_URL=$(grep '^WATCHDOG_BOARD_URL=' "$ROOT/.env" 2>/dev/null | cut -d= -f2-)
 FAILS_BEFORE_RESTART=2   # with a 120s timer, ~4 minutes of real downtime
 COOLDOWN=600             # never restart the same service more than once per 10 min
 mkdir -p "$STATE" "$(dirname "$LOG")"
@@ -45,7 +46,7 @@ restart() { # $1 service short name, $2 launchd label, $3 why
 # A local-only check is what let this fail silently for hours: the proxy answers on 4800 and the
 # zrok process is alive while the share serves nothing. Skip the verdict when the local side is
 # down, because then the 502 is honest and restarting the tunnel fixes nothing.
-if curl -sf -o /dev/null -m 8 http://127.0.0.1:4800/ 2>/dev/null; then
+if [ -n "$BOARD_URL" ] && curl -sf -o /dev/null -m 8 http://127.0.0.1:4800/ 2>/dev/null; then
   if curl -sf -o /dev/null -m 25 -H 'skip_zrok_interstitial: true' "$BOARD_URL" 2>/dev/null; then
     clear_fails tunnel
   elif online; then

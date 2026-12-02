@@ -1,16 +1,16 @@
 type Node = { type: string; value?: string; url?: string; children?: Node[] };
-type Options = { prefixes: string[]; repos: string[] };
+type Options = { prefixes: string[]; repos: string[]; owner?: string };
 
-const OWNER = 'Acme';
 const REF = /\b([A-Z][A-Z0-9]{1,9})-(?:(FB)-)?(\d+)\b|(?<![\w/@.-])((?:[\w.-]+\/)?[\w.-]+)#(\d+)\b/g;
 const SKIP = new Set(['link', 'linkReference', 'definition']);
 
 // task and feedback ids go to the in-app board, repo#n to the GitHub pull route for repos an orchestrator lists
-export function remarkRefLinks({ prefixes, repos }: Options) {
+// a bare repo name needs `owner` (VITE_GITHUB_OWNER) to link; owner/name entries always do
+export function remarkRefLinks({ prefixes, repos, owner: defaultOwner }: Options) {
   const known = new Set(prefixes.map(p => p.toUpperCase()));
-  const repoOf = new Map(repos.map(r => {
-    const [owner, name] = r.includes('/') ? r.split('/') : [OWNER, r];
-    return [name!.toLowerCase(), `${owner}/${name}`] as const;
+  const repoOf = new Map(repos.flatMap(r => {
+    const [owner, name] = r.includes('/') ? r.split('/') : [defaultOwner, r];
+    return owner === undefined ? [] : [[name!.toLowerCase(), `${owner}/${name}`] as const];
   }));
 
   const linkify = (value: string): Node[] | null => {

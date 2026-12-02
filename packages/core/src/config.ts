@@ -36,6 +36,8 @@ export const config = {
   linearApiKey: env.LINEAR_API_KEY || '',
   linearApiUrl: env.LINEAR_API_URL || 'https://api.linear.app/graphql',
   linearPollMs: Number(env.LINEAR_POLL_MS || 120_000),
+  // id of the workspace's "darbar" label group; each mirrored orchestrator's label is a child of it
+  linearLabelGroupId: env.LINEAR_LABEL_GROUP_ID || '',
   // DAR-436: owner's user token for the read-only Slack inbox; absent = inbox off
   slackUserToken: env.SLACK_USER_TOKEN || '',
   // DAR-504: posting as Raj from the Desk. Off unless DESK_SLACK_SEND=on; off means /api/desk/slack/* answers 404 and nothing is sent
